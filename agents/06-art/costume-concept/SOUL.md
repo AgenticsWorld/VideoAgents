@@ -44,7 +44,7 @@ python3 modules/genmedia.py image \
   --output assets/concepts/characters/<CHAR-id>/sheet_<COS-id>.png --size 2560x1440 --n 1
 ```
 
-- **prompt 必写版式句**:开头声明 "four-panel character reference sheet following the reference layout: three full-body views (front / side / back) left to right, and one large head-and-shoulders close-up filling the right column; the exact same character as the second reference image — same face, hair, skin and build — wearing a different outfit; plain background"(散文语言按 WORKFLOW.md 语言约定)。
+- **prompt 必写版式句**:开头声明 "four-panel character reference sheet following the reference layout: one large head-and-shoulders close-up filling the left column, followed by three full-body views (front / side / back) left to right; the exact same character as the second reference image — same face, hair, skin and build — wearing a different outfit; plain background"(散文语言按 WORKFLOW.md 语言约定)。
 - **尺寸**:`--size 2560x1440` 起(平台统一出图规格),严禁更低。
 - **版式自检**:四格齐全、每格恰含一个完整视角、四格互为同一人同一装;版式偏离(缺格/串格/多人)或**脸换了人**即自检失败,旧图移入 `candidates/` 后定向重生成一张(受用户重跑次数设定约束:为 0 或额度用尽则不重出,缺陷上报用户裁决)。
 - **例外(条件回退)**:仅当当前图像渠道不支持参考图注入时,先按版式句纯文生图(prompt 补写 appearance 全量外观串);版式仍命不中再退回逐视角出图并 `ffmpeg hstack` 拼成单张,prompts.json 记录回退原因。

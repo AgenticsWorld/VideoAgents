@@ -2,6 +2,14 @@
 
 All notable public changes to VideoAgents are documented here.
 
+## [Unreleased]
+
+### Changed
+- **The four-panel character sheet template now puts the face close-up on the left (2026-11-30).** The order is head-and-shoulders close-up, then full-body front, side and back. It used to be the three full-body views first and the close-up on the right. The panels in `agents/06-art/character-concept/templates/character_sheet_template.png` were only moved, not redrawn or scaled, and the image is still 2560×1440.
+  - **Prompts match the template.** The layout sentence and panel descriptions in the character, costume and creature concept SOULs, `character_sheet_template.json` and `agents/WORKFLOW.md` use the new order. All three agents share this template, so new costume and creature sheets change too.
+  - **Existing sheets stay as they are.** A new costume sheet for a character whose `sheet.png` has the old layout gets two references with different layouts.
+  - **Verified.** Each moved panel is pixel-identical to the original. No sheet has been generated with the new template yet.
+
 ## [1.0.46] - 2026-11-26
 
 ### Added
