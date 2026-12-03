@@ -37,6 +37,16 @@ def base(tmp_path):
     return tmp_path
 
 
+REAL_REGION_SUPPORT = ic.region_support
+
+
+@pytest.fixture(autouse=True)
+def _marked_regions_by_default(monkeypatch):
+    """圈选传法默认按「带圈标注图」:create_edit_job 会按渠道查传法,不让测试读到本机生成模型配置(本机全局是 Seedream 5.0 Pro 时就成了坐标框)。
+    要测别的传法的用例自己再 monkeypatch ic.region_support。"""
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: {})
+
+
 @pytest.fixture
 def channel(monkeypatch):
     """图像渠道事实打桩:不读本机生成模型配置。返回可改的 dict(limits / ref_capacity)。"""
@@ -1534,3 +1544,174 @@ def test_canvas_strings_are_translated_in_every_dictionary():
         text = path.read_text(encoding='utf-8')
         missing = [k for k in keys if f"\n{json.dumps(k, ensure_ascii=False)}: " not in text]
         assert not missing, (path.name, missing)
+
+
+# ---------------------------------------------------------------- 圈选的原生传法(2026-12-03):坐标框 / 蒙版 / 标注层 / 坐标框参数
+@pytest.mark.parametrize('provider, model, mode', [
+    ('volcengine', 'doubao-seedream-5-0-pro-260628', 'bbox'), ('volcengine', 'doubao-seedream-5-0-flash-260915', 'bbox'),
+    ('byteplus', 'dola-seedream-5-5-261028', 'bbox'), ('volcengine', 'doubao-seedream-4-0-20260415', ''),
+    ('byteplus', 'seedream-5-0-lite-260128', ''), ('byteplus', 'seedream-5-0-260128', ''),
+    ('fal', 'openai/gpt-image-2', 'mask'), ('fal', 'openai/gpt-image-2.5/sunburst', 'mask'),
+    ('fal', 'openai/gpt-image-2.6/flare', 'markup'), ('fal', 'openai/gpt-image-2.6/sunburst/edit', 'markup'),
+    ('fal', 'ideogram/v4.5', 'mask'), ('fal', 'ideogram/v4.6', 'mask'), ('fal', 'blackforestlabs/flux-3', 'boxes'),
+    ('fal', 'blackforestlabs/flux-3/klein', 'boxes'), ('fal', 'google/nano-banana-2.1', ''), ('fal', 'bytedance/seedream/v5/pro', ''),
+    ('fal', 'fal-ai/ideogram/v3', ''), ('openrouter', 'openai/gpt-image-2.5-sunburst', ''), ('comfyui', 'local', ''), ('agentics', '', ''),
+])
+def test_region_mode_by_channel(provider, model, mode):
+    sup = genmedia.image_region_support({'provider': provider, 'model': model})
+    assert sup['mode'] == mode
+    assert sup['precise'] == ('ideogram/v4' in model) and sup['max_images'] == (4 if 'ideogram/v4' in model else None)
+
+
+def test_region_support_reads_channel_facts_and_tolerates_bad_config(monkeypatch):
+    monkeypatch.setattr(ic, 'channel_facts', lambda provider, model: {'region': {'mode': 'mask', 'precise': True, 'max_images': 4}})
+    assert REAL_REGION_SUPPORT('fal', 'ideogram/v4.5') == {'mode': 'mask', 'precise': True, 'max_images': 4}
+
+    def broken(provider, model):
+        raise ic.CanvasError('图像渠道不可用')
+    monkeypatch.setattr(ic, 'channel_facts', broken)
+    assert REAL_REGION_SUPPORT('', '') == {}                                         # 配置读不到:按带圈标注图建任务,出图时再报
+
+
+def region_job(base, monkeypatch, mode, **over):
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: {'mode': mode, 'precise': mode == 'mask', 'max_images': None})
+    doc, _ = ic.open_doc(base, SHEET)
+    ic.add_ref(base, doc, data=jpeg(color='blue'), filename='plaque.jpg', note='哪吒行宫的牌匾')
+    ic.add_ref(base, doc, data=jpeg(color='black'), filename='mood.jpg')
+    return doc, ic.create_edit_job(base, doc, edit_payload(**over))
+
+
+@pytest.mark.parametrize('mode, intro, tag, tail', [
+    ('bbox', 'Each region below is a box on 图 1 (that is [Image 1])', ' at 图 1 <bbox>100 100 400 500</bbox>', 'Change only the boxed regions.'),
+    ('mask', 'The edit mask covers the regions below.', '', 'Change only the masked area.'),
+    ('markup', 'The markup layer drawn over [Image 1] shows numbered coloured outlines', '', 'Change only the marked regions.'),
+    ('boxes', 'Each region below is tied to the bounding box with the same tag.', ' <region_1>', 'Change only the boxed regions.'),
+])
+def test_native_region_modes_drop_the_marked_copy(base, monkeypatch, mode, intro, tag, tail):
+    doc, job = region_job(base, monkeypatch, mode)
+    assert job['region_mode'] == mode
+    assert [(i['n'], i['role']) for i in job['images']] == [(1, 'source'), (2, 'ref'), (3, 'ref')]      # 不发标注图,参考图从 [Image 2] 起
+    jd = doc / 'jobs' / job['id']
+    assert (jd / 'marked.jpg').is_file() and job['marked'].endswith('marked.jpg') and job['mask'].endswith('mask.png')   # 标注图仍画给 Agent 看
+    p = job['template_prompt']
+    assert intro in p and '[Image 2] is a copy of [Image 1]' not in p and p.rstrip().endswith(tail)
+    assert f'Region 1{tag} (upper left of the frame, about x 10–40%, y 10–50%): 牌匾换成 [Image 2] 那块' in p
+    assert 'Overall instruction: 整体更暗一点,参考 [Image 3] 的色调' in p and '[Image 2] is a reference image: 哪吒行宫的牌匾.' in p
+    assert (jd / 'markup.png').is_file() == (mode == 'markup') and bool(job.get('markup')) == (mode == 'markup')
+    assert ic.public_job(job)['region_mode'] == mode
+
+
+def test_markup_layer_is_transparent_outlines_at_source_size(base, monkeypatch):
+    doc, job = region_job(base, monkeypatch, 'markup')
+    im = Image.open(base / job['markup'])
+    assert im.mode == 'RGBA' and im.size == (320, 180)
+    alpha = im.split()[-1]
+    assert alpha.getpixel((10, 170)) == 0 and alpha.getpixel((80, 50)) == 0              # 圈外、圈内都透明
+    assert alpha.getextrema() == (0, 255) and im.getpixel((30, 60)) == (255, 59, 48, 255)  # 只有描边(区域 1 红色,画在圈外沿)不透明
+
+
+def test_precise_only_kept_where_the_mode_supports_it(base, monkeypatch):
+    doc, job = region_job(base, monkeypatch, 'mask', precise=True)
+    assert job['precise'] is True and ic.public_job(job)['precise'] is True
+    ic.set_job(doc, job['id'], status='cancelled')
+    job2 = ic.create_edit_job(base, doc, edit_payload(precise=False))
+    assert 'precise' not in job2
+    ic.set_job(doc, job2['id'], status='cancelled')
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: {'mode': 'markup', 'precise': False})
+    assert 'precise' not in ic.create_edit_job(base, doc, edit_payload(precise=True))
+
+
+def test_no_regions_means_no_region_mode(base, monkeypatch):
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: pytest.fail('没有圈选时不该查传法'))
+    doc, _ = ic.open_doc(base, SHEET)
+    job = ic.create_edit_job(base, doc, edit_payload(regions=[], refs=[]))
+    assert 'region_mode' not in job and ic.region_payload(base, job) is None
+
+
+def test_region_boxes_and_tag_safety_net(base, monkeypatch):
+    doc, job = region_job(base, monkeypatch, 'boxes', regions=[
+        {'shape': 'rect', 'x': .1, 'y': .1, 'w': .3, 'h': .4, 'text': '牌匾换成 @图1 那块'},
+        {'shape': 'ellipse', 'x': .6, 'y': .5, 'w': .2, 'h': .2, 'text': ''}])
+    boxes = ic.region_boxes(job)
+    assert boxes[0] == {'label': 'region_1', 'description': '牌匾换成 [Image 2] 那块',
+                        'box': {'x_min': 0.1, 'y_min': 0.1, 'x_max': 0.4, 'y_max': 0.5}}
+    assert boxes[1]['label'] == 'region_2' and boxes[1]['description'].startswith('整体更暗一点')     # 区域没写说明:用整体说明
+    assert ic.ensure_region_tags(job, job['template_prompt']) == job['template_prompt']
+    fixed = ic.ensure_region_tags(job, 'Make the plaque gold. <region_2> darker.')
+    assert fixed.splitlines()[0] == 'Region 1 is <region_1>.' and fixed.endswith('<region_2> darker.')
+    bjob = {**job, 'region_mode': 'bbox'}
+    fixed = ic.ensure_region_tags(bjob, 'Make the plaque gold.')
+    assert fixed.splitlines()[:2] == ['Region 1 is at 图 1 <bbox>100 100 400 500</bbox>.', 'Region 2 is at 图 1 <bbox>600 500 800 700</bbox>.']
+    assert ic.ensure_region_tags({**job, 'region_mode': 'mask'}, 'x') == 'x'
+    assert ic.ark_bbox({'shape': 'rect', 'x': 0, 'y': 0, 'w': 1, 'h': 1}) == '图 1 <bbox>0 0 999 999</bbox>'       # 1000 收到 999
+
+
+def test_run_edit_sends_mask_markup_or_boxes(base, monkeypatch, channel):
+    seen = []
+
+    def fake(prompt, output, refs, size, seed, region=None):
+        seen.append({'prompt': prompt, 'refs': [Path(r).name for r in refs], 'region': region})
+        Image.new('RGB', (320, 180), 'navy').save(output, 'PNG')
+    for mode in ('mask', 'markup', 'boxes', 'bbox'):
+        channel['region'] = {'mode': mode}
+        doc, job = region_job(base, monkeypatch, mode, refs=[1], preview=False, precise=True)
+        v = ic.run_edit(base, doc, job['id'], 'Gold plaque.', generate=fake, log=QUIET)
+        call = seen[-1]
+        assert call['refs'] == ['source.png', Path(job['images'][1]['file']).name] and v['region_mode'] == mode
+        if mode == 'mask':
+            assert call['region'] == {'mode': 'mask', 'mask': str(base / job['mask']), 'precise': True} and v['precise'] is True
+            m = Image.open(call['region']['mask'])
+            assert m.size == (320, 180) and m.getpixel((80, 50)) == 255 and m.getpixel((300, 170)) == 0     # 白 = 改
+        elif mode == 'markup':
+            assert call['region'] == {'mode': 'markup', 'markup': str(base / job['markup'])}
+        elif mode == 'boxes':
+            assert call['region']['boxes'][0]['label'] == 'region_1' and call['prompt'].startswith('Region 1 is <region_1>.\n')
+        else:
+            assert call['region'] is None and call['prompt'].startswith('Region 1 is at 图 1 <bbox>100 100 400 500</bbox>.\n')
+        assert ic.load_job(doc, job['id'])['prompt'] == call['prompt'] == v['prompt']                    # 补过标签的就是实际发出去的
+        assert v['lock']['applied']                                                                    # 圈外锁定照旧兜底
+
+
+def test_run_edit_refuses_when_the_channel_no_longer_takes_the_mode(base, monkeypatch, channel):
+    doc, job = region_job(base, monkeypatch, 'mask', refs=[], preview=False)
+    channel['region'] = {'mode': ''}                                                  # 发送后全局渠道换成了没有蒙版通道的模型
+    with pytest.raises(ic.CanvasError, match='发送后图像渠道变了') as e:
+        ic.run_edit(base, doc, job['id'], 'x', generate=lambda *a, **k: pytest.fail('不该出图'), log=QUIET)
+    assert 'Send it again' in e.value.text(zh=False)
+    channel['region'] = {'mode': 'mask'}
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: {'mode': 'mask', 'precise': True, 'max_images': 2})
+    ic.set_job(doc, job['id'], status='cancelled')
+    job2 = ic.create_edit_job(base, doc, edit_payload(refs=[1, 2], preview=False))
+    assert job2['region_max_images'] == 2
+    with pytest.raises(ic.CanvasError, match='只收 2 张图'):                           # Ideogram 带蒙版:底图 + 3 张参考图封顶(这里桩成 2)
+        ic.run_edit(base, doc, job2['id'], 'x', generate=lambda *a, **k: pytest.fail('不该出图'), log=QUIET)
+    ic.set_job(doc, job2['id'], status='cancelled')
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: {})
+    job3 = ic.create_edit_job(base, doc, edit_payload(refs=[], preview=False))       # 带圈标注图任务换到任何渠道都能出
+    channel['region'] = {'mode': 'boxes'}
+    v = ic.run_edit(base, doc, job3['id'], 'x', generate=lambda p, o, r, s, sd: Image.new('RGB', (320, 180)).save(o, 'PNG'), log=QUIET)
+    assert v['region_mode'] == 'marked'
+
+
+def test_api_work_order_names_the_region_mode(runtime, monkeypatch):
+    core, base, spawned, chats = runtime
+    monkeypatch.setattr(ic, 'region_support', lambda provider, model: {'mode': 'bbox'})
+    doc, _ = ic.open_doc(base, SHEET)
+    ic.add_ref(base, doc, data=jpeg(color='blue'), filename='p.jpg', note='哪吒行宫牌匾')
+    st = asyncio.run(core.api_canvas_edit('p', {'file': SHEET, **edit_payload(refs=[1], mode='agent', preview=False)}))
+    msg, jd = chats[-1]['message'], doc / 'jobs' / st['job']['id']
+    assert st['job']['region_mode'] == 'bbox'
+    for needle in (f"带圈标注图(只给你看位置,不发给图像模型):{jd / 'marked.jpg'}", '圈选传法:bbox(坐标框', '@图1 = [Image 2]',
+                   'Region 1 at 图 1 <bbox>100 100 400 500</bbox>'):
+        assert needle in msg, needle
+    assert '[Image 2] 带圈标注图' not in msg
+
+
+def test_api_limits_reports_region_support(runtime, monkeypatch):
+    core, base, spawned, chats = runtime
+    asyncio.run(core.api_canvas_get('p', SHEET))
+    monkeypatch.setattr(ic, 'channel_facts', lambda provider, model: {
+        'provider': 'fal', 'model': 'ideogram/v4.6', 'limits': {'mode': 'unknown'}, 'ref_capacity': 5,
+        'region': {'mode': 'mask', 'precise': True, 'max_images': 4}})
+    out = asyncio.run(core.api_canvas_limits('p', SHEET, provider='fal', model='ideogram/v4.6'))
+    assert out['region'] == {'mode': 'mask', 'precise': True, 'max_images': 4}

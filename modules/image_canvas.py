@@ -9,7 +9,8 @@
     v003.raw.png            圈外锁定前模型返回的整图(「改用整图」时取它)
     v003.thumb.jpg          历史列表缩略图
     refs/                   用户上传的参考图
-    jobs/<任务号>/          job.json + source / marked.jpg(带圈标注图)/ mask.png / region_N.jpg(各区域裁切,给 Agent 看)
+    jobs/<任务号>/          job.json + source / marked.jpg(带圈标注图)/ mask.png / markup.png(标注层,GPT Image 2.6 用)/
+                            region_N.jpg(各区域裁切,给 Agent 看)
     motion/mNNN.mp4         「动图」页以某个版本为参考图生成的视频(+ mNNN.poster.jpg 封面帧),台账 motions[]
 不放在资产目录里:预览页递归列出 assets/concepts/<类>/<id>/ 下所有图片,历史版本放进去会混进页面与参考图检查。
 
@@ -18,6 +19,8 @@
   把该版本写回原路径;分镜背景图(下游按库 key 引用)登记为 <key>_revN 并把引用原图的分镜改指过去(modules/shot_plates.adopt_canvas_plate)。
 - 第一次打开把当前图存为 v000;之后原路径上的图被别处改过(Agent 重出、页面裁剪翻转),打开时自动收为一个「外部更新」版本。
 - 圈选区域由页面传几何(归一化坐标),蒙版与带圈标注图在这里用 PIL 画,不信任页面像素。
+- 圈选怎么交给图像模型按渠道分(region_mode,2026-12-03):有原生局部编辑通道的模型发蒙版 / 标注层 / 坐标框
+  (genmedia.image_region_support),其余照旧把带圈标注图当第二张图发。
 - 圈外锁定:出图后只取圈内(边缘羽化)贴回原图,圈外像素保持不变;圈外漂移过大(模型把整张图挪了位置)时记 drift,页面提示可改用整图。
 - 同一张图同时只跑一个任务(active_job);写盘统一按原图编码(JPEG 字节配 .png 名),不落 4 MB 的真 PNG。
   任务分三条通道各管各的(LANES):编辑 / 放大一条,动图(生成视频,一跑几分钟)一条,「让语言模型写一段」视频提示词一条——
@@ -57,6 +60,14 @@ PNG_MAX_BYTES = 2 * 1024 * 1024   # 无透明的 PNG 超过这个体积改存 JP
 THUMB_EDGE = 360
 MARKED_EDGE = 2048
 DRIFT_WARN = 0.06                 # 圈外平均差(0..1)超过它提示「模型改动了圈外」;启发式,见 docs
+# 圈选交给图像模型的方式(job.region_mode;genmedia.image_region_support 按渠道 / 模型定,发送时记进任务):
+#   marked  没有原生通道:带圈标注图作 [Image 2] 随原图发(参考图从 [Image 3] 起)
+#   bbox    火山 / BytePlus Seedream 5.0 Pro / Flash / 5.5:各区域外接矩形写成 `图 1 <bbox>x1 y1 x2 y2</bbox>`(0–999)进提示词
+#   mask    Fal GPT Image 2 / 2.5、Ideogram V4.5 / V4.6:发蒙版(Ideogram 由 genmedia 反色);Ideogram 可勾「精确局部编辑」(precise)
+#   markup  Fal GPT Image 2.6:发只画圈和编号的透明标注层(markup.png,原图尺寸)
+#   boxes   Fal FLUX.3:各区域外接矩形 + 说明作 bounding_boxes,提示词用 <region_N> 对上
+# 后四种不发带圈标注图(省一个图位,参考图从 [Image 2] 起);marked.jpg 照样画,给修图 Agent 看位置
+REGION_MODES = ('marked', 'bbox', 'mask', 'markup', 'boxes')
 REGION_COLORS = ('#ff3b30', '#34c759', '#0a84ff', '#ffd60a', '#bf5af2', '#ff9f0a', '#64d2ff', '#ff375f')
 MENTION_RE = re.compile(r'@\s*(?:图|ref|img|image)\s*(\d+)', re.I)
 # 动图(2026-10-21):两种生成方式(image_mode)——
@@ -463,10 +474,22 @@ def _font(px: int):
 
 def render_marked(im, regions: list[dict]):
     """带圈标注图:原图上按区域画彩色描边(只描边、不盖住圈内内容)+ 编号圆标。长边压到 MARKED_EDGE。"""
-    from PIL import Image, ImageChops, ImageDraw
+    from PIL import Image
     out = im.convert('RGB').copy()
     if max(out.size) > MARKED_EDGE:
         out.thumbnail((MARKED_EDGE, MARKED_EDGE), Image.LANCZOS)
+    return _paint_marks(out, regions)
+
+
+def render_markup(size: tuple[int, int], regions: list[dict]):
+    """标注层(GPT Image 2.6 的 markup):与原图同尺寸的透明 PNG,只有彩色描边 + 编号圆标,其余全透明。"""
+    from PIL import Image
+    return _paint_marks(Image.new('RGBA', size, (0, 0, 0, 0)), regions)
+
+
+def _paint_marks(out, regions: list[dict]):
+    """在 out(RGB 或 RGBA)上按区域画彩色描边 + 编号圆标,返回 out。"""
+    from PIL import Image, ImageChops, ImageDraw
     W, H = out.size
     lw = max(3, min(W, H) // 220)
     for r in regions:
@@ -692,11 +715,11 @@ def compose_prompt(job: dict) -> str:
             'Keep the framing, composition, camera angle, lighting, colour and style exactly as in [Image 1], '
             'and leave everything that is not mentioned below unchanged.')
     lines = [f'Edit [Image 1]. {keep} Return the complete image.']
+    mode = job.get('region_mode') or 'marked'
     if regions:
-        lines.append('[Image 2] is a copy of [Image 1] with numbered coloured outlines marking where to edit. '
-                     'The outlines and numbers are guides only and must not appear in the result.')
+        lines.append(REGION_INTRO[mode])
         for r in regions:
-            lines.append(f"Region {r['n']} ({region_where(r)}): {fix(r.get('text')) or 'apply the overall instruction here.'}")
+            lines.append(f"Region {r['n']}{region_tag(r, mode)} ({region_where(r)}): {fix(r.get('text')) or 'apply the overall instruction here.'}")
     overall = fix(job.get('text'))
     if overall:
         lines.append(('Overall instruction: ' if regions else 'Instruction: ') + overall)
@@ -704,8 +727,79 @@ def compose_prompt(job: dict) -> str:
         if i.get('role') == 'ref':
             lines.append(f"[Image {i['n']}] is a reference image" + (f": {i['note']}" if i.get('note') else '') + '.')
     if regions and job.get('lock'):
-        lines.append('Change only the marked regions.')
+        lines.append(REGION_TAIL[mode])
     return '\n'.join(lines)
+
+
+# 各传法在提示词里怎么交代圈选(compose_prompt);marked 一档与 2026-12-03 之前的模板逐字相同
+REGION_INTRO = {
+    'marked': '[Image 2] is a copy of [Image 1] with numbered coloured outlines marking where to edit. '
+              'The outlines and numbers are guides only and must not appear in the result.',
+    'bbox': 'Each region below is a box on 图 1 (that is [Image 1]), written as <bbox>x1 y1 x2 y2</bbox> on a 0–999 grid '
+            'with 0,0 at the top left.',
+    'mask': 'The edit mask covers the regions below.',
+    'markup': 'The markup layer drawn over [Image 1] shows numbered coloured outlines marking where to edit. '
+              'The outlines and numbers are guides only and must not appear in the result.',
+    'boxes': 'Each region below is tied to the bounding box with the same tag.',
+}
+REGION_TAIL = {'marked': 'Change only the marked regions.', 'bbox': 'Change only the boxed regions.',
+               'mask': 'Change only the masked area.', 'markup': 'Change only the marked regions.', 'boxes': 'Change only the boxed regions.'}
+
+
+def ark_bbox(r: dict) -> str:
+    """区域外接矩形 → 方舟 Seedream 交互编辑的坐标框(0–999 归一化,左上 0,0;官方示例写法「图 1 <bbox>…</bbox>」)。"""
+    def c(v: float) -> int:
+        return min(999, max(0, round(v * 1000)))
+    x0, y0, x1, y1 = region_bbox(r)
+    return f'图 1 <bbox>{c(x0)} {c(y0)} {c(x1)} {c(y1)}</bbox>'
+
+
+def box_label(r: dict) -> str:
+    return f"region_{r['n']}"
+
+
+def region_tag(r: dict, mode: str) -> str:
+    """区域行里紧跟「Region N」的定位标签:bbox = 坐标框,boxes = <region_N>;其余传法没有。"""
+    if mode == 'bbox':
+        return ' at ' + ark_bbox(r)
+    if mode == 'boxes':
+        return f' <{box_label(r)}>'
+    return ''
+
+
+def ensure_region_tags(job: dict, prompt: str) -> str:
+    """坐标框靠提示词里的标签对上区域:修图 Agent 或用户改提示词时丢了哪个区域的标签,就在开头补一行(坐标不变),不让框失效。"""
+    mode = job.get('region_mode')
+    if mode not in ('bbox', 'boxes'):
+        return prompt
+    missing = [r for r in job.get('regions') or []
+               if (ark_bbox(r).split(' ', 2)[-1] if mode == 'bbox' else f'<{box_label(r)}>') not in prompt]
+    if not missing:
+        return prompt
+    lead = [f"Region {r['n']} is at {ark_bbox(r)}." if mode == 'bbox' else f"Region {r['n']} is <{box_label(r)}>." for r in missing]
+    return '\n'.join(lead + [prompt])
+
+
+def region_boxes(job: dict) -> list[dict]:
+    """FLUX.3 的 bounding_boxes:每个区域一框(0–1),description = 该区域说明(没写就用整体说明)。"""
+    image_no = {int(k): v for k, v in (job.get('images_by_ref') or {}).items()}
+    overall = resolve_mentions(job.get('text') or '', image_no).strip()
+    out = []
+    for r in job.get('regions') or []:
+        x0, y0, x1, y1 = region_bbox(r)
+        desc = resolve_mentions(r.get('text') or '', image_no).strip() or overall or 'the requested change'
+        out.append({'label': box_label(r), 'description': desc[:500],
+                    'box': {'x_min': round(x0, 4), 'y_min': round(y0, 4), 'x_max': round(x1, 4), 'y_max': round(y1, 4)}})
+    return out
+
+
+def region_support(provider: str, model: str) -> dict:
+    """本次编辑的图像渠道怎么接收圈选({mode, precise, max_images},见 genmedia.image_region_support);
+    渠道配置读不到时按没有原生通道处理(发带圈标注图),出图时 run_edit 会再报渠道不可用。"""
+    try:
+        return dict(channel_facts(provider, model).get('region') or {})
+    except CanvasError:
+        return {}
 
 
 def norm_style(raw) -> dict | None:
@@ -718,9 +812,10 @@ def norm_style(raw) -> dict | None:
 
 def create_edit_job(base: Path, doc: Path, payload: dict, *, run_ended=None) -> dict:
     """建一个编辑任务:校验 → 画蒙版 / 带圈标注图 / 各区域裁切图 → 写 job.json(状态由调用方按发送方式定)。
-    payload: {parent, regions, text, refs:[n…], provider, model, lock, mode: agent|direct, preview, nsfw, style}。
+    payload: {parent, regions, text, refs:[n…], provider, model, lock, mode: agent|direct, preview, nsfw, style, precise}。
     nsfw = 用户在画板工具栏打开了 🔞(宿主已把 provider / model 换成 NSFW 备用图像渠道),记进任务供派单 / 出图子进程路由。
-    style = 风格测试 {id, name}(norm_style),提示词开头改成换画风的说法,任务与版本记下风格名。"""
+    style = 风格测试 {id, name}(norm_style),提示词开头改成换画风的说法,任务与版本记下风格名。
+    有圈选时按渠道定圈选传法 region_mode(REGION_MODES);precise = Ideogram「精确局部编辑」,只在该传法支持时记下。"""
     from PIL import Image
     regions = norm_regions(payload.get('regions'))
     text = str(payload.get('text') or '').strip()[:MAX_TEXT]
@@ -728,6 +823,9 @@ def create_edit_job(base: Path, doc: Path, payload: dict, *, run_ended=None) -> 
         raise CanvasError('写一下要改什么(整体说明或某个区域的说明)', en='Describe what to change (overall instruction or a region instruction)')
     mode = 'direct' if payload.get('mode') == 'direct' else 'agent'
     style = norm_style(payload.get('style'))
+    support = region_support(str(payload.get('provider') or ''), str(payload.get('model') or '')) if regions else {}
+    region_mode = (support.get('mode') or 'marked') if regions else ''
+    precise = bool(payload.get('precise')) and region_mode == 'mask' and bool(support.get('precise'))
 
     def _do(h: dict):
         busy = active_job(doc, h, run_ended)
@@ -747,6 +845,8 @@ def create_edit_job(base: Path, doc: Path, payload: dict, *, run_ended=None) -> 
         job = _new_job(doc, h, {'op': 'edit', 'status': status, 'parent': parent['id'], 'mode': mode, 'preview': preview,
                                 'lock': bool(payload.get('lock')) and bool(regions), 'text': text, 'regions': regions,
                                 'provider': str(payload.get('provider') or ''), 'model': str(payload.get('model') or ''),
+                                **({'region_mode': region_mode} if region_mode else {}), **({'precise': True} if precise else {}),
+                                **({'region_max_images': support['max_images']} if region_mode and support.get('max_images') else {}),
                                 **({'nsfw': True} if payload.get('nsfw') else {}), **({'style': style} if style else {})})
         jd = _job_dir(doc, job['id'])
         src = doc / parent['file']
@@ -756,9 +856,16 @@ def create_edit_job(base: Path, doc: Path, payload: dict, *, run_ended=None) -> 
         images = [{'n': 1, 'role': 'source', 'file': rel(jd / f'source{suffix}')}]
         if regions:
             im = load_image(src.read_bytes())
-            render_marked(im, regions).save(jd / 'marked.jpg', 'JPEG', quality=90)
+            render_marked(im, regions).save(jd / 'marked.jpg', 'JPEG', quality=90)   # 不发给模型时也画:修图 Agent 靠它看位置
             render_mask(im.size, regions).save(jd / 'mask.png')
-            images.append({'n': 2, 'role': 'marked', 'file': rel(jd / 'marked.jpg')})
+            if region_mode == 'marked':
+                images.append({'n': 2, 'role': 'marked', 'file': rel(jd / 'marked.jpg')})
+            else:
+                job['marked'] = rel(jd / 'marked.jpg')
+                job['mask'] = rel(jd / 'mask.png')
+            if region_mode == 'markup':
+                render_markup(im.size, regions).save(jd / 'markup.png')
+                job['markup'] = rel(jd / 'markup.png')
             W, H = im.size
             for r in regions:
                 x0, y0, x1, y1 = region_bbox(r)
@@ -848,7 +955,8 @@ def image_env(provider: str, model: str):
 
 
 def channel_facts(provider: str, model: str) -> dict:
-    """指定(或全局)图像渠道的生效配置摘要:{provider, model, limits, ref_capacity};配置读不到时抛 CanvasError。"""
+    """指定(或全局)图像渠道的生效配置摘要:{provider, model, limits, ref_capacity, region};配置读不到时抛 CanvasError。
+    region = 圈选的原生传法(genmedia.image_region_support)。"""
     from modules import genmedia
     try:   # 显式传渠道 / 模型,不动环境变量:这个函数也在服务进程里被调(「放大」页查上限),改环境变量会串到同进程别的出图
         cfg = genmedia.get_config('image', provider, model)
@@ -863,12 +971,29 @@ def channel_facts(provider: str, model: str) -> dict:
     except Exception:  # noqa: BLE001
         limits = {'mode': 'unknown'}
     return {'provider': cfg.get('provider') or '', 'model': name, 'limits': limits,
-            'ref_capacity': genmedia.image_ref_capacity(cfg)}
+            'ref_capacity': genmedia.image_ref_capacity(cfg), 'region': genmedia.image_region_support(cfg)}
 
 
-def _default_generate(prompt: str, output: str, refs: list[str], size: str, seed: int | None) -> None:
+def _default_generate(prompt: str, output: str, refs: list[str], size: str, seed: int | None, region: dict | None = None) -> None:
     from modules import genmedia
-    genmedia.generate_image(prompt, output, refs=refs, size=size, seed=seed)
+    genmedia.generate_image(prompt, output, refs=refs, size=size, seed=seed, region=region)
+
+
+def region_payload(base: Path, job: dict) -> dict | None:
+    """随提示词一起交给 genmedia 的圈选附件(蒙版 / 标注层 / 坐标框);marked 与 bbox 只靠参考图 / 提示词,返回 None。"""
+    mode = job.get('region_mode')
+    if not job.get('regions') or mode not in ('mask', 'markup', 'boxes'):
+        return None
+    out: dict = {'mode': mode}
+    if mode == 'mask':
+        out['mask'] = str(base / job['mask'])
+        if job.get('precise'):
+            out['precise'] = True
+    elif mode == 'markup':
+        out['markup'] = str(base / job['markup'])
+    else:
+        out['boxes'] = region_boxes(job)
+    return out
 
 
 def _job_usage(jd: Path) -> dict | None:
@@ -899,6 +1024,7 @@ def run_edit(base: Path, doc: Path, jid: str, prompt: str, *, generate=None, log
     prompt = (prompt or '').strip()
     if not prompt:
         raise CanvasError('提示词为空', en='The prompt is empty')
+    prompt = ensure_region_tags(job, prompt)
     job = set_job(doc, jid, status='running', prompt=prompt, error='', error_en='')
     try:
         import random
@@ -913,8 +1039,18 @@ def run_edit(base: Path, doc: Path, jid: str, prompt: str, *, generate=None, log
             cap = facts['ref_capacity']
             if cap == 0:
                 raise CanvasError(f"当前图像渠道 {facts['provider']} 没有配置图生图,无法以原图为参考编辑", en=f"The current image channel {facts['provider']} has no image-to-image configured, so it cannot edit with the original as reference")
+            want_mode = job.get('region_mode') or 'marked'
+            now_mode = ((facts.get('region') or {}).get('mode') or 'marked') if 'region' in facts else want_mode
+            if job.get('regions') and want_mode != 'marked' and now_mode != want_mode:
+                raise CanvasError(f"发送后图像渠道变了(现在是 {facts['provider']} {facts['model']}),这次圈选按「{want_mode}」方式准备,"
+                                  "新渠道收不了;请重新发送",
+                                  en=f"The image channel changed after sending (now {facts['provider']} {facts['model']}); this edit was "
+                                     f"prepared for '{want_mode}' regions, which the new channel does not take. Send it again")
+            rmax = job.get('region_max_images')
+            if rmax and (cap is None or rmax < cap):
+                cap = rmax
             if cap is not None and cap < len(refs):
-                parts = '原图' + ('、带圈标注图' if job.get('regions') else '') + f"、参考图 {sum(1 for i in images if i['role'] == 'ref')} 张"
+                parts = '原图' + ('、带圈标注图' if any(i['role'] == 'marked' for i in images) else '') + f"、参考图 {sum(1 for i in images if i['role'] == 'ref')} 张"
                 raise CanvasError(f"当前图像渠道 {facts['provider']} 的图生图一次只收 {cap} 张图,本次要带 {len(refs)} 张({parts});"
                                   "减少参考图或换一个模型",
                                   en=f"The current image channel {facts['provider']} accepts {cap} images per image-to-image request, but this edit "
@@ -923,8 +1059,10 @@ def run_edit(base: Path, doc: Path, jid: str, prompt: str, *, generate=None, log
             rw, rh = genmedia.fit_image_request(facts['limits'], W, H)
             seed = random.randint(1, 2 ** 31 - 1)
             raw = jd / 'result.png'
-            log(f"[canvas] 编辑 {job['source']} ← {job['parent']}:{facts['provider']} {facts['model'] or '(默认模型)'},请求 {rw}x{rh},图 {len(refs)} 张")
-            (generate or _default_generate)(prompt, str(raw), refs, f'{rw}x{rh}', seed)
+            region = region_payload(base, job)
+            log(f"[canvas] 编辑 {job['source']} ← {job['parent']}:{facts['provider']} {facts['model'] or '(默认模型)'},请求 {rw}x{rh},图 {len(refs)} 张"
+                + (f",圈选按 {job.get('region_mode')} 传" if job.get('regions') else ''))
+            (generate or _default_generate)(prompt, str(raw), refs, f'{rw}x{rh}', seed, **({'region': region} if region else {}))
         out = load_image(raw.read_bytes())
         model_size = list(out.size)
         regions = job.get('regions') or []
@@ -945,6 +1083,7 @@ def run_edit(base: Path, doc: Path, jid: str, prompt: str, *, generate=None, log
                              regions=[{k: r[k] for k in r if k != 'crop'} for r in regions],
                              refs=[{'n': i['ref'], 'file': i['file'], 'note': i.get('note') or ''} for i in images if i['role'] == 'ref'],
                              seed=seed, model_size=model_size, lock=lock, usage=_job_usage(jd), nsfw=job.get('nsfw') or None,
+                             region_mode=job.get('region_mode') or None, precise=job.get('precise') or None,
                              style=job.get('style') or None, aspect_changed=not _same_aspect(tuple(model_size), (W, H)) or None)
             if lock.get('applied') and raw_im is not None:
                 name = f"{v['id']}.raw{Path(v['file']).suffix}"
@@ -1575,7 +1714,7 @@ def public_job(job: dict | None) -> dict | None:
         return None
     keep = ('id', 'op', 'status', 'mode', 'preview', 'parent', 'created_at', 'updated_at', 'error', 'error_en', 'version', 'run_id', 'prompt',
             'template_prompt', 'provider', 'model', 'target', 'upscaler', 'lock', 'text', 'nsfw', 'refused', 'style',
-            'duration', 'resolution', 'aspect', 'audio', 'image_mode', 'ref2', 'last', 'motion')
+            'duration', 'resolution', 'aspect', 'audio', 'image_mode', 'ref2', 'last', 'motion', 'region_mode', 'precise')
     return {k: job.get(k) for k in keep if job.get(k) not in (None, '')}
 
 

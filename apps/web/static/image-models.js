@@ -51,6 +51,7 @@ fal:[   // 首项 = 新配置默认(与 core.py DEFAULT_GENCONFIG 一致)
         // 2026-10-10 对照 Fal 模型目录刷新:补 Seedream 5.0 Pro / Flash、Nano Banana 2.1、GPT Image 2.5 Sunburst、
         // FLUX.3、Ideogram V4.5(清单里的模型 genmedia 都有内置请求体映射,tests/test_image_model_lists.py 核对)。
         // Seedream 5.0 Lite 目录里的规范 ID 已去掉 fal-ai/ 前缀(bytedance/seedream/v5/lite),旧 ID 仍可调用,不改
+        // 2026-12-03 补 GPT Image 2.6 Sunburst / Flare(编辑端点收 markup_image_url,画板圈选按标注层发)与 Ideogram V4.6
   ['fal-ai/bytedance/seedream/v5/lite','Seedream 5.0 Lite(Fal 托管;文/图生图/多参考图 ≤10,出图 2K–4K)'],
   ['bytedance/seedream/v5/pro','Seedream 5.0 Pro(Fal 托管;文/图生图/多参考图 ≤10,出图 1K–2K)'],
   ['bytedance/seedream/v5/flash','Seedream 5.0 Flash(Fal 托管;5.0 系列速度档,参考图 ≤10,出图 1K–2K)'],
@@ -58,6 +59,8 @@ fal:[   // 首项 = 新配置默认(与 core.py DEFAULT_GENCONFIG 一致)
   ['google/nano-banana-2.1','Nano Banana 2.1(Fal 托管;Google 新一代生成/编辑,多参考图,1K/2K/4K)'],
   ['fal-ai/nano-banana-pro','Nano Banana Pro(Fal 托管;Google 生成/编辑旗舰版,多参考图,1K/2K/4K)'],
   ['fal-ai/nano-banana-2','Nano Banana 2(Fal 托管;Google 快速版生成/编辑,多参考图)'],
+  ['openai/gpt-image-2.6/sunburst','GPT Image 2.6 Sunburst(Fal 托管;精度档,画板圈选按标注层发送,参考图 ≤16,无 seed)'],
+  ['openai/gpt-image-2.6/flare','GPT Image 2.6 Flare(Fal 托管;速度档,画板圈选按标注层发送,参考图 ≤16,无 seed)'],
   ['openai/gpt-image-2.5/sunburst','GPT Image 2.5 Sunburst(Fal 托管;ChatGPT Images 2.5 精度档,参考图 ≤16,无 seed)'],
   ['openai/gpt-image-2.5/flare','GPT Image 2.5 Flare(Fal 托管;ChatGPT Images 2.5 速度档,参考图 ≤16,无 seed)'],
   ['openai/gpt-image-2','GPT Image 2(Fal 托管;OpenAI,参考图 ≤16,无 seed)'],
@@ -67,6 +70,7 @@ fal:[   // 首项 = 新配置默认(与 core.py DEFAULT_GENCONFIG 一致)
   ['fal-ai/flux-pro/kontext/max','FLUX Kontext Max(Fal 托管;文生图/多参考图编辑)'],
   ['alibaba/qwen-image-3','Qwen Image 3(Fal 托管;中英提示词,参考图 ≤3,支持负面提示词)'],
   ['fal-ai/hunyuan-image/v3','HunyuanImage 3.0(Fal 托管;仅文生图,支持负面提示词)'],
+  ['ideogram/v4.6','Ideogram V4.6(Fal 托管;文字排版强,出图至 2K;带参考图时第一张作底图编辑,另可带参考图 ≤4)'],
   ['ideogram/v4.5','Ideogram V4.5(Fal 托管;文字排版强,出图至 2K;带参考图时第一张作底图编辑,另可带参考图 ≤4)'],
 ],
 minimax:[

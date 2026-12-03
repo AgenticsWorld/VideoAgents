@@ -9323,7 +9323,8 @@ async def api_canvas_get(project: str, file: str = "", kind: str = "", label: st
 
 
 async def api_canvas_limits(project: str, file: str = "", version: str = "", provider: str = "", model: str = ""):
-    """「放大」页:所选图像渠道 / 模型在这张图的画幅下能出多大。{limits, current, max | tiers};上限未知时 limits.mode = unknown。"""
+    """「放大」页:所选图像渠道 / 模型在这张图的画幅下能出多大。{limits, current, max | tiers};上限未知时 limits.mode = unknown。
+    region = 该模型接收圈选的方式(编辑页显示「圈选传法」与 Ideogram「精确局部编辑」勾选用)。"""
     from modules import genmedia, image_canvas as ic
     provider, model = _canvas_channel({"provider": provider, "model": model})
 
@@ -9337,7 +9338,7 @@ async def api_canvas_limits(project: str, file: str = "", version: str = "", pro
         w, h = v["width"], v["height"]
         lim = facts["limits"]
         out = {"provider": facts["provider"], "model": facts["model"], "limits": lim, "current": [w, h],
-               "ref_capacity": facts["ref_capacity"], "max": None, "tiers": []}
+               "ref_capacity": facts["ref_capacity"], "region": facts.get("region") or {}, "max": None, "tiers": []}
         if lim.get("mode") == "pixels":
             mx = genmedia.image_max_size(lim, w, h)
             out["max"] = list(mx) if mx else None
@@ -9377,6 +9378,16 @@ def _canvas_spawn(base: Path, doc: Path, jid: str, action: str, *flags: str) -> 
     threading.Thread(target=_work, daemon=True, name=f"canvas-{jid}").start()
 
 
+# 工单里「圈选传法:」一行(只在不是带圈标注图时写;画板修图 SOUL 按这一行分写法)
+CANVAS_REGION_MODE_NOTES = {
+    "bbox": "bbox(坐标框:模板里每个区域的「图 1 <bbox>x1 y1 x2 y2</bbox>」由宿主算好,原样保留、不改数字;没有标注图发给模型,参考图从 [Image 2] 起)",
+    "mask": "mask(蒙版:宿主把圈选蒙版随请求一起发,只改蒙版内;没有标注图发给模型,参考图从 [Image 2] 起)",
+    "markup": "markup(标注层:宿主把只画圈和编号的透明图随请求一起发;没有带圈副本,参考图从 [Image 2] 起)",
+    "boxes": "boxes(坐标框参数:宿主把每个区域的外接矩形连同区域说明一起发;模板里每个区域的 <region_N> 标签原样保留,模型靠它把框和文字对上;"
+             "参考图从 [Image 2] 起)",
+}
+
+
 def _canvas_work_order(base: Path, doc: Path, job: dict, hist: dict) -> str:
     """发给画板修图 Agent 的工单(Agent 指令文本,不随界面语言)。首行 [画板 <任务号>] 供对话记录里检索。"""
     from modules import image_canvas as ic
@@ -9387,8 +9398,14 @@ def _canvas_work_order(base: Path, doc: Path, job: dict, hist: dict) -> str:
     lines = [f"[画板 {job['id']}] 整理一次图片编辑的提示词并提交出图(项目 {base.name})",
              f"对象:{ui.get('label') or hist['source']}(类别 {hist.get('kind')};原路径 {hist['source']})",
              f"[Image 1] 底图:{absp(by_role['source']['file'])}({w}x{h},画板版本 {job['parent']})"]
+    region_mode = job.get("region_mode") or ("marked" if by_role.get("marked") else "")
     if by_role.get("marked"):
         lines.append(f"[Image 2] 带圈标注图:{absp(by_role['marked']['file'])}(彩色描边 + 编号是用户圈出的位置,只作定位标记)")
+    elif region_mode and job.get("marked"):
+        lines.append(f"带圈标注图(只给你看位置,不发给图像模型):{absp(job['marked'])}")
+    if region_mode:
+        if region_mode != "marked":
+            lines.append("圈选传法:" + CANVAS_REGION_MODE_NOTES.get(region_mode, region_mode))
         lines.append(f"用户圈出的区域(共 {len(job['regions'])} 个):")
         for r in job["regions"]:
             lines.append(f"  区域{r['n']}({ic.region_where(r)};裁切图 {absp(r['crop']) if r.get('crop') else '-'}):"
@@ -9418,7 +9435,8 @@ def _canvas_work_order(base: Path, doc: Path, job: dict, hist: dict) -> str:
 
 
 async def api_canvas_edit(project: str, body: dict):
-    """画板「编辑」发送:{file, kind, parent, regions[], text, refs[参考图编号], provider, model, lock, mode: agent|direct, preview, nsfw, style}。
+    """画板「编辑」发送:{file, kind, parent, regions[], text, refs[参考图编号], provider, model, lock, mode: agent|direct, preview, nsfw, style, precise}。
+    precise = Ideogram「精确局部编辑」勾选(只在该渠道的圈选传法支持时生效,见 image_canvas.region_support)。
     直接发送 = 宿主按模板提示词出图;经 Agent = 派画板修图 Agent 整理提示词;preview = 先停在待确认,用户看过提示词再出图。
     nsfw = 工具栏 🔞:图像改用 NSFW 备用渠道,经 Agent 时派单带 nsfw(备用语言模型),出图子进程带 VIDEOAGENTS_NSFW=1。
     style = 风格测试 {id, name}:整体说明里写着从风格库选的画风,提示词模板与工单按换画风写;项目设定的画面风格不动。"""
@@ -9429,7 +9447,7 @@ async def api_canvas_edit(project: str, body: dict):
     mode = "direct" if body.get("mode") == "direct" else "agent"
     if mode == "agent" and not agent_dir(CANVAS_AGENT):
         raise ServiceError(404, f"Unknown agent: {CANVAS_AGENT}")
-    payload = {k: body.get(k) for k in ("parent", "regions", "text", "refs", "lock", "preview", "style")}
+    payload = {k: body.get(k) for k in ("parent", "regions", "text", "refs", "lock", "preview", "style", "precise")}
     payload.update({"provider": provider, "model": model, "mode": mode, "nsfw": nsfw})
     try:
         job = await asyncio.to_thread(ic.create_edit_job, base, doc, payload, run_ended=_canvas_run_ended)

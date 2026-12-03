@@ -323,3 +323,99 @@ def test_volcengine_new_seedream_models_have_size_limits():
     assert g.image_max_pixels(v40) == 4096 * 4096                                       # 8 位日期后缀
     assert g.image_size_limits(v40)["basis"] == "measured"
     assert g.image_max_pixels({"provider": "volcengine", "model": "doubao-seedream-4-0-2026041"}) is None
+
+
+# ---------------- 2026-12-03:GPT Image 2.6 / Ideogram V4.6 与画板圈选的原生传法 ----------------
+def region_body(model, region, refs=("src.png", "r1.png"), size=(1920, 1080)):
+    return g._fal_image_body({"model": model, "api_key": ""}, "p", "", list(refs), *size, 7, "o.png", U, region=region)
+
+
+def make_mask(tmp_path, white_box=(10, 10, 60, 40), size=(100, 60)):
+    from PIL import Image, ImageDraw
+    m = Image.new("L", size, 0)
+    if white_box:
+        ImageDraw.Draw(m).rectangle(white_box, fill=255)
+    path = tmp_path / "mask.png"
+    m.save(path)
+    return str(path)
+
+
+def test_gpt_image_26_endpoints_and_sizes():
+    for tier in ("sunburst", "flare"):
+        mid = f"openai/gpt-image-2.6/{tier}"
+        assert g._fal_image_family(mid) == "gpt"
+        ep, b = body(mid)
+        assert ep == f"{mid}/text-to-image" and b == {"prompt": "p", "image_size": {"width": 2560, "height": 1440}, "output_format": "png"}
+        assert body(mid, refs=["a.png"])[0] == f"{mid}/edit"
+        assert g.image_size_limits({"provider": "fal", "model": mid})["max_edge"] == 3840
+
+
+def test_gpt_image_mask_and_markup(tmp_path, capsys):
+    mask = make_mask(tmp_path)
+    ep, b = region_body("openai/gpt-image-2", {"mode": "mask", "mask": mask})
+    assert ep == "openai/gpt-image-2/edit" and b["mask_url"] == U(mask) and b["image_urls"] == ["URL:src.png", "URL:r1.png"]
+    assert region_body("openai/gpt-image-2.5/sunburst", {"mode": "mask", "mask": mask})[1]["mask_url"] == U(mask)
+    ep, b = region_body("openai/gpt-image-2.6/sunburst", {"mode": "markup", "markup": "mk.png"})
+    assert ep == "openai/gpt-image-2.6/sunburst/edit" and b["markup_image_url"] == "URL:mk.png" and "mask_url" not in b
+    capsys.readouterr()
+    b = region_body("openai/gpt-image-2.5/flare", {"mode": "markup", "markup": "mk.png"})[1]     # 2.5 在 Fal 上不收标注层:只记一行
+    assert "markup_image_url" not in b and "mask_url" not in b and "不收画板圈选的标注层" in capsys.readouterr().err
+    with pytest.raises(RuntimeError):
+        region_body("openai/gpt-image-2", {"mode": "mask", "mask": mask}, refs=())
+
+
+def test_ideogram_mask_is_inverted_and_drops_custom_size(tmp_path):
+    from PIL import Image
+    mask = make_mask(tmp_path)
+    for mid in ("ideogram/v4.5", "ideogram/v4.6"):
+        ep, b = region_body(mid, {"mode": "mask", "mask": mask})
+        inv = str(tmp_path / "mask.black-edits.png")
+        assert ep == f"{mid}/edit" and b["mask_url"] == U(inv) and "image_size" not in b          # 带蒙版只收 auto
+        assert b["image_url"] == "URL:src.png" and b["reference_image_urls"] == ["URL:r1.png"]
+        assert "edit_precision" not in b and "context_window" not in b                             # 精确局部编辑默认不开
+        m = Image.open(inv)
+        assert m.getpixel((30, 20)) == 0 and m.getpixel((90, 55)) == 255                            # 黑 = 改、白 = 保留
+        b = region_body(mid, {"mode": "mask", "mask": mask, "precise": True})[1]
+        assert b["edit_precision"] == "high" and b["context_window"] == "auto"
+    with pytest.raises(RuntimeError, match="最多底图"):
+        region_body("ideogram/v4.5", {"mode": "mask", "mask": mask}, refs=[f"{i}.png" for i in range(5)])
+    assert region_body("ideogram/v4.5", {"mode": "mask", "mask": mask}, refs=[f"{i}.png" for i in range(4)])[1]["mask_url"]
+    with pytest.raises(RuntimeError, match="覆盖了整张图"):
+        region_body("ideogram/v4.6", {"mode": "mask", "mask": make_mask(tmp_path, white_box=None)})
+
+
+def test_ideogram_v46_text_to_image_sizes():
+    for size in ((1920, 1080), (2560, 1440), (4096, 4096), (6000, 900), (300, 3000), (1280, 720)):
+        ep, b = body("ideogram/v4.6", size=size)
+        w, h = b["image_size"]["width"], b["image_size"]["height"]
+        assert ep == "ideogram/v4.6" and b["seed"] == 7
+        assert w % 32 == 0 and h % 32 == 0 and 256 <= min(w, h) and max(w, h) <= 4096
+        assert w * h <= 2048 * 2048 and max(w, h) / min(w, h) <= 6                                  # 封顶 2048²(超了按 4K 计价)
+    lim = g.image_size_limits({"provider": "fal", "model": "ideogram/v4.6"})
+    assert lim["max_edge"] == 4096 and lim["max_pixels"] == 2048 * 2048
+    assert "max_edge" not in g.image_size_limits({"provider": "fal", "model": "ideogram/v4.5"})
+
+
+def test_flux3_bounding_boxes(capsys):
+    boxes = [{"label": "region_1", "description": "x" * 600, "box": {"x_min": .1, "y_min": .1, "x_max": .4, "y_max": .5}}]
+    ep, b = region_body("blackforestlabs/flux-3", {"mode": "boxes", "boxes": boxes})
+    assert ep == "blackforestlabs/flux-3/edit-image"
+    assert b["bounding_boxes"] == [{"label": "region_1", "description": "x" * 500, "box": boxes[0]["box"]}]
+    capsys.readouterr()
+    b = region_body("google/nano-banana-2.1", {"mode": "boxes", "boxes": boxes})[1]                  # 没有原生通道的家族:只记一行
+    assert "bounding_boxes" not in b and "不收画板圈选的坐标框" in capsys.readouterr().err
+
+
+def test_generate_image_threads_region_to_fal_only(monkeypatch, tmp_path, capsys):
+    seen = []
+    monkeypatch.setattr(g, "_image_fal", lambda cfg, *a: seen.append(a[-1]) or b"img")
+    monkeypatch.setattr(g, "_image_ark", lambda cfg, *a: (b"img", {}))
+    monkeypatch.setattr(g, "_save", lambda data, output: output)
+    region = {"mode": "mask", "mask": "m.png"}
+    g._generate_image_with({"provider": "fal", "model": "openai/gpt-image-2"}, "p", str(tmp_path / "o.png"), refs=["a.png"],
+                           size="1280x720", region=region)
+    assert seen == [region]
+    capsys.readouterr()
+    g._generate_image_with({"provider": "volcengine", "model": "doubao-seedream-5-0-pro-260628"}, "p", str(tmp_path / "o.png"),
+                           refs=["a.png"], size="1280x720", region=region)
+    assert "不收画板圈选的蒙版" in capsys.readouterr().err

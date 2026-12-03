@@ -34,7 +34,8 @@ assets/canvas/<原图相对路径压平>.<sha8>/
     v003.raw.png        圈外锁定前模型返回的整图
     v003.thumb.jpg      缩略图
     refs/NN_<名>        用户上传的参考图(从项目库选的只记路径,不复制)
-    jobs/<任务号>/      job.json、source.png(底图)、marked.jpg(带圈标注图)、mask.png、region_N.jpg、result.png、prompt.txt
+    jobs/<任务号>/      job.json、source.png(底图)、marked.jpg(带圈标注图)、mask.png(白 = 可改)、markup.png(标注层,GPT Image 2.6)、
+                        mask.black-edits.png(反色蒙版,Ideogram)、region_N.jpg、result.png、prompt.txt
     motion/mNNN.mp4     「动图」生成的视频 + mNNN.poster.jpg 封面帧(台账 motions[])
     trash/              被「删除」的版本与动图文件(不真删)
 assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN 文件 → 原图的画板(从 _revN 打开看到同一份历史)
@@ -43,7 +44,7 @@ assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN �
 不放在资产目录里,因为预览页递归列出 `assets/concepts/<类>/<id>/` 下所有图片。
 
 版本记录:`id / file / thumb / op(original|external|edit|upscale|transform)/ parent / created_at / width / height / bytes / encoding / sha256`,
-编辑另有 `provider / model / prompt / text / regions / refs / seed / model_size / lock{applied, drift, warn, raw}`,放大有 `upscale{mode, target, model_size, factor, upscaler}`,
+编辑另有 `provider / model / prompt / text / regions / refs / seed / model_size / lock{applied, drift, warn, raw} / region_mode / precise`,放大有 `upscale{mode, target, model_size, factor, upscaler}`,
 调整有 `transform{op, …}`,登记进背景图库的版本有 `plate_key`。
 
 - 第一次打开把当前图存为 `v000`(original)。
@@ -52,7 +53,7 @@ assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN �
 
 ## 编辑
 
-页面发 `POST /api/v1/projects/<p>/canvas/edit`:`{file, parent, regions[], text, refs[参考图编号], provider, model, lock, mode: agent|direct, preview, nsfw, style}`。
+页面发 `POST /api/v1/projects/<p>/canvas/edit`:`{file, parent, regions[], text, refs[参考图编号], provider, model, lock, mode: agent|direct, preview, nsfw, style, precise}`。
 
 - **圈选**:矩形 / 椭圆 / 套索 / 画笔,页面只传几何(0..1 归一化坐标),蒙版与带圈标注图由服务端用 PIL 画(`render_mask` / `render_marked`)。每个区域带编号与一条说明,最多 12 个。
   矩形可固定宽高比(2026-10-28,工具栏「▭ 矩形」右侧下拉:自由比例 / 1:1 / 4:3 / 3:4 / 16:9 / 9:16 / 自定义「宽 : 高」,选固定比例即切到矩形工具,选择记在本机浏览器 `canvas_rect_ratio`、所有图共用;椭圆 / 套索 / 画笔不受影响)。比例按图片像素算:拖动时取能盖住指针的较大框再按图片边界收缩,四边落在整像素上;比例能约成两个都不超过 64 的整数(16:9、4:3、2.35:1 → 47:20)时宽高取其最接近指针的整数倍,「裁剪到选区」裁出来正好是这个比例,约不下的(如 2.39:1)高按宽四舍五入。页脚显示正在拖的框、否则最后一个矩形的像素尺寸(与服务端裁剪取整一致)。
@@ -63,7 +64,29 @@ assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN �
   `compose_prompt` 开头的「保持原图的光线、色彩与风格」换成「构图 / 机位 / 人物与位置不变,按下文换画风」;工单多一行「风格测试」,
   修图 Agent 只取风格描述里的媒介 / 笔触 / 配色 / 光影,不写构图 / 景别 / 镜头;任务与版本记 `style`,历史里标「🎨 风格名」。
   画板页的 `STYLE_LIB_V` 与 index.html 同值(测试校验),改了 styles/ 下任何文件两处一起改。
-- **图序固定**:`[Image 1]` 底图、`[Image 2]` 带圈标注图(有圈选时)、其后参考图。
+- **圈选传法**(`region_mode`,2026-12-03):有圈选时,发送那一刻按所选(或 🔞 换上的)图像渠道 / 模型定圈选怎么交给模型(`genmedia.image_region_support`,
+  `image_canvas.region_support`),记进任务与版本,历史「信息」里显示「圈选传法」。页面在区域列表下用一行字说明当前模型用哪种(随 `GET …/canvas/limits` 的 `region` 返回)。
+
+  | 传法 | 模型 | 发什么 | 依据 |
+  |---|---|---|---|
+  | `bbox` 坐标框 | 火山 / BytePlus Seedream 5.0 Pro、5.0 Flash、5.5 | 不加参数:每个区域的外接矩形写成 `图 1 <bbox>x1 y1 x2 y2</bbox>`(0–999,左上 0,0)放进提示词的区域行 | 方舟「Seedream 5.0 pro 交互编辑指南」、图片生成教程能力表(5.5 只在后者里列了) |
+  | `mask` 蒙版 | Fal GPT Image 2 / 2.5 | `mask_url`(白 = 改) | Fal 端点参数表;OpenAI 文档:GPT Image 的蒙版只作引导,不保证照形状改 |
+  | `mask` 蒙版 | Fal Ideogram V4.5 / V4.6 | `mask_url`(genmedia 反色成**黑 = 改**另存 `mask.black-edits.png`);带蒙版时不发 `image_size`(只收 auto);最多底图 + 3 张参考图 | Fal 端点参数表 |
+  | `markup` 标注层 | Fal GPT Image 2.6 | `markup_image_url`:与底图同尺寸的透明 PNG,只有彩色描边和编号(`render_markup`) | Fal 端点参数表(不能与蒙版同发) |
+  | `boxes` 坐标框参数 | Fal FLUX.3(含 Klein) | `bounding_boxes`:每个区域 `{label: region_N, description: 区域说明(没写用整体说明), box: 0–1}`,提示词区域行写 `<region_N>` | Fal 端点参数表(没被提示词点名的框会被当成往画面里加东西) |
+  | `marked` 带圈标注图 | 其余所有模型 | 带圈标注图作 `[Image 2]` 随底图发(原有做法) | — |
+
+  - 后四种不发带圈标注图(省一个图位),参考图从 `[Image 2]` 起;`marked.jpg` 照样画,工单里写成「只给你看位置,不发给图像模型」。
+  - 坐标框 / 坐标框参数靠提示词里的标签对上区域:修图 Agent 或用户在「先看提示词」里删了某个区域的标签,出图前宿主在开头补一行「Region N is at 图 1 <bbox>…</bbox>.」/
+    「Region N is <region_N>.」(`ensure_region_tags`),实际发出去的提示词记在任务与版本上。
+  - **精确局部编辑**(`precise`,只有 Ideogram 出这个勾选,默认不勾):`edit_precision=high` + `context_window=auto`——Ideogram 只在蒙版周围编辑,保原分辨率与圈外像素。
+    计费可能和普通编辑不同(Fal 价目表的单位没写清),所以由用户勾选。
+  - 发送后全局图像渠道换了、新渠道收不了任务准备好的传法时,出图前报错让用户重新发送(带圈标注图任务换到任何渠道都能出)。🔞 兜底在出图途中换渠道时,
+    收不下的附件只在日志记一行,照常按提示词里的位置说法出图。
+  - 圈外锁定照旧:蒙版、标注层都只是给模型的提示,出图后仍按圈选把圈内贴回底图。
+  - Fal 清单同日补了 GPT Image 2.6 Sunburst / Flare(文生图 `/text-to-image`、编辑 `/edit`,尺寸约束同 2.5)与 Ideogram V4.6(文生图收任意尺寸:32 的倍数、每边 256–4096、
+    长宽比 ≤6:1,总像素封顶 2048²——超过按 4K 计价)。
+- **图序**:`[Image 1]` 底图;带圈标注图传法下 `[Image 2]` 是带圈标注图、其后参考图;其余传法参考图从 `[Image 2]` 起。
 - **发送方式**
   - 经 Agent(默认):建任务(状态 `drafting`)→ 派画板修图 Agent(`06-art/image-retouch`,智能分配固定低档)→ Agent 看图写一条英文提示词 → 跑 `code/canvas_edit.py submit --prompt-file …`。
   - 直接发送:宿主按模板拼提示词(`compose_prompt`:用户原话套进固定英文框架),后台线程跑 `canvas_edit.py submit --template`。
@@ -197,6 +220,9 @@ assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN �
 - 动图没有真实生成过视频:各视频模型对参考图的遵从度、480p 下的画质、画板动图 Agent 写的提示词质量都没实测;
   参考图是没入虚拟人像库的真人感图时,方舟可能以 PrivacyInformation 拒收(同分镜视频的尾帧问题)。
 - 没有任何真实出图:各图像模型对带圈标注图的遵从程度、圈外漂移阈值 0.06 是否合适、Fal 各超分端点的实际返回,都没有实测。
-- 真蒙版重绘(把 mask 发给支持的模型)、局部裁切重绘再贴回、扩图、多候选、套用到同场景其它背景图——未做。
+- 圈选传法(2026-12-03)全部没有真实出过图:Seedream 的 `<bbox>` 夹在英文提示词里是否生效(官方示例都是中文)、Fal 包装的 GPT Image 蒙版是否要与底图同格式、
+  FLUX.3 框的 description 写成修改说明(而不是「框里画什么」)效果如何、Ideogram 精确局部编辑的实际计费,都要真跑才知道。
+  Fal 上的 Seedream 没有坐标框参数,`<bbox>` 只对方舟渠道写;Seedream 5.5 是否支持交互编辑,方舟两页文档说法不一。
+- 局部裁切重绘再贴回(给没有局部窗口的模型)、ComfyUI / RunningHub 工作流的蒙版占位符、一键擦除、扩图、多候选、套用到同场景其它背景图——未做。
 - 分镜预览页的背景图 / 参考图、全景图没有接入口。
 - 登记出去的 `_revN` 不带 master / grid9 标记:之后新跑的集自动选图仍选原图(与「✏️ 修改」重出的修订图同一局限)。

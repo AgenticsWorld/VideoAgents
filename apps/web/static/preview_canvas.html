@@ -231,6 +231,7 @@ dl.kv dd{min-width:0;word-break:break-all}
       <div class="sec"><h3>圈选区域<span class="n" id="rg-n"></span></h3>
         <div id="rgs"></div>
         <div class="hint" id="rg-hint">用上方的矩形 / 椭圆 / 套索 / 画笔在图上圈出要改的位置,每个区域可以单独写修改内容;不圈就是对整张图提要求</div>
+        <div class="hint" id="rg-mode" hidden></div>
       </div>
       <div class="sec"><h3>整体说明<button class="sm" id="sty-pick" style="margin-inline-start:auto" title="从风格库挑一种画风写进整体说明:只用于这次编辑试效果,不改项目的画面风格">🎨 选择风格库</button></h3>
         <textarea id="txt" rows="4" placeholder="要改什么;输入 @ 可以点名一张参考图"></textarea>
@@ -246,6 +247,7 @@ dl.kv dd{min-width:0;word-break:break-all}
       </div>
       <div class="sec">
         <label class="opt" id="o-lock-l"><input type="checkbox" id="o-lock" checked><span>圈外锁定:出图后只取圈内贴回原图,圈外保持不变</span></label>
+        <label class="opt" id="o-precise-l" hidden><input type="checkbox" id="o-precise"><span>精确局部编辑:只在圈选周围重绘,保留原分辨率与圈外像素(Ideogram 高精度编辑,计费可能不同)</span></label>
         <label class="opt"><input type="checkbox" id="o-direct"><span>直接发给图像模型,不经 Agent 整理(快,适合小改)</span></label>
         <label class="opt"><input type="checkbox" id="o-preview"><span>发送前先看提示词:确认或修改后再出图</span></label>
         <div class="row" style="margin-top:8px"><button class="pri" id="send">发送</button><span class="hint" id="send-hint"></span></div>
@@ -563,6 +565,32 @@ function renderRegions(){
     +`<input type="text" data-no-i18n data-rg="${i}" value="${esc(r.text||'')}" placeholder="${esc(t('这里改成什么(可留空,按整体说明处理)'))}">`
     +`<button class="sm" data-del="${i}" title="${esc(t('删除这个区域'))}">✕</button></div>`).join('');
   const lock=$('#o-lock');lock.disabled=!REGIONS.length;$('#o-lock-l').classList.toggle('off',!REGIONS.length);
+  syncRegionMode();
+}
+// 圈选传法(2026-12-03):所选图像模型怎么接收圈选,由服务端按渠道 / 模型判(genmedia.image_region_support,随 /limits 返回)。
+// 有圈选时在区域列表下显示一行;Ideogram 多一个「精确局部编辑」勾选(默认不勾:计费可能不同,用户自己定)
+const REGION_MODE_TEXT={'':'这个模型没有局部编辑通道:圈选画成带圈标注图随原图发送',
+  bbox:'这个模型按坐标框接收圈选:每个区域的外接矩形写进提示词(<bbox>)',
+  mask:'这个模型按蒙版接收圈选:圈出的区域作为蒙版随原图发送',
+  markup:'这个模型按标注层接收圈选:圈和编号画在一张透明图上随原图发送',
+  boxes:'这个模型按坐标框接收圈选:每个区域的外接矩形连同说明一起发送'};
+const REGION_MODE_NAME={marked:'带圈标注图',bbox:'坐标框',mask:'蒙版',markup:'标注层',boxes:'坐标框参数'};
+let REGION_SUP=null, regionSeq=0;
+function syncRegionMode(){
+  const el=$('#rg-mode'), on=!!REGIONS.length&&!!REGION_SUP;
+  el.hidden=!on;
+  if(on)el.textContent=t(REGION_MODE_TEXT[REGION_SUP.mode||'']||REGION_MODE_TEXT['']);
+  $('#o-precise-l').hidden=!(on&&REGION_SUP.precise);
+}
+async function loadRegionSup(){
+  if(!S)return;
+  const ch=nsfwImage()||(PICK_EDIT?PICK_EDIT.value():{}), seq=++regionSeq;
+  try{
+    const d=await (await fetch(API+'/limits?file='+encodeURIComponent(FILE)+'&version='+encodeURIComponent(VIEW||'')+'&provider='+encodeURIComponent(ch.provider||'')+'&model='+encodeURIComponent(ch.model||''))).json();
+    if(seq!==regionSeq)return;
+    REGION_SUP=d&&d.region?d.region:null;
+  }catch(_){if(seq!==regionSeq)return;REGION_SUP=null}
+  syncRegionMode();
 }
 $('#rgs').addEventListener('input',e=>{const i=e.target.dataset.rg;if(i!==undefined)REGIONS[+i].text=e.target.value});
 $('#rgs').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!==undefined){REGIONS.splice(+d,1);renderRegions();draw()}});
@@ -743,7 +771,7 @@ document.addEventListener('visibilitychange',async()=>{
 });
 $('#nsfw').onclick=()=>{
   NSFW_ON=!NSFW_ON;try{localStorage.setItem(NSFW_KEY,NSFW_ON?'1':'')}catch(_){}
-  syncNsfw();syncSendHint();syncMoHint();if(upMode()==='redraw')loadLimits();
+  syncNsfw();syncSendHint();syncMoHint();loadRegionSup();if(upMode()==='redraw')loadLimits();
 };
 function syncSendHint(){
   const direct=$('#o-direct').checked, txt=nsfwMode().text;
@@ -756,7 +784,8 @@ $('#send').onclick=async()=>{
   $('#edit-err').textContent='';
   const ch=PICK_EDIT?PICK_EDIT.value():{};
   const body=withFile({parent:VIEW,regions:REGIONS,text:$('#txt').value.trim(),refs:usedRefs(),provider:ch.provider||'',model:ch.model||'',
-    lock:$('#o-lock').checked&&!!REGIONS.length,mode:$('#o-direct').checked||!S.agent?'direct':'agent',preview:$('#o-preview').checked,nsfw:nsfwActive()});
+    lock:$('#o-lock').checked&&!!REGIONS.length,mode:$('#o-direct').checked||!S.agent?'direct':'agent',preview:$('#o-preview').checked,nsfw:nsfwActive(),
+    precise:$('#o-precise').checked&&!$('#o-precise-l').hidden});
   const sty=styleInText();if(sty)body.style={id:sty.id,name:sty.tname};
   $('#send').disabled=true;
   try{apply(await api('/edit',body));toast(t('已发送'))}
@@ -1240,6 +1269,7 @@ function renderInfo(){
   if(v.provider||v.model)vr.push([t('出图模型'),[v.provider,v.model].filter(Boolean).join(' ')]);
   if(v.model_size)vr.push([t('模型返回的尺寸'),v.model_size.join(' × ')]);
   if(v.lock&&v.lock.drift!=null)vr.push([t('圈外差异'),(v.lock.drift*100).toFixed(1)+'%']);
+  if(v.region_mode)vr.push([t('圈选传法'),t(REGION_MODE_NAME[v.region_mode]||v.region_mode)+(v.precise?' · '+t('精确局部编辑'):'')]);
   h+='<div class="sec"><h3>'+esc(t('正在查看的版本'))+'</h3><dl class="kv">'+vr.map(([k,x])=>`<dt>${esc(k)}</dt><dd data-no-i18n>${esc(x)}</dd>`).join('')+'</dl></div>';
   const pr=v.prompt||p.prompt;
   if(pr)h+='<div class="sec"><h3>'+esc(t(v.prompt?'这个版本的提示词':'原图的提示词'))+`</h3><textarea rows="8" readonly data-no-i18n>${esc(pr)}</textarea></div>`;
@@ -1299,7 +1329,7 @@ function mountPickers(){
       data:{channels:m.channels,global:m.global,provider:init.provider||'',model:init.model||''},
       onChange:v=>{try{localStorage.setItem(key,JSON.stringify(v))}catch(_){};if(onChange)onChange()}});
   };
-  PICK_EDIT=mk('#imp-edit','canvas_model_edit_'+(S.pref_kind||'any'));
+  PICK_EDIT=mk('#imp-edit','canvas_model_edit_'+(S.pref_kind||'any'),loadRegionSup);
   PICK_UP=mk('#imp-up','canvas_model_up_'+(S.pref_kind||'any'),()=>{$('#up-w').value='';loadLimits()});
 }
 async function load(){
@@ -1310,7 +1340,7 @@ async function load(){
     const first=!S;
     S=st;if(first)mountPickers();
     apply(st);
-    if(first)view(VIEW);
+    if(first){view(VIEW);loadRegionSup()}
   }catch(err){$('#vp').innerHTML=`<div class="empty">${esc(t('加载失败:'))}${esc(err.message)}</div>`}
 }
 $('#reload').onclick=load;

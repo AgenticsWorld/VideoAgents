@@ -1879,7 +1879,8 @@ def _image_ark(cfg, prompt, negative, refs, width, height, seed):
 #             2026-10-10 用不带 prompt 的请求探过:多余字段不报错),只有 v4.5 的 seed 生效
 #   banana    google/nano-banana-2.1 | fal-ai/nano-banana-pro | fal-ai/nano-banana-2 → 空 | /edit;
 #             aspect_ratio 枚举 + resolution 1K/2K/4K;image_urls(官方上限 14);seed;output_format
-#   gpt       openai/gpt-image-2.5/flare | sunburst      → /text-to-image | /edit;openai/gpt-image-2 → 空 | /edit;
+#   gpt       openai/gpt-image-2.5/flare | sunburst、openai/gpt-image-2.6/flare | sunburst(2026-12-03)
+#                                                         → /text-to-image | /edit;openai/gpt-image-2 → 空 | /edit;
 #             image_size {width,height}(2026-10-10 用户确认,此前只发 square_hd / landscape_16_9 等枚举档):
 #             两边 16 的倍数、长边 ≤3840、长宽比 ≤3:1、总像素 655,360..8,294,400,不合规的请求尺寸先收进约束
 #             (_fit_size);计费随出图尺寸变;image_urls ≤16;无 seed;output_format
@@ -1891,8 +1892,9 @@ def _image_ark(cfg, prompt, negative, refs, width, height, seed):
 #   qwen      alibaba/qwen-image-3                        → /text-to-image | /edit;image_size {width,height};image_urls 1-3;
 #             seed;negative_prompt(≤500 字);output_format
 #   hunyuan   fal-ai/hunyuan-image/v3                     → /text-to-image(无编辑端点);image_size;seed;negative_prompt;output_format
-#   ideogram  ideogram/v4.5(2026-10-10;只认这一版,其它 Ideogram 端点字段不同,走 generic)→ 空 | /edit;
-#             文生图 image_size {width,height} 只收白名单尺寸(FAL_IDEOGRAM45_SIZES,取画幅最近、其次面积最近的一个);
+#   ideogram  ideogram/v4.5(2026-10-10)、ideogram/v4.6(2026-12-03;只认这两版,其它 Ideogram 端点字段不同,走 generic)→ 空 | /edit;
+#             V4.5 文生图 image_size {width,height} 只收白名单尺寸(FAL_IDEOGRAM45_SIZES,取画幅最近、其次面积最近的一个);
+#             V4.6 文生图收任意尺寸:32 的倍数、每边 256–4096、长宽比 ≤6:1(总像素超 2048x2048 按 4K 计价,这里封顶 2048x2048);
 #             /edit 必填 image_url(被编辑的底图 = 第一张参考图)+ reference_image_urls ≤4(其余参考图),
 #             image_size 两边 32 的倍数、≥256、总像素 ≤2048x2048、长宽比 ≤6:1;seed;无 output_format
 #   generic   其它端点:先按 Fal 模型目录里该端点的参数表组请求体(_fal_catalog_image_body,2026-10-06);目录里没有
@@ -1909,6 +1911,9 @@ FAL_IMAGE_MAX_REFS = {"seedream": 10, "banana": 14, "gpt": 16, "qwen": 3, "flux3
 FAL_GPT_SIZE = {"multiple": 16, "area": (655_360, 8_294_400), "max_edge": 3840, "max_ratio": 3.0}
 # Ideogram V4.5 /edit 的自定义尺寸约束:两边 ≥256(长宽比 ≤6:1 时面积 ≥256x1536 即可保证)、32 的倍数、总像素 ≤2048x2048
 FAL_IDEOGRAM_EDIT_SIZE = {"multiple": 32, "area": (256 * 1536, 2048 * 2048), "max_ratio": 6.0}
+# Ideogram V4.6 文生图 / 不带蒙版的编辑:同上,另加每边 ≤4096(V4.6 参数表,2026-12-03 抄录);
+# 总像素超过 2048x2048 时 Fal 按 4K 计价——封顶 2048x2048,要更大须用户明确要求(见 cost-switches 约定)
+FAL_IDEOGRAM46_SIZE = {**FAL_IDEOGRAM_EDIT_SIZE, "max_edge": 4096}
 # Ideogram V4.5 文生图只收这些具体尺寸(参数表 image_size 说明里的白名单,2026-10-10 抄录)
 FAL_IDEOGRAM45_SIZES = (
     (1024, 1024), (2048, 2048), (1120, 896), (2240, 1792), (1152, 864), (2304, 1728), (1248, 832), (2496, 1664),
@@ -1935,13 +1940,17 @@ def _fal_image_family(model: str) -> str:
         return "flux2"
     if "flux-3" in m:
         return "flux3"
-    if "ideogram/v4.5" in m:
+    if "ideogram/v4.5" in m or "ideogram/v4.6" in m:
         return "ideogram"
     if "qwen-image" in m:
         return "qwen"
     if "hunyuan-image" in m:
         return "hunyuan"
     return "generic"
+
+
+def _fal_ideogram_v46(model: str) -> bool:
+    return "ideogram/v4.6" in (model or "").lower()
 
 
 def _fal_seedream_2k(model: str) -> bool:
@@ -2022,7 +2031,7 @@ def _fal_image_endpoint(model: str, family: str, has_refs: bool) -> str:
         return f"{mid}/multi" if has_refs else f"{mid}/text-to-image"
     if family == "flux3":
         return f"{mid}/edit-image" if has_refs else f"{mid}/text-to-image"
-    if family in ("seedream", "qwen") or (family == "gpt" and "2.5" in mid):
+    if family in ("seedream", "qwen") or (family == "gpt" and ("2.5" in mid or "2.6" in mid)):
         return f"{mid}/edit" if has_refs else f"{mid}/text-to-image"
     if family in ("banana", "gpt", "flux2", "ideogram"):
         return f"{mid}/edit" if has_refs else mid
@@ -2062,8 +2071,9 @@ def _fal_catalog_image_body(cfg, prompt, negative, refs, width, height, seed, ou
 
 
 def _fal_image_body(cfg, prompt, negative, refs, width, height, seed, output="",
-                    to_url=None) -> tuple[str, dict]:
-    """构造 Fal 图像请求体,返回 (endpoint, body);to_url 可替换参考图 URL 化(dry-run 不内联)。"""
+                    to_url=None, region=None) -> tuple[str, dict]:
+    """构造 Fal 图像请求体,返回 (endpoint, body);to_url 可替换参考图 URL 化(dry-run 不内联)。
+    region = 画板圈选的原生传法(见 image_region_support / _fal_apply_region);None = 普通出图。"""
     to_url = to_url or _file_to_data_url
     refs = list(refs or [])
     model = cfg["model"]
@@ -2071,6 +2081,7 @@ def _fal_image_body(cfg, prompt, negative, refs, width, height, seed, output="",
     if family == "generic":
         shaped = _fal_catalog_image_body(cfg, prompt, negative, refs, width, height, seed, output, to_url)
         if shaped:
+            _region_ignored(region, f"fal {model}")
             return shaped
     endpoint = _fal_image_endpoint(model, family, bool(refs))
     cap = FAL_IMAGE_MAX_REFS.get(family)
@@ -2098,10 +2109,11 @@ def _fal_image_body(cfg, prompt, negative, refs, width, height, seed, output="",
                        "长宽比 ≤3:1、总像素 655,360 至 8,294,400)")
         body["image_size"] = {"width": w, "height": h}
     elif family == "ideogram":
-        if refs:
-            w, h = _fit_size(width, height, **FAL_IDEOGRAM_EDIT_SIZE)
-            _fal_size_note(model, width, height, w, h, "不合 Ideogram V4.5 编辑端点的尺寸约束(两边 32 的倍数、"
-                           "不小于 256、总像素不超过 2048x2048)")
+        if refs or _fal_ideogram_v46(model):
+            v46 = _fal_ideogram_v46(model)
+            w, h = _fit_size(width, height, **(FAL_IDEOGRAM46_SIZE if v46 else FAL_IDEOGRAM_EDIT_SIZE))
+            _fal_size_note(model, width, height, w, h, f"不合 Ideogram {'V4.6' if v46 else 'V4.5 编辑端点'}的尺寸约束(两边 32 的倍数、"
+                           "不小于 256" + ("、不大于 4096" if v46 else "") + "、总像素不超过 2048x2048)")
         else:
             w, h = _fal_ideogram45_size(width, height)
             _fal_size_note(model, width, height, w, h, "不在 Ideogram V4.5 文生图支持的尺寸里,取最接近的一个")
@@ -2122,11 +2134,13 @@ def _fal_image_body(cfg, prompt, negative, refs, width, height, seed, output="",
             body["reference_image_urls"] = [to_url(r) for r in refs[1:]]
     elif refs:
         body["image_urls"] = [to_url(r) for r in refs]
+    if region:
+        _fal_apply_region(body, family, model, refs, region, to_url)
     return endpoint, body
 
 
-def _image_fal(cfg, prompt, negative, refs, width, height, seed, output):
-    endpoint, body = _fal_image_body(cfg, prompt, negative, refs, width, height, seed, output)
+def _image_fal(cfg, prompt, negative, refs, width, height, seed, output, region=None):
+    endpoint, body = _fal_image_body(cfg, prompt, negative, refs, width, height, seed, output, region=region)
     res = _fal_queue_run(cfg, endpoint, body, IMAGE_TIMEOUT, Path(output).name, kind="图像", output=output)
     images = res.get("images") or []
     url = images[0].get("url") if images and isinstance(images[0], dict) else ""
@@ -2135,6 +2149,91 @@ def _image_fal(cfg, prompt, negative, refs, width, height, seed, output):
     data = _decode_data_url(url)
     _pending_task_clear(output)
     return data
+
+
+# ---------------- 画板圈选的原生局部编辑(2026-12-03,modules/image_canvas.py 用) ----------------
+# 画板把用户圈的区域画成蒙版(白 = 可改)和带圈标注图。没有原生通道的模型照旧收「带圈标注图」当第二张参考图;
+# 下面这几类模型有自己的接收方式,画板改发对应的东西(各渠道事实 2026-12-03 抄自 Fal 端点参数表 / 方舟文档):
+#   bbox    火山 / BytePlus Seedream 5.0 Pro / Flash / 5.5:没有蒙版参数,提示词里写 `图 1 <bbox>x1 y1 x2 y2</bbox>`
+#           (0–999 归一化、左上角 0,0;方舟「Seedream 5.0 pro 交互编辑指南」与图片生成教程能力表)。只改提示词,这里不发别的
+#   mask    Fal GPT Image 2 / 2.5:mask_url,白 = 改、黑 = 保留;OpenAI 文档说 GPT Image 的蒙版只是引导,不保证照形状改
+#           Fal Ideogram V4.5 / V4.6:mask_url,**黑 = 改、白 = 保留**(与别家相反),带蒙版时 image_size 只收 auto(不发);
+#           蒙版里须同时有黑白两部分;最多底图 + 蒙版 + 3 张参考图。precise = edit_precision high + context_window auto
+#           (只在蒙版周围编辑、保原分辨率与圈外像素;计费可能不同,只在用户勾选时发)
+#   markup  Fal GPT Image 2.6:markup_image_url = 只画圈 / 编号的透明 PNG,与第一张图同尺寸,不能与 mask 同发
+#   boxes   Fal FLUX.3(含 Klein)edit-image:bounding_boxes [{label, description, box{x_min,y_min,x_max,y_max}}](0–1),
+#           提示词写 `<label>` 把框和文字对上(没被点名的框会被当成「往画面里加东西」)
+# region 参数(_fal_image_body / generate_image):{"mode", "mask": 路径(白 = 改的 L 灰度 PNG), "markup": 路径, "boxes": [...], "precise": bool}
+ARK_SEEDREAM_BBOX_MODELS = ("seedream-5-0-pro", "seedream-5-0-flash", "seedream-5-5")
+FAL_IDEOGRAM_MASK_MAX_IMAGES = 4          # 带蒙版时 reference_image_urls 只剩 3 张(参数表:three references plus the primary source and mask)
+
+
+def image_region_support(cfg: dict) -> dict:
+    """生效图像渠道 / 模型怎么接收画板圈选:{"mode": bbox|mask|markup|boxes|"", "precise": 是否有「精确局部编辑」选项,
+    "max_images": 这种传法下一次最多几张图(None = 按渠道平常的上限)}。mode 为空 = 没有原生通道,画板发带圈标注图。"""
+    provider = cfg.get("provider")
+    model = str(cfg.get("model") or "").strip().lower()
+    out = {"mode": "", "precise": False, "max_images": None}
+    if provider in ("volcengine", "byteplus"):
+        if any(k in model for k in ARK_SEEDREAM_BBOX_MODELS):
+            out["mode"] = "bbox"
+    elif provider == "fal":
+        family = _fal_image_family(model)
+        if family == "gpt" and "gpt-image-2.6" in model:
+            out["mode"] = "markup"
+        elif family == "gpt" and "gpt-image-2" in model:
+            out["mode"] = "mask"
+        elif family == "ideogram":
+            out.update(mode="mask", precise=True, max_images=FAL_IDEOGRAM_MASK_MAX_IMAGES)
+        elif family == "flux3":
+            out["mode"] = "boxes"
+    return out
+
+
+def _region_ignored(region, where: str) -> None:
+    """渠道收不下本次的圈选附件(NSFW 兜底换了渠道、或发送后全局渠道变了):只记一行,照常出图——
+    提示词里还有区域的位置说法,画板出图后另有圈外锁定兜住圈外。"""
+    if region and any(region.get(k) for k in ("mask", "markup", "boxes")):
+        print(f"[genmedia] {where} 不收画板圈选的{ {'mask': '蒙版', 'markup': '标注层', 'boxes': '坐标框'}.get(region.get('mode'), '附件') },"
+              "本次只按提示词里的位置说法出图", file=sys.stderr, flush=True)
+
+
+def _mask_black_edits(mask: str) -> str:
+    """白 = 改的蒙版 → 黑 = 改(Ideogram 口径),另存在原蒙版旁边;只有黑或只有白时报错(Ideogram 要求两部分都有)。"""
+    from PIL import Image, ImageOps
+    src = Path(mask)
+    with Image.open(src) as im:
+        m = im.convert("L").point(lambda v: 255 if v > 127 else 0)
+    lo, hi = m.getextrema()
+    if lo == hi:
+        raise RuntimeError("圈选覆盖了整张图(或一处都没有),Ideogram 带蒙版编辑要求蒙版里既有要改的也有要保留的部分;缩小圈选或不圈")
+    out = src.with_name(src.stem + ".black-edits.png")
+    ImageOps.invert(m).save(out)
+    return str(out)
+
+
+def _fal_apply_region(body: dict, family: str, model: str, refs: list, region: dict, to_url) -> None:
+    """把画板圈选按该家族的原生字段写进 Fal 请求体(见上方说明)。收不下的只记一行(_region_ignored),不报错。"""
+    m = (model or "").lower()
+    if not refs:
+        raise RuntimeError("画板局部编辑须带底图(第一张参考图)")
+    if family == "gpt" and region.get("markup") and "gpt-image-2.6" in m:
+        body["markup_image_url"] = to_url(region["markup"])
+    elif family == "gpt" and region.get("mask") and "gpt-image-2" in m:
+        body["mask_url"] = to_url(region["mask"])
+    elif family == "ideogram" and region.get("mask"):
+        if len(refs) > FAL_IDEOGRAM_MASK_MAX_IMAGES:
+            raise RuntimeError(f"Ideogram 带蒙版编辑一次最多底图 + {FAL_IDEOGRAM_MASK_MAX_IMAGES - 1} 张参考图,收到 {len(refs) - 1} 张参考图")
+        body["mask_url"] = to_url(_mask_black_edits(region["mask"]))
+        body.pop("image_size", None)                             # 带蒙版的编辑只收 auto:按底图画幅出
+        if region.get("precise"):
+            body["edit_precision"] = "high"
+            body["context_window"] = "auto"
+    elif family == "flux3" and region.get("boxes"):
+        body["bounding_boxes"] = [{"label": b["label"], "description": str(b.get("description") or "")[:500], "box": b["box"]}
+                                  for b in region["boxes"]][:32]
+    else:
+        _region_ignored(region, f"fal {model}")
 
 
 # ---------------- RH:RunningHub 标准模型 API(图像/视频,见 modules/rh_models.py) ----------------
@@ -4258,8 +4357,9 @@ def image_size_limits(cfg: dict) -> dict:
                     "multiple": FAL_GPT_SIZE["multiple"], "max_edge": FAL_GPT_SIZE["max_edge"],
                     "max_ratio": FAL_GPT_SIZE["max_ratio"], "basis": "doc"}
         if family == "ideogram":      # 画板总带原图作参考,走 /edit 端点的约束
-            return {"mode": "pixels", "max_pixels": FAL_IDEOGRAM_EDIT_SIZE["area"][1], "min_pixels": FAL_IDEOGRAM_EDIT_SIZE["area"][0],
-                    "multiple": FAL_IDEOGRAM_EDIT_SIZE["multiple"], "max_ratio": FAL_IDEOGRAM_EDIT_SIZE["max_ratio"], "basis": "doc"}
+            lim = FAL_IDEOGRAM46_SIZE if _fal_ideogram_v46(model) else FAL_IDEOGRAM_EDIT_SIZE
+            return {"mode": "pixels", "max_pixels": lim["area"][1], "min_pixels": lim["area"][0], "multiple": lim["multiple"],
+                    "max_ratio": lim["max_ratio"], **({"max_edge": lim["max_edge"]} if lim.get("max_edge") else {}), "basis": "doc"}
         if family == "banana":
             return {"mode": "tiers", "tiers": ["1K", "2K", "4K"], "rule": "long_edge", "basis": "doc"}
         if family == "flux3":
@@ -7979,36 +8079,39 @@ def _tts_comfyui(cfg, text, output, voice, speed, instructions,
 
 def generate_image(prompt: str, output: str, negative: str = "",
                    refs: list[str] | None = None, aspect: str = "",
-                   size: str = "", seed: int | None = None) -> str:
+                   size: str = "", seed: int | None = None, region: dict | None = None) -> str:
     """生成一张图,返回保存的绝对路径。渠道/模型按 data/.videoagents/genconfig.json
-    (输出在 assets/concepts/<类别>/ 下时套用预览页为该类别选的渠道/模型,见 image_pref_env)。"""
+    (输出在 assets/concepts/<类别>/ 下时套用预览页为该类别选的渠道/模型,见 image_pref_env)。
+    region = 画板圈选的原生传法(image_region_support;只有画板编辑传)。"""
     _forbid_dispatch_layer("图像")
     with image_pref_env(output):
-        return _generate_image(prompt, output, negative, refs, aspect, size, seed)
+        return _generate_image(prompt, output, negative, refs, aspect, size, seed, region)
 
 
 def _generate_image(prompt: str, output: str, negative: str = "",
                     refs: list[str] | None = None, aspect: str = "",
-                    size: str = "", seed: int | None = None) -> str:
+                    size: str = "", seed: int | None = None, region: dict | None = None) -> str:
     group = _group_from_output(output)
     cfg = apply_nsfw_route("image", get_config("image"), group)
     try:
-        return _generate_image_with(cfg, prompt, output, negative, refs, aspect, size, seed)
+        return _generate_image_with(cfg, prompt, output, negative, refs, aspect, size, seed, region)
     except Exception as e:      # noqa: BLE001
         alt = nsfw_failover_cfg("image", cfg, e, group)
         if alt is None:
             raise
-        return _generate_image_with(alt, prompt, output, negative, refs, aspect, size, seed)
+        return _generate_image_with(alt, prompt, output, negative, refs, aspect, size, seed, region)
 
 
 def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = "",
                          refs: list[str] | None = None, aspect: str = "",
-                         size: str = "", seed: int | None = None) -> str:
+                         size: str = "", seed: int | None = None, region: dict | None = None) -> str:
     if size:
         width, height = (int(x) for x in size.lower().split("x"))
     else:
         width, height = ASPECT_SIZES.get(aspect or "16:9", ASPECT_SIZES["16:9"])
     seed = seed if seed is not None else random.randint(1, 2**31)
+    if region and cfg["provider"] != "fal":       # 方舟的坐标框只在提示词里;其余渠道没有原生通道
+        _region_ignored(region, f"{cfg['provider']} {cfg.get('model') or ''}".strip())
     if cfg["provider"] == "agentics":
         # 显式 --model 优先;否则带参考图走图生图 profile、无参考图走文生图 profile
         code = str(cfg.get("model") or (cfg.get("i2i") if refs else cfg.get("t2i")) or "").strip()
@@ -8043,7 +8146,7 @@ def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = ""
     if cfg["provider"] == "minimax":
         return _save(_image_minimax(cfg, prompt, negative, refs, width, height, seed), output)
     if cfg["provider"] == "fal":
-        return _save(_image_fal(cfg, prompt, negative, refs, width, height, seed, output), output)
+        return _save(_image_fal(cfg, prompt, negative, refs, width, height, seed, output, region), output)
     if cfg["provider"] == "rhapi":
         return _save(_image_rhapi(cfg, prompt, negative, refs, width, height, seed, output, aspect), output)
     return _image_comfyui(cfg, prompt, negative, refs, width, height, seed, output)
