@@ -4175,6 +4175,8 @@ window.I18N_DICT = {
 "音色库模式:系统自动拉取音色库,按人物的声纹卡给每个人物选音色并登记到项目选角表;不需要在这里设置音色": "음색 라이브러리 모드: 시스템이 음색 라이브러리를 자동으로 가져와 인물의 성문 카드를 기준으로 인물마다 음색을 고르고 프로젝트 캐스팅 표에 등록합니다. 여기서 음색을 설정할 필요가 없습니다",
 "没有公开音色清单的模型(如 Fish Audio)不能用于音色库模式": "공개 음색 목록이 없는 모델(예: Fish Audio)은 음색 라이브러리 모드에서 사용할 수 없습니다",
 "Doubao-音频生成 1.0": "Doubao 오디오 생성 1.0",
+"Doubao-音频生成 1.5": "Doubao 오디오 생성 1.5",
+"Doubao-音频生成 1.5 走火山方舟,用方舟「API Key 管理」创建的 Key(与上面的语音 API Key 不是同一把);留空则沿用图像 / 视频「火山引擎」标签填的方舟 Key。只用 1.5 时上面的语音 API Key 可以不填": "Doubao 오디오 생성 1.5는 Volcano Ark(火山方舟)에서 실행되며 Ark 「API Key 관리」에서 만든 키를 사용합니다(위의 음성 API Key와 다른 키). 비워 두면 이미지 / 영상 「화산 엔진」 탭에 입력한 Ark 키를 그대로 씁니다. 1.5만 사용한다면 위의 음성 API Key는 비워 두어도 됩니다",
 "火山引擎账号的 Access Key ID": "Volcengine 계정의 Access Key ID",
 "火山引擎账号的 Secret Access Key": "Volcengine 계정의 Secret Access Key",
 "」;音色库用的 Access Key / Secret Key 在火山引擎控制台「": "」에서 생성합니다. 음색 라이브러리용 Access Key / Secret Key는 Volcengine 콘솔의 「",

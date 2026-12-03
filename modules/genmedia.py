@@ -143,7 +143,9 @@ Python:
         / volcengine(豆包语音;凭证=新版语音技术控制台「API Key 管理」的 API Key,
         非方舟 ARK Key。音色库模式:模型 seed-tts-2.0/1.0 走 openspeech v3 单向流式,音色为
         speaker 名(OpenAPI ListSpeakers 拉取,要账号 Access Key / Secret Key),S_ 开头的复刻音色自动切
-        seed-icl-2.0 资源;音色设计模式:seed-audio-1.0(Doubao-音频生成 1.0)走非流式 /api/v3/tts/create
+        seed-icl-2.0 资源;音色设计模式:Voice Design / Voice Clone 两格各选 Doubao-音频生成 1.0(seed-audio-1.0,
+        同一 X-Api-Key 走非流式 /api/v3/tts/create)或 1.5(doubao-seed-audio-1-5-261128,火山方舟
+        /api/v3/contents/generations,方舟 API Key)——出嗓音样本用 Voice Design 格,对白 / 旁白用 Voice Clone 格,
         **描述定制嗓音**:不选音色,角色按项目声纹卡 voice.json 声学字段拼装声线
         描述,旁白用 --instructions 描述(缺省内置旁白声线),--voice 传入的音色库
         speaker 名会被忽略)
@@ -822,7 +824,10 @@ def get_config(kind: str, provider_override: str = "", model_override: str = "")
                 pc["api_key"] = next((str((allcfg.get(k) or {}).get("fal", {}).get("api_key") or "").strip()
                                       for k in ("image", "video") if k != kind
                                       and str((allcfg.get(k) or {}).get("fal", {}).get("api_key") or "").strip()), "")
-        if not pc["api_key"]:
+        # 火山 TTS 音色设计两格都选音频生成 1.5 时只用方舟 API Key(合成时再查),不要求语音技术控制台的 X-Api-Key
+        speech_key_optional = (kind == "tts" and provider == "volcengine"
+                               and not voice_library.volc_tts_needs_speech_key(pc))
+        if not pc["api_key"] and not speech_key_optional:
             raise RuntimeError(f"{kind} 渠道 {provider} 未配置 API Key(Web 控制台填入,或设环境变量 {ENV_KEYS[provider]})")
         pc["model"] = ov_model or pc.get("custom_model") or pc.get("model") or ""
         if not pc["model"]:
@@ -7265,8 +7270,16 @@ def _tts_openrouter(cfg, text, output, voice, speed, instructions):
 # 该形态样本时回退基础样本=同一副嗓子按描述变龄),旁白取 refs/NARRATOR_voiceprint.mp3
 # (可选);输出路径即候选样本本身时跳过(首出样本走纯描述)。逐句 dub/逐段旁白因此
 # 不随调用漂音色。
+# **Doubao-音频生成 1.5**(2026-12-03,Seed Audio 1.5):提示词 / 参考锚 / 导演式写法与 1.0 同口径(同样用 @音频1
+# 指代参考音频),只是接口换成火山方舟 POST /api/v3/contents/generations(Authorization: Bearer 方舟 API Key,
+# 同步返回下载 URL);参考音频仅 wav / mp3、单段 2–30 s,提示词上限 10000 字。音色设计两格各自选 1.0 / 1.5:
+# 出嗓音样本(*_voiceprint.*)用 Voice Design 格,其余用 Voice Clone 格(_seedaudio_cfg)。
 
-SEEDAUDIO_MODEL = "seed-audio-1.0"
+SEEDAUDIO_MODEL = voice_library.SEEDAUDIO_MODEL
+SEEDAUDIO15_MODEL = voice_library.SEEDAUDIO15_MODEL
+SEEDAUDIO_MODELS = voice_library.SEEDAUDIO_MODELS
+SEEDAUDIO15_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations"
+SEEDAUDIO15_REF_EXTS = (".mp3", ".wav")
 SEEDAUDIO_NARRATOR_DESC = ("成年旁白,中低音,音色沉稳干净,吐字清晰,"
                            "叙事感强,官话标准音无口音")
 # 音色库 speaker 名/克隆音色 id 的常见形态:desc 模式下拒作声线描述(陈旧 casting 兜底)
@@ -7468,11 +7481,8 @@ def _seedaudio_desc(voice, instructions, character, variant, project, output):
 
 def _tts_volc_seedaudio(cfg, text, output, voice, speed, instructions,
                         character="", variant="", project="", direction="", scene="", target_s=None):
-    api_key = str(cfg.get("api_key") or "").strip()
+    model = cfg.get("model") if cfg.get("model") in SEEDAUDIO_MODELS else SEEDAUDIO_MODEL
     ref = _seedaudio_ref(character, variant, project, output)
-    references = []
-    if ref is not None:
-        references.append({"audio_data": base64.b64encode(ref.read_bytes()).decode()})
     direction = (direction or "").strip()
     if direction:
         # 带演法 = 导演式提示词;目标时长写进提示词(模型按它出声),语速倍率折进目标时长而不另传 speech_rate
@@ -7492,12 +7502,115 @@ def _tts_volc_seedaudio(cfg, text, output, voice, speed, instructions,
         else:
             text_prompt = ("生成一段纯人声语音:无背景音乐、无环境音、无混响、无附加音效。"
                            f"说话人({desc})用{tone}的语气说道:“{text}”")
-    resp = _seedaudio_create(api_key, text_prompt, references, output, speed)
-    print(f"[genmedia] seed-audio {'导演式' if direction else '描述定制嗓音'}:desc={desc!r} tone={tone!r}"
+    data, dur = _seedaudio_generate(cfg, model, text_prompt, [ref] if ref is not None else [], output, speed)
+    print(f"[genmedia] seed-audio {'导演式' if direction else '描述定制嗓音'}"
+          f"({voice_library.SEEDAUDIO_LABELS[model]}):desc={desc!r} tone={tone!r}"
           f" ref={ref.name if ref is not None else '无(纯描述)'}"
           + (f" target={float(target_s):g}s" if direction and target_s else "")
-          + f" dur={resp.get('original_duration')}s", file=sys.stderr)
-    return _save(base64.b64decode(resp["audio"]), output)
+          + f" dur={dur}s", file=sys.stderr)
+    return _save(data, output)
+
+
+def _seedaudio_cfg(cfg: dict, output: str) -> dict:
+    """火山音色设计模式按用途取模型:出嗓音样本(*_voiceprint.*)用 Voice Design 格,其余(对白 / 旁白)用
+    Voice Clone 格;get_config 给的 model 已是 Voice Clone 格(effective_model)。非火山音色设计配置原样返回。"""
+    if cfg.get("provider") != "volcengine" or cfg.get("model") not in SEEDAUDIO_MODELS:
+        return cfg
+    if not _is_voiceprint_sample(output):
+        return cfg
+    return {**cfg, "model": voice_library.seedaudio_model(cfg, "design")}
+
+
+def _volc_tts_ark_key(cfg: dict) -> str:
+    """音频生成 1.5 用的方舟 API Key:TTS › 火山引擎填的 → 图像 / 视频火山引擎标签填过的方舟 Key → 环境变量 ARK_API_KEY。"""
+    key = str(cfg.get("ark_api_key") or "").strip()
+    if not key:
+        try:
+            allcfg = json.loads(CONFIG_PATH.read_text())
+        except (OSError, ValueError):
+            allcfg = {}
+        key = next((str(((allcfg.get(k) or {}).get("volcengine") or {}).get("api_key") or "").strip()
+                    for k in ("video", "image")
+                    if str(((allcfg.get(k) or {}).get("volcengine") or {}).get("api_key") or "").strip()), "")
+    return key or os.environ.get("ARK_API_KEY", "").strip()
+
+
+def _seedaudio_generate(cfg: dict, model: str, text_prompt: str, refs: list, output: str, speed) -> tuple[bytes, float | None]:
+    """音频生成一次合成(1.0 / 1.5 按 model 分接口);refs 为参考音频路径(按序即 @音频1、@音频2…)。
+    返回 (音频字节, 时长秒或 None)。"""
+    if model == SEEDAUDIO15_MODEL:
+        return _seedaudio15_create(_volc_tts_ark_key(cfg), text_prompt, refs, output, speed)
+    api_key = str(cfg.get("api_key") or "").strip()
+    if not api_key:
+        raise RuntimeError("火山 Doubao-音频生成 1.0 未配置 API Key(新版语音技术控制台「API Key 管理」创建,"
+                           "「🎨 生成模型」页 TTS → 火山引擎 填入)")
+    resp = _seedaudio_create(api_key, text_prompt,
+                             [{"audio_data": base64.b64encode(Path(r).read_bytes()).decode()} for r in refs],
+                             output, speed)
+    return base64.b64decode(resp["audio"]), resp.get("original_duration")
+
+
+def _seedaudio15_ref_url(path) -> str:
+    """参考音频 → data URL(1.5 只收 wav / mp3:其余格式先用 ffmpeg 转 mp3,不改磁盘上的原文件)。"""
+    p = Path(path)
+    ext = p.suffix.lower()
+    if ext in SEEDAUDIO15_REF_EXTS:
+        data, fmt = p.read_bytes(), ext.lstrip(".")
+    else:
+        try:
+            r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-vn", "-ac", "1", "-ar", "24000",
+                                "-f", "mp3", "-"], capture_output=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"Doubao-音频生成 1.5 参考音频只收 wav / mp3,转换 {p.name} 失败:{e}") from e
+        if r.returncode != 0 or not r.stdout:
+            raise RuntimeError(f"Doubao-音频生成 1.5 参考音频只收 wav / mp3,ffmpeg 转换 {p.name} 失败:"
+                               f"{r.stderr.decode('utf-8', 'replace')[-300:]}")
+        data, fmt = r.stdout, "mp3"
+    return f"data:audio/{fmt};base64,{base64.b64encode(data).decode()}"
+
+
+def _seedaudio15_create(ark_key: str, text_prompt: str, refs: list, output: str, speed) -> tuple[bytes, float | None]:
+    """火山方舟 Doubao-音频生成 1.5(Seed Audio 1.5)一次同步合成:POST contents/generations,响应给下载 URL(24 小时有效),
+    下载后返回 (音频字节, 时长秒)。"""
+    if not ark_key:
+        raise RuntimeError("Doubao-音频生成 1.5 走火山方舟,需要方舟 API Key:「🎨 生成模型」页 TTS › 火山引擎 填「方舟 API Key」"
+                           "(图像 / 视频的火山引擎标签填过方舟 Key 的自动共用;也可设环境变量 ARK_API_KEY),"
+                           "并在火山方舟「开通管理」开通 Seed Audio 1.5")
+    if len(text_prompt) > 10000:
+        raise RuntimeError(f"seed-audio 1.5 提示词超 10000 字符上限({len(text_prompt)}):文本过长,分段合成后拼接")
+    content = [{"type": "audio_url", "audio_url": {"url": _seedaudio15_ref_url(r)}, "role": "reference_audio"}
+               for r in refs]
+    content.append({"type": "text", "text": text_prompt})
+    suffix = Path(output).suffix.lower()
+    fmt = {".mp3": "mp3", ".wav": "wav", ".ogg": "ogg_opus", ".opus": "ogg_opus"}.get(suffix, "pcm")
+    audio_config = {} if fmt == "ogg_opus" else {"sample_rate": 24000}
+    if speed and speed != 1.0:
+        # speech_rate ∈ [-50,100]:0=常速,100=2 倍速,-50=0.5 倍速(与 1.0 同口径)
+        audio_config["speech_rate"] = max(-50, min(100, round((speed - 1) * 100)))
+    body = {"model": SEEDAUDIO15_MODEL, "content": content, "output_format": fmt, "watermark": False,
+            **({"audio_config": audio_config} if audio_config else {})}
+    try:
+        resp = json.loads(_request(SEEDAUDIO15_URL, json.dumps(body, ensure_ascii=False).encode(),
+                                   {"Content-Type": "application/json", "Authorization": f"Bearer {ark_key}"},
+                                   timeout=TTS_TIMEOUT))
+    except _HTTPStatusError as e:
+        if "ModelNotOpen" in e.body:
+            # 2026-12-03 实测:目录里在售(Published),但账号没开通时 404 ModelNotOpen
+            raise RuntimeError("这个方舟账号还没开通 Seed Audio 1.5(ModelNotOpen):到火山方舟控制台「开通管理」开通"
+                               f" Doubao-Seed-Audio 1.5 后重试\n{e}") from e
+        raise
+    err = resp.get("error") if isinstance(resp, dict) else None
+    audios = ((resp.get("content") or {}).get("audios") or []) if isinstance(resp, dict) else []
+    url = str((audios[0] or {}).get("url") or "") if audios else ""
+    if err or not url:
+        detail = (f"{err.get('code')}: {err.get('message')}" if isinstance(err, dict) and err
+                  else json.dumps(resp, ensure_ascii=False)[:300])
+        raise RuntimeError(f"火山方舟音频生成 1.5 没有返回音频:{detail}")
+    data = _request(url, timeout=TTS_TIMEOUT)
+    if not data:
+        raise RuntimeError("火山方舟音频生成 1.5 返回的下载地址拿到空文件")
+    dur_ms = (resp.get("usage") or {}).get("final_duration_ms") or (resp.get("usage") or {}).get("duration_ms")
+    return data, (round(float(dur_ms) / 1000, 2) if dur_ms else None)
 
 
 def _seedaudio_create(api_key: str, text_prompt: str, references: list, output: str, speed) -> dict:
@@ -7527,13 +7640,13 @@ def _seedaudio_create(api_key: str, text_prompt: str, references: list, output: 
 
 def _tts_volcengine(cfg, text, output, voice, speed, instructions,
                     character="", variant="", project="", direction="", scene="", target_s=None):
+    if (cfg.get("model") or "") in SEEDAUDIO_MODELS:
+        return _tts_volc_seedaudio(_seedaudio_cfg(cfg, output), text, output, voice, speed, instructions,
+                                   character, variant, project, direction, scene, target_s)
     api_key = str(cfg.get("api_key") or "").strip()
     if not api_key:
         raise RuntimeError("火山 TTS 未配置 API Key(新版语音技术控制台「API Key 管理」"
                            "创建,「🎨 生成模型」页 TTS → 火山引擎 填入)")
-    if (cfg.get("model") or "") == SEEDAUDIO_MODEL:
-        return _tts_volc_seedaudio(cfg, text, output, voice, speed, instructions,
-                                   character, variant, project, direction, scene, target_s)
     speaker = voice or voice_library.default_voice("volcengine", cfg, cfg["model"] or "seed-tts-2.0", text)
     if not speaker:
         raise RuntimeError("火山 TTS(音色库模式)未指定音色:--voice 传 speaker 名(候选见 genmedia.py voices);"
@@ -7696,13 +7809,13 @@ def clone_support(cfg: dict) -> tuple[bool, str]:
         return (True, f"ComfyUI Voice Clone 工作流 {wf}") if wf else \
             (False, "ComfyUI 没选 Voice Clone 工作流(「🎨 生成模型」页 TTS › ComfyUI)")
     if prov == "volcengine":
-        if (cfg.get("model") or "") == SEEDAUDIO_MODEL:
-            return True, "火山 Doubao-音频生成 1.0(参考音频)"
+        if (cfg.get("model") or "") in SEEDAUDIO_MODELS:
+            return True, f"火山 {voice_library.SEEDAUDIO_LABELS[cfg['model']]}(参考音频)"
         return False, ("火山 Seed-TTS 2.0 不能按上传样本直接克隆(声音复刻要先在平台注册音色);"
-                       "把 TTS › 火山引擎的模型换成 Doubao-音频生成 1.0")
+                       "把 TTS › 火山引擎切到音色设计模式(Doubao-音频生成 1.0 / 1.5)")
     return False, (f"TTS 渠道 {prov or '(未配置)'} 不支持按上传样本克隆声音;"
                    "到「🎨 生成模型」页 TTS 换成 Agentics(Voice Clone 模型)、ComfyUI(Voice Clone 工作流)"
-                   "或火山 Doubao-音频生成 1.0")
+                   "或火山 Doubao-音频生成 1.0 / 1.5")
 
 
 def _clone_sample_path(sample: str) -> Path:
@@ -7747,9 +7860,8 @@ def _tts_clone_from(cfg, text, output, sample, speed, instructions, direction, s
         text_prompt = ("@音频1 是说话人的嗓音参考(仅音色,非本段台词的朗读)。"
                        "生成一段纯人声语音:无背景音乐、无环境音、无混响、无附加音效。"
                        f"说话人(与@音频1 同一副嗓子)用{tone}的语气说道:“{text}”")
-    resp = _seedaudio_create(str(cfg.get("api_key") or "").strip(), text_prompt,
-                             [{"audio_data": base64.b64encode(ref.read_bytes()).decode()}], output, speed)
-    return _save(base64.b64decode(resp["audio"]), output)
+    data, _ = _seedaudio_generate(cfg, cfg["model"], text_prompt, [ref], output, speed)
+    return _save(data, output)
 
 
 def _is_voiceprint_sample(output: str) -> bool:
@@ -8290,7 +8402,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
     direction = (direction or "").strip()
     if (clone_from or "").strip():
         return _tts_clone_from(cfg, text, output, clone_from.strip(), speed, instructions, direction, scene, target_s)
-    seedaudio = cfg["provider"] == "volcengine" and cfg.get("model") == SEEDAUDIO_MODEL
+    seedaudio = cfg["provider"] == "volcengine" and cfg.get("model") in SEEDAUDIO_MODELS
     if direction and not seedaudio:
         # 不支持导演式提示词的渠道:演法降级成语气指令(火山 Seed-TTS 2.0、OpenAI 系生效;其余渠道照旧忽略)
         instructions = direction
@@ -8403,7 +8515,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
                     voice = str(vp)   # Index-TTS 直接以冻结样本为参考音频
                     print(f"[genmedia] 旁白声线取项目旁白声线卡冻结样本 {vp.name}"
                           f"({NARRATOR_CARD_REL})", file=sys.stderr)
-            elif prov == "volcengine" and model == SEEDAUDIO_MODEL:
+            elif prov == "volcengine" and model in SEEDAUDIO_MODELS:
                 pass   # 描述定制:_seedaudio_desc 取卡冻结描述,_seedaudio_ref 自动挂冻结样本锚
             elif (card.get("tts_voice") or "").strip():
                 card_prov = (card.get("tts_provider") or prov).strip()
@@ -8681,6 +8793,11 @@ def _cmd_info(args):
                 if sides:   # 两个 profile 按用途自动选,没有单一模型 id
                     desc = " ".join(f"{side}={cfg.get(side) or '—'}" for side in sides)
             if kind == "tts":
+                if cfg["provider"] == "volcengine" and cfg.get("model") in SEEDAUDIO_MODELS:
+                    # 火山音色设计两格可选不同模型:model= 是对白 / 旁白用的 Voice Clone 格,出嗓音样本另列
+                    design_model = voice_library.seedaudio_model(cfg, "design")
+                    if design_model != cfg["model"]:
+                        desc += f"  出嗓音样本={design_model}"
                 desc += "  模式=" + ("音色设计" if cfg.get("voice_mode") == "design" else
                                     "音色库(本地)" if cfg.get("voice_library") == "local" else "音色库")
             if cfg.get("_group_override"):
@@ -8985,7 +9102,7 @@ def _cmd_tts(args):
             raise SystemExit(2)
         return
     if args.dry_run:
-        cfg = get_config("tts")
+        cfg = _seedaudio_cfg(get_config("tts"), args.output)   # 火山音色设计:出样本回显 Voice Design 格的模型
         voice = args.voice
         if not voice and cfg.get("voice_library") == "provider":
             # 没给音色:与正式合成同一口径(存量默认音色 → 音色库里自动取旁白型音色)
@@ -9006,13 +9123,13 @@ def _cmd_tts(args):
                     cfg, args.text, args.output, args.voice, args.character,
                     args.variant, args.project, args.instructions)
                 voice = f"auto:{selected['file']} ({selected['reason']})"
-        elif cfg["provider"] == "volcengine" and cfg.get("model") == SEEDAUDIO_MODEL and args.direction.strip():
+        elif cfg["provider"] == "volcengine" and cfg.get("model") in SEEDAUDIO_MODELS and args.direction.strip():
             name, brief = _seedaudio_char_brief(args.character, args.variant, args.project, args.output)
             ref = _seedaudio_ref(args.character, args.variant, args.project, args.output)
             print("[dry-run] 导演式提示词:\n" + _seedaudio_direct_prompt(
                 args.text, args.direction.strip(), args.scene.strip(), args.target_duration, name, brief, ref is not None))
             voice = f"direct:{name}({brief});参考锚:{ref.name if ref is not None else '无'}"
-        elif cfg["provider"] == "volcengine" and cfg.get("model") == SEEDAUDIO_MODEL:
+        elif cfg["provider"] == "volcengine" and cfg.get("model") in SEEDAUDIO_MODELS:
             desc, tone = _seedaudio_desc(args.voice, args.instructions, args.character,
                                          args.variant, args.project, args.output)
             ref = _seedaudio_ref(args.character, args.variant, args.project, args.output)

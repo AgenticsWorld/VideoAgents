@@ -2,7 +2,7 @@
 
 「生成模型」页 TTS 每个渠道先选**模式**:
   - 音色设计(design):Voice Design 模型按声纹卡文字描述出嗓音样本,Voice Clone 模型拿样本当参考出对白/旁白。
-    支持渠道:agentics(两个 profile)、comfyui(两套工作流)、volcengine(两格都是 Doubao-音频生成 1.0)。
+    支持渠道:agentics(两个 profile)、comfyui(两套工作流)、volcengine(两格各选 Doubao-音频生成 1.0 / 1.5)。
   - 音色库(library):从音色库里给每个人物选一个音色(登记 casting.json),再用模型合成。
     agentics / comfyui 的音色库是**本地**音色库(data/TimbreModel 的参考音频,配能收参考音频的 Voice Clone 模型);
     volcengine / openrouter / elevenlabs / minimax 是渠道自带的音色 ID 库。
@@ -45,6 +45,11 @@ MODES = ("design", "library")
 DESIGN_PROVIDERS = ("agentics", "comfyui", "volcengine")    # 支持音色设计模式的渠道
 LOCAL_LIBRARY_PROVIDERS = ("agentics", "comfyui")           # 音色库模式用本地音色库的渠道
 SEEDAUDIO_MODEL = "seed-audio-1.0"
+# Seed Audio 1.5(2026-12-03):走火山方舟 contents/generations,鉴权是方舟 API Key(与语音的 X-Api-Key 不同体系);
+# 模型别名 seed-audio-1.5 要云身份才能解析,只有 ARK Key 时必须用完整版本 ID
+SEEDAUDIO15_MODEL = "doubao-seed-audio-1-5-261128"
+SEEDAUDIO_MODELS = (SEEDAUDIO_MODEL, SEEDAUDIO15_MODEL)
+SEEDAUDIO_LABELS = {SEEDAUDIO_MODEL: "Doubao-音频生成 1.0", SEEDAUDIO15_MODEL: "Doubao-音频生成 1.5"}
 VOLC_LIBRARY_MODELS = ("seed-tts-2.0", "seed-tts-1.0")
 MINIMAX_BASES = ("https://api.minimax.io", "https://api.minimaxi.com")
 
@@ -66,7 +71,7 @@ def voice_mode(provider: str, pc: dict | None) -> str:
     if saved in MODES:
         return saved
     if provider == "volcengine":
-        return "design" if (pc.get("custom_model") or pc.get("model") or "") == SEEDAUDIO_MODEL else "library"
+        return "design" if (pc.get("custom_model") or pc.get("model") or "") in SEEDAUDIO_MODELS else "library"
     if provider == "comfyui":
         return "design" if _comfy_design_configured(pc) else "library"
     return "design"
@@ -79,8 +84,24 @@ def voice_library_kind(provider: str, pc: dict | None) -> str:
     return "local" if provider in LOCAL_LIBRARY_PROVIDERS else "provider"
 
 
+def seedaudio_model(pc: dict | None, side: str = "clone") -> str:
+    """火山音色设计两格各自选的模型:design=Voice Design(出嗓音样本)、clone=Voice Clone(拿样本当参考出对白 / 旁白)。
+    没存过或存的不认识 → 音频生成 1.0(存量配置两格都是 1.0)。"""
+    v = str((pc or {}).get(f"{side}_model") or "").strip()
+    return v if v in SEEDAUDIO_MODELS else SEEDAUDIO_MODEL
+
+
+def volc_tts_needs_speech_key(pc: dict | None) -> bool:
+    """火山 TTS 是否要语音技术控制台的 X-Api-Key:音色库模式(Seed-TTS)与音频生成 1.0 要;
+    音色设计两格都选 1.5 时只用方舟 API Key,不要求这把。"""
+    if voice_mode("volcengine", pc) != "design":
+        return True
+    return SEEDAUDIO_MODEL in (seedaudio_model(pc, "design"), seedaudio_model(pc, "clone"))
+
+
 def effective_model(provider: str, pc: dict | None) -> str:
-    """按模式生效的模型:火山音色设计=音频生成 1.0,火山音色库=Seed-TTS 档(存量的音频生成/声音复刻值回落 2.0);
+    """按模式生效的模型:火山音色设计=Voice Clone 格选的音频生成 1.0 / 1.5(对白 / 旁白都走它;出嗓音样本用
+    Voice Design 格,见 seedaudio_model),火山音色库=Seed-TTS 档(存量的音频生成/声音复刻值回落 2.0);
     agentics 与 comfyui 按 profile / 工作流运行,无单一模型,返回 ''。"""
     pc = pc or {}
     if provider in ("agentics", "comfyui"):
@@ -88,8 +109,8 @@ def effective_model(provider: str, pc: dict | None) -> str:
     model = str(pc.get("custom_model") or pc.get("model") or "")
     if provider == "volcengine":
         if voice_mode(provider, pc) == "design":
-            return SEEDAUDIO_MODEL
-        return VOLC_LIBRARY_MODELS[0] if model in ("", SEEDAUDIO_MODEL, "seed-icl-2.0") else model
+            return seedaudio_model(pc, "clone")
+        return VOLC_LIBRARY_MODELS[0] if model in ("", *SEEDAUDIO_MODELS, "seed-icl-2.0") else model
     return model
 
 

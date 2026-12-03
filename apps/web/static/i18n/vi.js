@@ -4175,6 +4175,8 @@ window.I18N_DICT = {
 "音色库模式:系统自动拉取音色库,按人物的声纹卡给每个人物选音色并登记到项目选角表;不需要在这里设置音色": "Chế độ thư viện giọng: hệ thống tự động tải thư viện giọng, chọn giọng cho từng nhân vật dựa trên thẻ giọng của nhân vật và ghi vào bảng phân vai của dự án; không cần đặt giọng ở đây",
 "没有公开音色清单的模型(如 Fish Audio)不能用于音色库模式": "Mô hình không có danh sách giọng công khai (như Fish Audio) không dùng được ở chế độ thư viện giọng",
 "Doubao-音频生成 1.0": "Doubao Audio Generation 1.0",
+"Doubao-音频生成 1.5": "Doubao Audio Generation 1.5",
+"Doubao-音频生成 1.5 走火山方舟,用方舟「API Key 管理」创建的 Key(与上面的语音 API Key 不是同一把);留空则沿用图像 / 视频「火山引擎」标签填的方舟 Key。只用 1.5 时上面的语音 API Key 可以不填": "Doubao Audio Generation 1.5 chạy trên Volcano Ark và dùng key tạo ở mục \"Quản lý API Key\" của Ark (khác với API Key giọng nói ở trên); để trống để dùng lại key Ark đã nhập ở tab \"Volcano Engine\" của hình ảnh / video. Nếu chỉ dùng 1.5, có thể bỏ trống API Key giọng nói ở trên",
 "火山引擎账号的 Access Key ID": "Access Key ID của tài khoản Volcengine",
 "火山引擎账号的 Secret Access Key": "Secret Access Key của tài khoản Volcengine",
 "」;音色库用的 Access Key / Secret Key 在火山引擎控制台「": "” của bảng điều khiển giọng nói mới; Access Key / Secret Key dùng cho thư viện giọng tạo trong bảng điều khiển Volcengine tại “",

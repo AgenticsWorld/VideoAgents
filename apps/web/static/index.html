@@ -1836,7 +1836,7 @@ async function npCloneHint(){
     const tts=((await api('/api/v1/config/generation')).tts)||{},pc=tts[tts.provider]||{};
     ok=tts.provider==='agentics'?!!pc.clone
       :tts.provider==='comfyui'?!!(['rh_cn','rh_ai'].includes(pc.mode)?pc.rh_workflow_id:pc.workflow)
-      :tts.provider==='volcengine'?(pc.model==='seed-audio-1.0'):false;
+      :tts.provider==='volcengine'?(pc.voice_mode==='design'):false;   // 火山音色设计 = 音频生成 1.0 / 1.5,都能带参考音频
   }catch(e){}
   if(req!==NP_CLONE_REQ)return;
   box.textContent=ok?'':t('当前 TTS 渠道不能按样本克隆声音:到「🎨 生成模型」页 TTS 换成 Agentics(Voice Clone 模型)、ComfyUI(Voice Clone 工作流)或火山 Doubao-音频生成 1.0;也可以先建项目,开工前再换');

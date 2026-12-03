@@ -958,9 +958,10 @@ DEFAULT_GENCONFIG = {
         "openrouter": {"api_key": "", "model": "x-ai/grok-voice-tts-1.0",
                        "custom_model": "", "voice": ""},
         # 豆包语音:凭证=新版语音技术控制台「API Key 管理」的 API Key(X-Api-Key 单头鉴权,非方舟 ARK Key)。
-        # 音色设计=Doubao-音频生成 1.0(design_model / clone_model 两格目前只有它);音色库=model(Seed-TTS 档,
-        # 即 X-Api-Resource-Id),音色库清单走 OpenAPI ListSpeakers,要账号的 access_key / secret_key
-        "volcengine": {"voice_mode": "design", "api_key": "", "model": "seed-tts-2.0",
+        # 音色设计=design_model / clone_model 两格各选 Doubao-音频生成 1.0(seed-audio-1.0,用上面的 api_key)或
+        # 1.5(doubao-seed-audio-1-5-261128,火山方舟,用 ark_api_key;空着就借图像 / 视频火山引擎标签的方舟 Key);
+        # 音色库=model(Seed-TTS 档,即 X-Api-Resource-Id),音色库清单走 OpenAPI ListSpeakers,要账号的 access_key / secret_key
+        "volcengine": {"voice_mode": "design", "api_key": "", "ark_api_key": "", "model": "seed-tts-2.0",
                        "design_model": "seed-audio-1.0", "clone_model": "seed-audio-1.0",
                        "access_key": "", "secret_key": "",
                        "custom_model": "", "voice": ""},
@@ -1511,7 +1512,7 @@ def _migrate_genconfig(config: dict) -> None:
         tv = tts.get("volcengine")
         if isinstance(tv, dict):
             # model 只存音色库模式的 Seed-TTS 档;旧版存在这里的音频生成 1.0 / 声音复刻 2.0 回落 2.0
-            if (tv.get("custom_model") or tv.get("model")) in (_voice_library.SEEDAUDIO_MODEL, "seed-icl-2.0"):
+            if (tv.get("custom_model") or tv.get("model")) in (*_voice_library.SEEDAUDIO_MODELS, "seed-icl-2.0"):
                 tv["model"], tv["custom_model"] = _voice_library.VOLC_LIBRARY_MODELS[0], ""
             # 音色库的 Access Key / Secret Key 以前借用「文件托管 › 火山引擎 TOS」那对,现在归 TTS › 火山引擎自己填;
             # 存量安装把那对带过来,免得音色库突然拉不到
@@ -4485,7 +4486,7 @@ def build_role_prompt(agent_id: str, project: str,
 - 生成视频(单镜首尾帧,兜底路径):`python3 modules/genmedia.py video --prompt "..." --output <路径.mp4> [--first-frame a.png] [--last-frame b.png] [--duration 4] [--aspect 16:9] --resolution <草稿{draft_res}|成片{final_res}>`(--ref 与首尾帧互斥)
 - 生成音乐(BGM,仅音乐类工位):`python3 modules/genmedia.py music --prompt "<英文音乐描述:风格/情绪/乐器/节奏>" --output <路径.mp3> [--duration <秒>]`(渠道/模型由「🎨 生成模型」页音乐生成配置;OpenRouter:Lyria 3 Pro 完整歌曲、Lyria 3 Clip 30s 片段/Loop;ElevenLabs Eleven Music:--duration 3–600s 按 cue 精确出段;ComfyUI:ACE-Step 本地工作流、--duration 1–240s;默认纯音乐)。**仅当 `genmedia.py info` 的 music 行回显 code(代码作曲),或工单写明 `--provider code` 时**:不调音乐模型,先写作曲脚本(Python,`sys.path.insert(0, os.environ['LIB'])` 后用 `core.audio.sampler` 采样乐器 / `core.audio.sfx` 合成,按环境变量 `CODE_AUDIO_OUT` 写 48 kHz wav),再 `python3 modules/genmedia.py music --prompt "<描述>" --output <路径.wav|.mp3> --script <脚本.py> [--duration <秒>] [--provider code]` 由宿主渲染;缺采样库时宿主按「生成模型」页开关自动下载或报出下载命令(脚本契约见 agents/workflows/codevideo.md)
 - 音效 / 环境床音兜底贴片(仅 sound-effect / ambience 工位、且仅当缺陷单要求补做贴片时):`python3 modules/genmedia.py sfx --prompt "<英文声音描述>" --query "<2–3 个英文关键词>" --output <路径.wav> [--duration <秒>] [--loop] [--count <1-4>]`(渠道由「🎨 生成模型」页音效段配置,以 `info` 的 sfx 行回显为准:**code(代码音效,新装默认)**= 不检索不生成,写音效脚本(契约同代码作曲,另有 `CODE_AUDIO_LOOP=1` 表示要无缝循环)后加 `--script <脚本.py>` 调用,不加 `--query`;openverse = 检索现成的 CC0 / 公有领域素材、不生成不计费,检索词取 `--query`,长句搜不到,没搜到就换关键词重试,仍没有如实上报,不得自行加 `--provider` 改走付费渠道;ElevenLabs / Fal 按 `--prompt` 生成、每条单独计费;`--loop` 出可无缝循环床音;非循环音自动裁首尾静音并峰值归一)
-- TTS 旁白/音色样本(narrator/voice 类工位):`python3 modules/genmedia.py tts --text "<文本>" --output <路径.mp3> [--character CHAR-0001] [--variant child] [--voice <音色;仅音色库模式>] [--speed 1.0] [--instructions "<语气/情绪指令>"]`(渠道/模式/模型由「🎨 生成模型」页 TTS语音模型配置;**每个渠道有语音模式,`genmedia.py info` 的 tts 行回显「模式=音色设计 / 音色库 / 音色库(本地)」,以回显为准**:音色设计=不选音色,按声纹卡描述出嗓音样本、对白拿样本当参考,一律不传 --voice;音色库=先 `python3 modules/genmedia.py voices --character <CHAR-ID> [--variant <形态>]` 取宿主自动拉取并打分的候选,选定登记 casting.json 后按 casting 传 --voice(本地音色库传条目文件名);设置页没有「默认音色」也不列音色,不带人物也没给音色时宿主自动取旁白型音色。**旁白一律不传 --voice**——项目有旁白声线卡 `assets/audio/voice/narrator.json`(由 voice-generation 设计冻结,旁白声线唯一事实源)时 genmedia 自动按卡固定声线:同渠道用卡冻结 tts_voice、seed-audio 用卡冻结描述+冻结样本参考锚、ComfyUI 直接用冻结样本作参考音频,**用户改 TTS 设置不影响旁白声线**(渠道与卡不一致时 genmedia 告警回退并提示重定卡,如实上报);无卡时宿主按语音模式自动处理(音色库模式从音色库取旁白型音色,音色设计模式按声线描述出声)。音色库模式下角色配音按 casting 传 --voice,语义随渠道:OpenRouter=音色名、火山=speaker 名、MiniMax / ElevenLabs=voice_id、本地音色库=条目文件名。**火山音色设计模式(Doubao-音频生成 1.0)= 描述定制嗓音**:免选音色——角色配音传 `--character`(+`--variant`),声线描述由声纹卡 voice.json 声学字段自动拼装;旁白声线=旁白声线卡冻结描述(无卡按 `--instructions` 描述,缺省内置旁白声线);均不传 --voice(speaker 名会被忽略);项目已有冻结 voiceprint 样本时自动作 @音频1 参考锚,逐句/逐段合成不漂音色。ComfyUI:根据项目 voice/personality/appearance 从内置音色目录(远端 ComfyUI-Index-TTS/TimbreModel 音频库,首次使用自动下载缓存到 `data/TimbreModel/`)自动选参考音频,角色传 `--character`,旁白留空,禁止手填 `--voice`。instructions:OpenRouter 仅 OpenAI 系模型生效,火山注入情绪指令,ElevenLabs 忽略,ComfyUI 参与音色自动匹配、不注入合成)
+- TTS 旁白/音色样本(narrator/voice 类工位):`python3 modules/genmedia.py tts --text "<文本>" --output <路径.mp3> [--character CHAR-0001] [--variant child] [--voice <音色;仅音色库模式>] [--speed 1.0] [--instructions "<语气/情绪指令>"]`(渠道/模式/模型由「🎨 生成模型」页 TTS语音模型配置;**每个渠道有语音模式,`genmedia.py info` 的 tts 行回显「模式=音色设计 / 音色库 / 音色库(本地)」,以回显为准**:音色设计=不选音色,按声纹卡描述出嗓音样本、对白拿样本当参考,一律不传 --voice;音色库=先 `python3 modules/genmedia.py voices --character <CHAR-ID> [--variant <形态>]` 取宿主自动拉取并打分的候选,选定登记 casting.json 后按 casting 传 --voice(本地音色库传条目文件名);设置页没有「默认音色」也不列音色,不带人物也没给音色时宿主自动取旁白型音色。**旁白一律不传 --voice**——项目有旁白声线卡 `assets/audio/voice/narrator.json`(由 voice-generation 设计冻结,旁白声线唯一事实源)时 genmedia 自动按卡固定声线:同渠道用卡冻结 tts_voice、seed-audio 用卡冻结描述+冻结样本参考锚、ComfyUI 直接用冻结样本作参考音频,**用户改 TTS 设置不影响旁白声线**(渠道与卡不一致时 genmedia 告警回退并提示重定卡,如实上报);无卡时宿主按语音模式自动处理(音色库模式从音色库取旁白型音色,音色设计模式按声线描述出声)。音色库模式下角色配音按 casting 传 --voice,语义随渠道:OpenRouter=音色名、火山=speaker 名、MiniMax / ElevenLabs=voice_id、本地音色库=条目文件名。**火山音色设计模式(Doubao-音频生成 1.0 / 1.5)= 描述定制嗓音**:免选音色——角色配音传 `--character`(+`--variant`),声线描述由声纹卡 voice.json 声学字段自动拼装;旁白声线=旁白声线卡冻结描述(无卡按 `--instructions` 描述,缺省内置旁白声线);均不传 --voice(speaker 名会被忽略);项目已有冻结 voiceprint 样本时自动作 @音频1 参考锚,逐句/逐段合成不漂音色。ComfyUI:根据项目 voice/personality/appearance 从内置音色目录(远端 ComfyUI-Index-TTS/TimbreModel 音频库,首次使用自动下载缓存到 `data/TimbreModel/`)自动选参考音频,角色传 `--character`,旁白留空,禁止手填 `--voice`。instructions:OpenRouter 仅 OpenAI 系模型生效,火山注入情绪指令,ElevenLabs 忽略,ComfyUI 参与音色自动匹配、不注入合成)
 - 详细纪律见 agents/WORKFLOW.md §9;生成失败如实上报,严禁伪造或占位产物
 
 ## 用户参考素材(视觉/配乐工作前必查)
@@ -12030,8 +12031,8 @@ def _dialogue_direction_rows(base: Path, ep: str) -> dict:
     chk = dd.check(base, ep)
     return {"ep": ep, "lines": out, "total": chk["total"], "bound": chk["bound"], "warns": chk["warns"][:20],
             "native_lead_ok": bool(nl_ok), "native_lead_why": nl_why or "",
-            # 只有火山 Doubao-音频生成 1.0 能把场景与目标时长也用上;其余渠道演法只当语气指令
-            "timed": provider == "volcengine" and model == _voice_library.SEEDAUDIO_MODEL,
+            # 只有火山 Doubao-音频生成 1.0 / 1.5 能把场景与目标时长也用上;其余渠道演法只当语气指令
+            "timed": provider == "volcengine" and model in _voice_library.SEEDAUDIO_MODELS,
             "provider": provider, "model": model}
 
 
@@ -15569,7 +15570,10 @@ async def api_genconfig_set(body: dict):
         elif pc.get("voice_mode") not in _voice_library.MODES:
             raise ServiceError(400, f"tts.{prov}.voice_mode must be one of {list(_voice_library.MODES)}")
     tv = (cfg.get("tts") or {}).get("volcengine") or {}
-    if (tv.get("custom_model") or tv.get("model")) in (_voice_library.SEEDAUDIO_MODEL, "seed-icl-2.0"):
+    for side in ("design_model", "clone_model"):     # 音色设计两格只认音频生成 1.0 / 1.5,不认识的回落 1.0
+        if side in tv and tv[side] not in _voice_library.SEEDAUDIO_MODELS:
+            tv[side] = _voice_library.SEEDAUDIO_MODEL
+    if (tv.get("custom_model") or tv.get("model")) in (*_voice_library.SEEDAUDIO_MODELS, "seed-icl-2.0"):
         tv["model"], tv["custom_model"] = _voice_library.VOLC_LIBRARY_MODELS[0], ""
     up = cfg.get("upscale") or {}
     up.pop("fallback", None)   # 降级开关已删(2026-09-23),旧客户端带上来也丢弃

@@ -720,11 +720,11 @@ cast 人物。严禁逐行交替或从人物图片推断性别；`ready_for_digi
 >   (`voices --add <voice_id> --owner <public_owner_id>`)会占账号音色位,**仅工单明确要求时执行**。
 > - 设置页没有「默认音色」:不带人物也没给音色的调用(无声线卡的旁白)由宿主从音色库自动取一个旁白型音色。
 > **嗓音模板可由 Doubao-音频生成 1.0 描述定制(2026-08-31)**:「🎨 生成模型」页 TTS 火山渠道
-> 选「音色设计」模式(Voice Design / Voice Clone 两格都是 Doubao-音频生成 1.0)时,②③ 不再从「音色库」挑 speaker——
+> 选「音色设计」模式(Voice Design / Voice Clone 两格各选 Doubao-音频生成 1.0 或 1.5;2026-12-03 起可选 1.5,写法同 1.0)时,②③ 不再从「音色库」挑 speaker——
 > **按 voice.json 声学字段(gender/presented_gender、pitch、timbre、accent;age_variants 逐
 > 形态覆盖)拼文字描述直接生成定制嗓音**(`genmedia tts --character` 自动拼装,禁传 --voice,
 > speaker 名会被忽略;reference_style 等剧情性文字不进描述)。casting.json 条目登记
-> `tts_model: seed-audio-1.0` 与 genmedia 日志回显的 `voice_desc`,`tts_voice` 留空;
+> `tts_model`(`genmedia.py info` tts 行的 `model=`:seed-audio-1.0 或 doubao-seed-audio-1-5-261128)与 genmedia 日志回显的 `voice_desc`,`tts_voice` 留空;
 > voice_collision 按「同组说话人 timbre/pitch 描述雷同」判,雷同=调声纹卡后重出样本。
 > **同一描述两次生成音色不同**:样本一次冻结全片复用,重出=受控变更;genmedia 在项目已有
 > 冻结样本时自动把它挂为 seed-audio 的 @音频1 参考锚(形态样本重出锚定基础样本=同一副

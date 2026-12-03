@@ -473,13 +473,15 @@ const EL_MUSIC_MODELS=[
   ['music_v2','Eleven Music v2(最新)'],
 ];
 /* 新版豆包语音(X-Api-Key 单头鉴权)。音色库模式:Seed-TTS 档(openspeech v3 单向流式的 X-Api-Resource-Id);
-   音色设计模式:Voice Design / Voice Clone 两格目前都只有 Doubao-音频生成 1.0(非流式 /tts/create,
-   火山唯一能每次直接带参考音频的模型)。声音复刻 2.0 档已移除(2026-10-02) */
+   音色设计模式:Voice Design / Voice Clone 两格各选 Doubao-音频生成 1.0(非流式 /tts/create,用语音 API Key)
+   或 1.5(2026-12-03,火山方舟 contents/generations,用方舟 ARK API Key;火山能每次直接带参考音频的就这两个)。
+   声音复刻 2.0 档已移除(2026-10-02) */
 const VOLC_TTS_MODELS=[
   ['seed-tts-2.0','Doubao-Seed-TTS 2.0(最新,深度语义理解/指令式情感控制)'],
   ['seed-tts-1.0','Doubao-Seed-TTS 1.0'],
 ];
-const VOLC_TTS_DESIGN_MODELS=[['seed-audio-1.0','Doubao-音频生成 1.0']];
+const VOLC_TTS_DESIGN_MODELS=[['seed-audio-1.0','Doubao-音频生成 1.0'],['doubao-seed-audio-1-5-261128','Doubao-音频生成 1.5']];
+const VOLC_SEEDAUDIO15='doubao-seed-audio-1-5-261128';
 const EL_TTS_MODELS=[
   ['eleven_v3','Eleven v3 · 最新,情感表现力强(文内 [audio tag] 控情绪)(默认)'],
   ['eleven_multilingual_v2','Multilingual v2 · 29 语种,稳定'],
@@ -873,6 +875,13 @@ function ttsModeHints(p,library,design){
   return frag;
 }
 function ttsVoiceMode(p){const sel=$(`#tts-${p}-voicemode`);return sel&&sel.value==='design'?'design':'library'}
+/* 火山音色设计:任一格选了音频生成 1.5 才显示「ARK API Key」行(1.5 走火山方舟,与语音 API Key 不同体系) */
+function volcArkKeyUI(){
+  const row=$('#tts-volc-ark-row');if(!row)return;
+  const on=ttsVoiceMode('volcengine')==='design'
+    &&['#tts-volc-design-model','#tts-volc-clone-model'].some(id=>($(id)||{}).value===VOLC_SEEDAUDIO15);
+  row.style.display=on?'':'none';
+}
 function ttsModeUI(p){
   const design=ttsVoiceMode(p)==='design';
   const show=(id,on)=>{const n=$(id);if(n)n.style.display=on?'':'none'};
@@ -886,6 +895,7 @@ function ttsModeUI(p){
   }else if(p==='volcengine'){
     show('#tts-volc-design-rows',design);
     show('#tts-volc-library-rows',!design);
+    volcArkKeyUI();
   }else if(p==='comfyui'){
     comfyModeUI('tts');   // 运行方式决定显示本地还是云端那一行,再按语音模式收起 Voice Design 工作流行
   }
@@ -948,8 +958,17 @@ function buildPanel(kind,p){
       r.appendChild(el('label',{},label));
       const sel=el('select',{id});
       VOLC_TTS_DESIGN_MODELS.forEach(([v,l])=>sel.appendChild(el('option',{value:v,textContent:t(l)})));
+      sel.onchange=volcArkKeyUI;
       r.appendChild(sel);dw.appendChild(r);
     });
+    // 音频生成 1.5 用的方舟 Key:留空沿用图像 / 视频「火山引擎」标签填的方舟 Key(genmedia _volc_tts_ark_key 同口径)
+    const ak=el('div',{id:'tts-volc-ark-row',className:'rowgroup'});
+    const akr=keyRow('tts-volc-ark-key','火山方舟 ARK API Key');
+    akr.querySelector('label').textContent='ARK API Key';
+    ak.appendChild(akr);
+    ak.appendChild(el('div',{className:'hint'},
+      t('Doubao-音频生成 1.5 走火山方舟,用方舟「API Key 管理」创建的 Key(与上面的语音 API Key 不是同一把);留空则沿用图像 / 视频「火山引擎」标签填的方舟 Key。只用 1.5 时上面的语音 API Key 可以不填')));
+    dw.appendChild(ak);
     d.appendChild(dw);
     // 音色库:音色库 + 模型 + 拉音色库用的账号 Access Key / Secret Key(只在这个模式下要填)
     const lw=el('div',{id:'tts-volc-library-rows',className:'rowgroup'});
@@ -2019,8 +2038,8 @@ function loadIntoForm(){
       c.openrouter.model,c.openrouter.custom_model);
     if(c.volcengine){
       $(`#${kind}-volc-key`).value=c.volcengine.api_key||'';
-      // TTS 的模型下拉只管音色库模式的 Seed-TTS 档:旧版存在这里的音频生成 1.0 / 声音复刻 2.0 显示为默认的 2.0
-      const oldTts=kind==='tts'&&['seed-audio-1.0','seed-icl-2.0'].includes(c.volcengine.custom_model||c.volcengine.model);
+      // TTS 的模型下拉只管音色库模式的 Seed-TTS 档:旧版存在这里的音频生成 1.0 / 1.5 / 声音复刻 2.0 显示为默认的 2.0
+      const oldTts=kind==='tts'&&['seed-audio-1.0',VOLC_SEEDAUDIO15,'seed-icl-2.0'].includes(c.volcengine.custom_model||c.volcengine.model);
       fillSelect($(`#${kind}-volc-model`),
                  kind==='image'?VOLC_IMAGE_MODELS:kind==='tts'?VOLC_TTS_MODELS:VOLC_MODELS,
                  oldTts?'seed-tts-2.0':c.volcengine.model,oldTts?'':c.volcengine.custom_model);
@@ -2069,11 +2088,17 @@ function loadIntoForm(){
       fillSelect($('#tts-el-model'),EL_TTS_MODELS,elc.model,elc.custom_model);
       $('#tts-volc-ak').value=c.volcengine?.access_key||'';
       $('#tts-volc-sk').value=c.volcengine?.secret_key||'';
+      // 音色设计两格:存的值不认识(或没存过)显示 1.0,与 voice_library.seedaudio_model 同口径
+      [['#tts-volc-design-model','design_model'],['#tts-volc-clone-model','clone_model']].forEach(([id,k])=>{
+        const v=(c.volcengine||{})[k];
+        $(id).value=VOLC_TTS_DESIGN_MODELS.some(([m])=>m===v)?v:VOLC_TTS_DESIGN_MODELS[0][0];
+      });
+      $('#tts-volc-ark-key').value=c.volcengine?.ark_api_key||'';
       // 语音模式:存过的值优先;没存过的按旧行为推断(与 modules/voice_library.voice_mode 同口径:火山选的是
       // 音频生成 1.0、ComfyUI 配了 Voice Design 工作流 → 音色设计);只支持音色库的渠道固定为音色库
       const legacyMode={
         agentics:()=>'design',
-        volcengine:pc=>(pc.custom_model||pc.model)==='seed-audio-1.0'?'design':'library',
+        volcengine:pc=>VOLC_TTS_DESIGN_MODELS.some(([m])=>m===(pc.custom_model||pc.model))?'design':'library',
         comfyui:pc=>(String(pc.mode||'').startsWith('rh_')?pc.rh_design_workflow_id:pc.design_workflow)?'design':'library'};
       Object.keys(TTS_VOICE_MODES).forEach(p=>{
         const pc=c[p]||{};
@@ -2272,6 +2297,7 @@ function collect(){
       c.volcengine.app_id='';   // 旧版控制台凭证字段,保存即清掉存量
       Object.assign(c.volcengine,{voice_mode:ttsVoiceMode('volcengine'),
         design_model:$('#tts-volc-design-model').value,clone_model:$('#tts-volc-clone-model').value,
+        ark_api_key:$('#tts-volc-ark-key').value.trim(),
         access_key:$('#tts-volc-ak').value.trim(),secret_key:$('#tts-volc-sk').value.trim()});
       c.elevenlabs={api_key:$('#tts-el-key').value.trim(),
         ...pickModel('#tts-el-model','#tts-el-custom')};

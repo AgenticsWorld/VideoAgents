@@ -148,7 +148,7 @@ def tts_channel() -> tuple[str, str]:
     provider = str(cfg.get("provider") or "")
     pc = cfg.get(provider) if isinstance(cfg.get(provider), dict) else {}
     model = str((pc or {}).get("custom_model") or (pc or {}).get("model") or cfg.get("model") or "")
-    if provider == "volcengine":                      # 火山按语音模式定模型:音色设计=音频生成 1.0,音色库=Seed-TTS 档
+    if provider == "volcengine":                      # 火山按语音模式定模型:音色设计=Voice Clone 格的音频生成 1.0 / 1.5,音色库=Seed-TTS 档
         model = _voice_library().effective_model(provider, pc)
     return provider, model
 
@@ -167,7 +167,7 @@ def voice_mode(provider: str, model: str) -> tuple[str, str]:
     (local=本地参考音频库,没登记时生成层按人物自动选;provider=渠道音色 ID,没登记就合成不了)。"""
     vl = _voice_library()
     if provider == "volcengine":
-        return ("design", "") if model == vl.SEEDAUDIO_MODEL else ("library", "provider")
+        return ("design", "") if model in vl.SEEDAUDIO_MODELS else ("library", "provider")
     if provider in vl.DESIGN_PROVIDERS:
         pc = vl.load_tts_config().get(provider)
         pc = pc if isinstance(pc, dict) else {}

@@ -4177,6 +4177,8 @@ window.I18N_DICT = {
 "音色库模式:系统自动拉取音色库,按人物的声纹卡给每个人物选音色并登记到项目选角表;不需要在这里设置音色": "Modo biblioteca de voces: el sistema descarga la biblioteca de voces automáticamente, elige una voz para cada personaje según su ficha de voz y la registra en la tabla de reparto del proyecto; no hace falta configurar una voz aquí",
 "没有公开音色清单的模型(如 Fish Audio)不能用于音色库模式": "Los modelos sin lista pública de voces (como Fish Audio) no pueden usarse en el modo biblioteca de voces",
 "Doubao-音频生成 1.0": "Doubao Audio Generation 1.0",
+"Doubao-音频生成 1.5": "Doubao Audio Generation 1.5",
+"Doubao-音频生成 1.5 走火山方舟,用方舟「API Key 管理」创建的 Key(与上面的语音 API Key 不是同一把);留空则沿用图像 / 视频「火山引擎」标签填的方舟 Key。只用 1.5 时上面的语音 API Key 可以不填": "Doubao Generación de audio 1.5 funciona en Volcano Ark y usa una clave creada en «Gestión de API Key» de Ark (no es la misma que la API Key de voz de arriba); déjala vacía para reutilizar la clave de Ark de la pestaña «Volcano Engine» de imagen / vídeo. Si solo usas 1.5, la API Key de voz de arriba puede quedar vacía",
 "火山引擎账号的 Access Key ID": "Access Key ID de tu cuenta de Volcengine",
 "火山引擎账号的 Secret Access Key": "Secret Access Key de tu cuenta de Volcengine",
 "」;音色库用的 Access Key / Secret Key 在火山引擎控制台「": "” de la nueva consola de voz; la Access Key / Secret Key para la biblioteca de voces se crea en la consola de Volcengine, en “",
