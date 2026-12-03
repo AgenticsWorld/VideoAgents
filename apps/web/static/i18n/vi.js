@@ -4931,7 +4931,7 @@ window.I18N_DICT = {
 "没有能用的 360° 环绕视频模型:原因见下拉里的说明": "Không có mô hình video xoay quanh 360° nào dùng được: xem lý do trong danh sách",
 "尾帧": "Khung hình cuối",
 "视频结束在这个版本的画面,从首帧过渡过去": "Video kết thúc ở hình của phiên bản này, chuyển dần từ khung hình đầu",
-"需要支持首尾帧的视频模型:如火山 / BytePlus 的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧": "Cần mô hình video hỗ trợ khung đầu/cuối, ví dụ Seedance trên Volcano Engine / BytePlus, Kling trên Fal hoặc workflow H3 FL2VA trong ComfyUI; workflow tham chiếu như MiniMax-H3 Ref2VA không nhận khung đầu/cuối",
+"需要支持首尾帧的视频模型:如火山引擎的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧": "Cần mô hình video hỗ trợ khung đầu/cuối, ví dụ Seedance trên Volcano Engine, Kling trên Fal hoặc workflow H3 FL2VA trong ComfyUI; workflow tham chiếu như MiniMax-H3 Ref2VA không nhận khung đầu/cuối",
 "画面怎么从首帧变到尾帧:动作、镜头运动、节奏;不勾「直接发送」时可以留空,交给 Agent 看图写": "Hình chuyển từ khung đầu sang khung cuối thế nào: hành động, chuyển động máy quay, nhịp. Nếu không đánh dấu “gửi thẳng” thì có thể để trống, Agent sẽ xem ảnh và viết",
 "选一个版本作尾帧…": "Chọn một phiên bản làm khung hình cuối…",
 "没有别的版本:先在「编辑」里做出一个": "Chưa có phiên bản khác: hãy tạo một bản ở thẻ “Chỉnh sửa” trước",
@@ -5228,4 +5228,8 @@ window.I18N_DICT = {
 "生成 3D 模型": "Tạo mô hình 3D",
 "Idol Max(Fal 托管;单张图生 3D,3 万面游戏级网格 + 贴图,约 50 秒)": "Idol Max (host trên Fal; một ảnh → 3D, lưới sẵn cho game 30.000 tam giác + kết cấu, khoảng 50 giây)",
 "Idol Max Turbo(Fal 托管;Idol Max 快速版,单张图生 3D,约 20 秒)": "Idol Max Turbo (host trên Fal; bản nhanh của Idol Max, một ảnh → 3D, khoảng 20 giây)",
+"国内版(火山方舟)": "Bản Trung Quốc (Volcano Ark)",
+"海外版(BytePlus ModelArk)": "Bản quốc tế (BytePlus ModelArk)",
+"火山引擎(国内版)": "Volcano Engine (Bản Trung Quốc)",
+"火山引擎(海外版)": "Volcano Engine (Bản quốc tế)",
 };

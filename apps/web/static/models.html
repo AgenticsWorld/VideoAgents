@@ -439,7 +439,7 @@ const PROVIDER_META={
   agentics:{label:'Agentics'},
   openrouter:{label:'OpenRouter'},
   volcengine:{label:'火山引擎'},
-  byteplus:{label:'BytePlus'},
+  byteplus:{label:'BytePlus'},   // 2026-12-03 起不单列标签,并进「火山引擎」标签的接口区域(见 ARK_KINDS)
   fal:{label:'Fal'},
   minimax:{label:'MiniMax'},
   rhapi:{label:'RH'},
@@ -453,9 +453,14 @@ const SECOND_WF={
          rhField:'rh_ref_workflow_id',wfField:'ref_workflow'},
   tts:{mainRh:'云端 Voice Clone 工作流',rh:'云端 Voice Design 工作流',mainApi:'Voice Clone API',api:'Voice Design API',
        rhField:'rh_design_workflow_id',wfField:'design_workflow'}};
+/* 火山引擎 / BytePlus 合并为一个「火山引擎」标签(2026-12-03):两者是方舟同构 API 的国内版 / 海外版,标签内「接口区域」
+   切换,默认国内版。后端渠道 id 照旧分 volcengine / byteplus(Key / 模型各自分存,genmedia 不变):火山引擎标签生效时
+   provider = 所选区域;区域另存 <kind>.volcengine.region(标签没生效时也记得选的哪个区域,其它页面的渠道下拉据此只列这一个) */
+const ARK_KINDS=['image','video'];
+const ARK_REGIONS=[['volcengine','国内版(火山方舟)'],['byteplus','海外版(BytePlus ModelArk)']];
 const SECTIONS={
-  image:{providers:['agentics','openrouter','volcengine','byteplus','fal','minimax','rhapi','comfyui']},
-  video:{providers:['agentics','openrouter','volcengine','byteplus','fal','minimax','rhapi','comfyui']},
+  image:{providers:['agentics','openrouter','volcengine','fal','minimax','rhapi','comfyui']},
+  video:{providers:['agentics','openrouter','volcengine','fal','minimax','rhapi','comfyui']},
   music:{providers:['code','agentics','openrouter','elevenlabs','comfyui']},   // code=代码作曲(2026-10-20 首位,网页版新装默认;桌面端新装默认 Agentics,由服务端默认配置给出)
   tts:{providers:['agentics','openrouter','volcengine','elevenlabs','minimax','comfyui']},
 };
@@ -580,6 +585,19 @@ function mmRegionUI(kind){
 
 function mmKey(kind){
   return $(`#${kind}-mm-key-${mmIsCn(kind)?'cn':'io'}`).value.trim();
+}
+
+/* 「火山引擎」标签的接口区域(volcengine 国内版 / byteplus 海外版):只显示所选区域的 Key / 模型 / 说明 */
+function arkRegion(kind){return $(`#${kind}-ark-region`).value==='byteplus'?'byteplus':'volcengine'}
+function arkRegionUI(kind){
+  const r=arkRegion(kind);
+  ARK_REGIONS.forEach(([v])=>{$(`#${kind}-ark-${v}`).style.display=v===r?'':'none'});
+}
+/* 已存的生效渠道 → 标签:byteplus 落在「火山引擎」标签,并把接口区域切到它 */
+function arkTab(kind,p){
+  if(!ARK_KINDS.includes(kind)||!['volcengine','byteplus'].includes(p))return p;
+  $(`#${kind}-ark-region`).value=p;arkRegionUI(kind);
+  return 'volcengine';
 }
 
 /* RunningHub 国内站/国际站账号与 Key 不互通:两站 Key 分别保存
@@ -951,17 +969,27 @@ function buildPanel(kind,p){
       t('描述定制嗓音:免选音色——角色配音按项目声纹卡(voice.json 声学字段)自动拼装声线描述,旁白按项目旁白声线卡冻结描述(无卡按工单 --instructions);项目已有冻结 voiceprint 样本时自动作参考锚,同一角色逐句/逐段合成不漂音色。')
         +'<br>'+apiKeyHint));
   }else if(p==='volcengine'){
-    d.appendChild(keyRow(`${kind}-volc-key`,'火山方舟 ARK API Key'));
-    d.appendChild(modelRow(`${kind}-volc-model`,`${kind}-volc-custom`));
-    d.appendChild(el('div',{className:'hint'},kind==='image'
+    // 接口区域(见 ARK_KINDS):国内版 = 火山方舟,海外版 = BytePlus ModelArk;两边账号与 Key 不互通,Key / 模型各自保存
+    const rr=el('div',{className:'row'});
+    rr.appendChild(el('label',{},'接口区域'));
+    const rs=el('select',{id:`${kind}-ark-region`});
+    ARK_REGIONS.forEach(([v,l])=>rs.appendChild(el('option',{value:v,textContent:l})));
+    rs.onchange=()=>arkRegionUI(kind);
+    rr.appendChild(rs);d.appendChild(rr);
+    const vg=el('div',{id:`${kind}-ark-volcengine`,className:'rowgroup'});
+    vg.appendChild(keyRow(`${kind}-volc-key`,'火山方舟 ARK API Key'));
+    vg.appendChild(modelRow(`${kind}-volc-model`,`${kind}-volc-custom`));
+    vg.appendChild(el('div',{className:'hint'},kind==='image'
       ?'<a href="https://console.volcengine.com/ark/" target="_blank">火山方舟</a>图片生成 API(Seedream 系列);更新的模型(如 Seedream 5.0 lite)可选「自定义…」填 Model ID,也可填「推理接入点 ep-…」'
       :'<a href="https://console.volcengine.com/ark/" target="_blank">火山方舟</a>视频生成 API;模型 ID 也可填「推理接入点 ep-…」'));
-  }else if(p==='byteplus'){
-    d.appendChild(keyRow(`${kind}-bp-key`,'BytePlus ModelArk API Key'));
-    d.appendChild(modelRow(`${kind}-bp-model`,`${kind}-bp-custom`));
-    d.appendChild(el('div',{className:'hint'},kind==='image'
+    const bg=el('div',{id:`${kind}-ark-byteplus`,className:'rowgroup'});
+    bg.style.display='none';
+    bg.appendChild(keyRow(`${kind}-bp-key`,'BytePlus ModelArk API Key'));
+    bg.appendChild(modelRow(`${kind}-bp-model`,`${kind}-bp-custom`));
+    bg.appendChild(el('div',{className:'hint'},kind==='image'
       ?'BytePlus ModelArk 图片生成 API(海外区,Seedream 系列);Key 在 <a href="https://console.byteplus.com/ark" target="_blank">ModelArk 控制台</a> 生成;更新的模型可选「自定义…」填 Model ID,也可填「推理接入点 ep-…」'
       :'BytePlus ModelArk 视频生成 API(海外区,Seedance 系列);Key 在 <a href="https://console.byteplus.com/ark" target="_blank">ModelArk 控制台</a> 生成;模型 ID 也可填「推理接入点 ep-…」'));
+    d.appendChild(vg);d.appendChild(bg);
   }else if(p==='rhapi'){
     buildRhApiPanel(d,kind);
   }else if(p==='fal'){
@@ -1997,10 +2025,12 @@ function loadIntoForm(){
                  kind==='image'?VOLC_IMAGE_MODELS:kind==='tts'?VOLC_TTS_MODELS:VOLC_MODELS,
                  oldTts?'seed-tts-2.0':c.volcengine.model,oldTts?'':c.volcengine.custom_model);
     }
-    if(SECTIONS[kind].providers.includes('byteplus')&&c.byteplus){
-      $(`#${kind}-bp-key`).value=c.byteplus.api_key||'';
-      fillSelect($(`#${kind}-bp-model`),kind==='image'?BP_IMAGE_MODELS:BP_VIDEO_MODELS,
-                 c.byteplus.model,c.byteplus.custom_model);
+    if(ARK_KINDS.includes(kind)){
+      const b=c.byteplus||{};
+      $(`#${kind}-bp-key`).value=b.api_key||'';
+      fillSelect($(`#${kind}-bp-model`),kind==='image'?BP_IMAGE_MODELS:BP_VIDEO_MODELS,b.model,b.custom_model);
+      // 接口区域:生效渠道是 byteplus 就是海外版;火山引擎标签没生效时按存的 region(缺省国内版)
+      arkTab(kind,(c.volcengine||{}).region==='byteplus'?'byteplus':'volcengine');
     }
     if(SECTIONS[kind].providers.includes('fal')){
       const f=c.fal||{};   // 旧版实例返回的配置无 fal 段时也按默认列表填充
@@ -2053,7 +2083,8 @@ function loadIntoForm(){
       });
     }
     if(kind==='music'){$('#music-code-autofetch').checked=(c.code||{}).auto_fetch!==false;codePacksLoad()}
-    const eff=c.provider&&SECTIONS[kind].providers.includes(c.provider)?c.provider:SECTIONS[kind].providers[0];
+    const prov=arkTab(kind,c.provider);
+    const eff=prov&&SECTIONS[kind].providers.includes(prov)?prov:SECTIONS[kind].providers[0];
     chanSet(kind,eff);
     loadAgenticsModels(kind);
     loadOpenRouterModels(kind);
@@ -2211,9 +2242,11 @@ function collect(){
     if(SECTIONS[kind].providers.includes('volcengine'))
       c.volcengine={api_key:$(`#${kind}-volc-key`).value.trim(),
         ...pickModel(`#${kind}-volc-model`,`#${kind}-volc-custom`)};
-    if(SECTIONS[kind].providers.includes('byteplus'))
+    if(ARK_KINDS.includes(kind)){
+      c.volcengine.region=arkRegion(kind);
       c.byteplus={api_key:$(`#${kind}-bp-key`).value.trim(),
         ...pickModel(`#${kind}-bp-model`,`#${kind}-bp-custom`)};
+    }
     if(SECTIONS[kind].providers.includes('fal'))
       c.fal={api_key:$(`#${kind}-fal-key`).value.trim(),
         ...pickModel(`#${kind}-fal-model`,`#${kind}-fal-custom`)};
@@ -2243,8 +2276,8 @@ function collect(){
       c.elevenlabs={api_key:$('#tts-el-key').value.trim(),
         ...pickModel('#tts-el-model','#tts-el-custom')};
     }
-    // 生效渠道 = 标题栏「生效渠道」下拉(✅),与正在查看的标签页无关
-    c.provider=CHAN[kind].eff;
+    // 生效渠道 = 标题栏「生效渠道」下拉(✅),与正在查看的标签页无关;「火山引擎」= 所选接口区域(volcengine / byteplus)
+    c.provider=CHAN[kind].eff==='volcengine'&&ARK_KINDS.includes(kind)?arkRegion(kind):CHAN[kind].eff;
     out[kind]=c;
   }
   out.digital_human={provider:CHAN.dh.eff,
@@ -2325,7 +2358,7 @@ function agenticsBlocked(draft){
     :!AGENTICS_ACCOUNT?t('请先登录 AgenticsLLM 账号')
     :kinds.some(k=>agenticsModelSelects(DRAFT_KIND[k]).some(([,sel])=>!sel||!sel.value))?t('AgenticsLLM 暂无可用模型'):'';
   if(err)kinds.forEach(k=>{
-    const sec=DRAFT_CHAN[k],old=(CFG[k]||{}).provider;
+    const sec=DRAFT_CHAN[k],old=arkTab(k,(CFG[k]||{}).provider);
     if(CHAN[sec].list.includes(old))chanSet(sec,old);
   });
   return err;

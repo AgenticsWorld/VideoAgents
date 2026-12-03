@@ -285,7 +285,7 @@ dl.kv dd{min-width:0;word-break:break-all}
         <div class="mo-first" style="margin-top:6px"><img id="mo-first" alt=""><div class="hint" id="mo-first-t"></div></div>
         <div class="row" id="mo-ref2-row"><span class="hint">参考图 2</span><select id="mo-ref2" style="flex:1;min-width:0" title="可选:再选一个版本一起作为参考图(@Image 2),提示词里用 @Image 2 指它"></select></div>
         <div class="row" id="mo-last-row" hidden><span class="hint">尾帧</span><select id="mo-last" style="flex:1;min-width:0" title="视频结束在这个版本的画面,从首帧过渡过去"></select></div>
-        <div class="hint warn" id="mo-frames-hint" hidden>需要支持首尾帧的视频模型:如火山 / BytePlus 的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧</div>
+        <div class="hint warn" id="mo-frames-hint" hidden>需要支持首尾帧的视频模型:如火山引擎的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧</div>
         <div class="hint warn" id="mo-sq" hidden><span id="mo-sq-t" data-no-i18n></span>
           <div class="row" style="margin-top:6px"><button class="sm" id="mo-sq-crop" title="从图中间裁出最大的正方形,存为一个新版本">✂ 居中裁成正方形</button></div></div>
       </div>
@@ -923,12 +923,14 @@ $('#t-size').onclick=()=>{
    生成方式两种:参考图(默认,多参考图模式,@Image 1,可再加一张 @Image 2)/ 首尾帧(正在查看的作首帧,另选一个版本作尾帧,须配支持首尾帧的模型)。
    直接发送 = 提示词发给视频模型(参考图方式没写 @Image 1 时服务端开头补一句参考图说明);否则画板动图 Agent 看图写提示词(框里留空也行)。
    视频只进这张图的动图列表 */
-const VPROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'BytePlus',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
+const VPROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
+// 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03):hidden = 不是当前接口区域的那个,不列;已选中的仍显示并标出区域
+const VPROV_ARK_OFF={volcengine:'火山引擎(国内版)',byteplus:'火山引擎(海外版)'};
 const MO_KEY='canvas_motion_model';
 let MO_PICK=null, MO_SIG='';
 const MO_OPEN=new Set();   // 动图列表里展开了完整提示词的那几段
 const clip=(s,n)=>{s=String(s||'').replace(/\s+/g,' ');return s.length>n?s.slice(0,n)+'…':s};
-const vprov=id=>t(VPROV_NAMES[id]||id);
+const vprov=id=>{const c=((((S&&S.video_models)||{}).channels)||[]).find(x=>x.id===id);return t((c&&c.hidden&&VPROV_ARK_OFF[id])||VPROV_NAMES[id]||id)};
 const moMode=()=>document.querySelector('input[name=momode]:checked').value;
 function renderMoPicker(){
   const vm=(S&&S.video_models)||{channels:[],global:{}}, chs=vm.channels||[], g=vm.global||{};
@@ -942,7 +944,7 @@ function renderMoPicker(){
   const prov=$('#mo-prov'), mod=$('#mo-model');
   const gdesc=g.provider?vprov(g.provider)+(g.label?' '+t(g.label):''):'';
   prov.innerHTML=`<option value="">${esc(gdesc?F('跟随全局({ch})',{ch:gdesc}):t('跟随全局'))}</option>`
-    +chs.filter(c=>c.id!=='minimax'||MO_PICK.provider==='minimax')   // MiniMax 界面隐藏(同「生成模型」页):已选中的仍显示
+    +chs.filter(c=>(c.id!=='minimax'&&!c.hidden)||c.id===MO_PICK.provider)   // MiniMax 与非当前区域的方舟渠道界面隐藏(同「生成模型」页):已选中的仍显示
       .map(c=>`<option value="${esc(c.id)}"${c.configured?'':' disabled'}>${esc(vprov(c.id))}${c.configured?'':' '+esc(t(c.id==='agentics'?'(未登录)':'(未配 Key)'))}</option>`).join('');
   prov.value=MO_PICK.provider;
   const ch=chs.find(c=>c.id===MO_PICK.provider);

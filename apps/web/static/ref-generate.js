@@ -16,7 +16,7 @@
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
   var STYLE_LIB_V='20261101b';
   var ASPECTS=['16:9','9:16','1:1','4:3','3:4'];      // 同 core.REFGEN_ASPECTS
-  var PROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'BytePlus',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
+  var PROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};   // 火山引擎 / BytePlus 2026-12-03 合并为一个「火山引擎」渠道
   var COMFY_MODE_NAMES={local:'本地',cloud:'云端(Comfy Cloud)',rh_cn:'RunningHub 国内(.cn)',rh_ai:'RunningHub 国际(.ai)'};
   var PREF_KEY='refgen_prefs';
   var POLL_MS=1500;

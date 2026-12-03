@@ -4933,7 +4933,7 @@ window.I18N_DICT = {
 "没有能用的 360° 环绕视频模型:原因见下拉里的说明": "Nenhum modelo de vídeo de órbita 360° disponível: veja o motivo na lista",
 "尾帧": "Último quadro",
 "视频结束在这个版本的画面,从首帧过渡过去": "O vídeo termina na imagem desta versão, partindo do primeiro quadro",
-"需要支持首尾帧的视频模型:如火山 / BytePlus 的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧": "Precisa de um modelo de vídeo que aceite primeiro/último quadro, p. ex. Seedance na Volcano Engine / BytePlus, Kling na Fal ou um workflow H3 FL2VA no ComfyUI; workflows de referência como MiniMax-H3 Ref2VA não os aceitam",
+"需要支持首尾帧的视频模型:如火山引擎的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧": "Precisa de um modelo de vídeo que aceite primeiro/último quadro, p. ex. Seedance na Volcano Engine, Kling na Fal ou um workflow H3 FL2VA no ComfyUI; workflows de referência como MiniMax-H3 Ref2VA não os aceitam",
 "画面怎么从首帧变到尾帧:动作、镜头运动、节奏;不勾「直接发送」时可以留空,交给 Agent 看图写": "Como a imagem passa do primeiro ao último quadro: ações, movimento de câmera, ritmo. Com “enviar direto” desmarcado, pode deixar vazio e o Agent escreve a partir das imagens",
 "选一个版本作尾帧…": "Escolha uma versão como último quadro…",
 "没有别的版本:先在「编辑」里做出一个": "Ainda não há outra versão: crie uma primeiro na aba “Editar”",
@@ -5230,4 +5230,8 @@ window.I18N_DICT = {
 "生成 3D 模型": "Gerar modelo 3D",
 "Idol Max(Fal 托管;单张图生 3D,3 万面游戏级网格 + 贴图,约 50 秒)": "Idol Max (hospedado na Fal; uma imagem para 3D, malha pronta para jogos com 30 mil triângulos + texturas, cerca de 50 s)",
 "Idol Max Turbo(Fal 托管;Idol Max 快速版,单张图生 3D,约 20 秒)": "Idol Max Turbo (hospedado na Fal; versão rápida do Idol Max, uma imagem para 3D, cerca de 20 s)",
+"国内版(火山方舟)": "China (Volcano Ark)",
+"海外版(BytePlus ModelArk)": "Global (BytePlus ModelArk)",
+"火山引擎(国内版)": "Volcano Engine (China)",
+"火山引擎(海外版)": "Volcano Engine (Global)",
 };

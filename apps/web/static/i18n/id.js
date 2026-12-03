@@ -4931,7 +4931,7 @@ window.I18N_DICT = {
 "没有能用的 360° 环绕视频模型:原因见下拉里的说明": "Tidak ada model video orbit 360° yang bisa dipakai: lihat alasannya di daftar",
 "尾帧": "Bingkai terakhir",
 "视频结束在这个版本的画面,从首帧过渡过去": "Video berakhir di gambar versi ini, bergerak ke sana dari bingkai pertama",
-"需要支持首尾帧的视频模型:如火山 / BytePlus 的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧": "Butuh model video yang mendukung bingkai pertama/terakhir, misalnya Seedance di Volcano Engine / BytePlus, Kling di Fal, atau workflow H3 FL2VA di ComfyUI; workflow referensi seperti MiniMax-H3 Ref2VA tidak menerimanya",
+"需要支持首尾帧的视频模型:如火山引擎的 Seedance、Fal 的 Kling、ComfyUI 的 H3 FL2VA 工作流;MiniMax-H3 Ref2VA 这类参考图工作流不收首尾帧": "Butuh model video yang mendukung bingkai pertama/terakhir, misalnya Seedance di Volcano Engine, Kling di Fal, atau workflow H3 FL2VA di ComfyUI; workflow referensi seperti MiniMax-H3 Ref2VA tidak menerimanya",
 "画面怎么从首帧变到尾帧:动作、镜头运动、节奏;不勾「直接发送」时可以留空,交给 Agent 看图写": "Bagaimana gambar berpindah dari bingkai pertama ke terakhir: aksi, gerak kamera, tempo. Jika “kirim langsung” tidak dicentang, boleh dikosongkan dan Agent akan menulisnya dari gambar",
 "选一个版本作尾帧…": "Pilih versi sebagai bingkai terakhir…",
 "没有别的版本:先在「编辑」里做出一个": "Belum ada versi lain: buat dulu di tab “Edit”",
@@ -5228,4 +5228,8 @@ window.I18N_DICT = {
 "生成 3D 模型": "Buat Model 3D",
 "Idol Max(Fal 托管;单张图生 3D,3 万面游戏级网格 + 贴图,约 50 秒)": "Idol Max (dihosting di Fal; satu gambar ke 3D, mesh siap game 30 ribu segitiga + tekstur, sekitar 50 detik)",
 "Idol Max Turbo(Fal 托管;Idol Max 快速版,单张图生 3D,约 20 秒)": "Idol Max Turbo (dihosting di Fal; versi cepat Idol Max, satu gambar ke 3D, sekitar 20 detik)",
+"国内版(火山方舟)": "Tiongkok (Volcano Ark)",
+"海外版(BytePlus ModelArk)": "Global (BytePlus ModelArk)",
+"火山引擎(国内版)": "Volcano Engine (Tiongkok)",
+"火山引擎(海外版)": "Volcano Engine (Global)",
 };

@@ -1205,8 +1205,13 @@ try{
 // 值走 video_model 槽(profile_code);全局渠道就是 Agentics 时二级下拉同样可为本集换 profile,组卡「🎛 模型」亦可。
 // RH(2026-11-07,rhapi = RunningHub 标准模型 API):渠道下拉可选 RH(当前站点未配 Key 时置灰),二级下拉 = 当前站点的
 // 视频模型目录(读服务端本地缓存,未在「生成模型」页 RH 标签页拉过目录时只有已保存的那个模型)。
-const PROVIDER_NAMES={volcengine:'火山引擎',byteplus:'BytePlus',fal:'Fal',minimax:'MiniMax',rhapi:'RH',openrouter:'OpenRouter',comfyui:'ComfyUI',runninghub:'RunningHub',agentics:'Agentics'};
-const provName=p=>t(PROVIDER_NAMES[p]||p||'');
+const PROVIDER_NAMES={volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',openrouter:'OpenRouter',comfyui:'ComfyUI',runninghub:'RunningHub',agentics:'Agentics'};
+// 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03,区域在「生成模型」页火山引擎标签里切):渠道清单里 hidden =
+// 不是当前接口区域的那个,下拉不列;已选中的仍显示,并标出区域(ARK_OFF 随每次拿到的渠道清单更新)
+const ARK_OFF_NAMES={volcengine:'火山引擎(国内版)',byteplus:'火山引擎(海外版)'};
+let ARK_OFF=new Set();
+const arkOff=provs=>{ARK_OFF=new Set((provs||[]).filter(p=>p.hidden).map(p=>p.id))};
+const provName=p=>t((ARK_OFF.has(p)&&ARK_OFF_NAMES[p])||PROVIDER_NAMES[p]||p||'');
 let PS_STATE=null;   // 当前集级存盘配置(三下拉共享;任一改动即整份 POST)
 function psRender(d){
   const el=$('#ps-info'),vm=d.video_model||{},ps=d.prompt_skill||{},es=d.episode_settings||{};
@@ -1217,7 +1222,8 @@ function psRender(d){
   const opt=(v,txt,sel,dis)=>`<option value="${esc(v)}"${sel?' selected':''}${dis?' disabled':''}>${esc(txt)}</option>`;
   // ① 渠道:跟随全局(全局渠道名)+ 目录内其它渠道(未配 Key 的置灰)
   // MiniMax 界面隐藏(2026-09-30,同「生成模型」页):本集已选中的仍显示
-  const provs=(es.providers||[]).filter(p=>p.id!==vm.global_provider&&(p.id!=='minimax'||PS_STATE.provider==='minimax'));
+  arkOff(es.providers);
+  const provs=(es.providers||[]).filter(p=>p.id!==vm.global_provider&&((p.id!=='minimax'&&!p.hidden)||PS_STATE.provider===p.id));
   const provSel=provs.length?`<select id="ps-prov" class="${vm.provider_source==='episode'?'ov':''}">`
       +opt('',follow(provName(vm.global_provider)),!PS_STATE.provider)
       +provs.map(p=>opt(p.id,provName(p.id)+(p.configured?'':'('+t(p.id==='agentics'?'未登录':'未配 Key')+')'),PS_STATE.provider===p.id,!p.configured)).join('')
@@ -1334,8 +1340,9 @@ async function openGroupSettings(grp){
     const mods=d.models||{},cfg0=d.config||{};
     // ① 渠道:跟随本集/全局(本集生效渠道名)+ 其它渠道(未配 Key / 未登录置灰;MiniMax 隐藏,已选中仍显示)
     const sp=$('#gs-prov'),cur=cfg0.provider||'';
+    arkOff(d.providers);
     gsOpt(sp,'',I18N.f(mods.provider_source==='episode'?'跟随本集:{m}':'跟随全局:{m}',{m:provName(mods.provider)}));
-    (d.providers||[]).filter(p=>p.id!==mods.provider&&(p.id!=='minimax'||cur==='minimax'))
+    (d.providers||[]).filter(p=>p.id!==mods.provider&&((p.id!=='minimax'&&!p.hidden)||cur===p.id))
       .forEach(p=>gsOpt(sp,p.id,provName(p.id)+(p.configured?'':'('+t(p.id==='agentics'?'未登录':'未配 Key')+')'),!p.configured&&p.id!==cur));
     sp.value=cur;if(sp.value!==cur)sp.value='';
     gsFillModels(cfg0.video_model||'');

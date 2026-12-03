@@ -862,8 +862,9 @@ DEFAULT_GENCONFIG = {
         # api_key 与视频段 Fal 共用(任一段填过即可,genmedia.get_config 互相兜底)
         "fal": {"api_key": "", "model": "fal-ai/bytedance/seedream/v5/lite", "custom_model": ""},
         # 火山方舟默认 5.0 Pro;BytePlus 仍默认 Lite(含人脸图片默认可过 Seedance 审核)
+        # region:「火山引擎」标签的接口区域(2026-12-03 火山引擎 / BytePlus 合并为一个标签,见 ark_region)
         "volcengine": {"api_key": "", "model": "doubao-seedream-5-0-pro-260628",
-                       "custom_model": ""},
+                       "custom_model": "", "region": "volcengine"},
         "byteplus": {"api_key": "", "model": "seedream-5-0-lite-260128",
                      "custom_model": ""},
         # MiniMax:api_base 按「接口区域」二选一(海外 api.minimax.io/国内 api.minimaxi.com,
@@ -895,7 +896,7 @@ DEFAULT_GENCONFIG = {
         "openrouter": {"api_key": "", "model": "bytedance/seedance-2.0",
                        "custom_model": ""},
         "volcengine": {"api_key": "", "model": "doubao-seedance-2-5-260628",
-                       "custom_model": ""},
+                       "custom_model": "", "region": "volcengine"},
         "byteplus": {"api_key": "", "model": "dreamina-seedance-2-5-260628",
                      "custom_model": ""},
         # Fal(queue.fal.run 托管端点):model 存家族前缀(bytedance/seedance-2.0、minimax/h3、
@@ -1576,6 +1577,25 @@ def active_video_provider(cfg: dict | None = None) -> str:
     显示不符,已整体移除;存量 agentmodels.json 里的 image_provider/video_provider 一律忽略。"""
     v = (cfg or load_genconfig()).get("video") or {}
     return str(v.get("provider") or DEFAULT_GENCONFIG["video"]["provider"])
+
+
+ARK_PROVIDERS = ("volcengine", "byteplus")   # 方舟同构 API:火山引擎国内版 / BytePlus 海外版
+
+
+def ark_region(cfg: dict, kind: str) -> str:
+    """图像 / 视频段「火山引擎」渠道当前的接口区域(volcengine | byteplus)。2026-12-03 起生成模型页把火山引擎与
+    BytePlus 合并成一个「火山引擎」标签、标签内切换区域;渠道 id 与各自的 Key / 模型照旧分存。生效渠道是二者之一就是它,
+    否则取 <kind>.volcengine.region(缺省国内版)。其它页面的渠道下拉只列这一个(另一个带 hidden,已选中的才显示)。"""
+    sec = cfg.get(kind) or {}
+    if sec.get("provider") in ARK_PROVIDERS:
+        return sec["provider"]
+    region = (sec.get("volcengine") or {}).get("region")
+    return region if region in ARK_PROVIDERS else "volcengine"
+
+
+def ark_hidden(cfg: dict, kind: str, provider: str) -> bool:
+    """渠道下拉里要隐藏的那个方舟区域(不是当前接口区域的 volcengine / byteplus)。"""
+    return provider in ARK_PROVIDERS and provider != ark_region(cfg, kind)
 
 
 def active_video_model(cfg: dict | None = None) -> str:
@@ -6736,7 +6756,9 @@ def video_provider_options(cfg: dict) -> list[dict]:
     """集级可切换的视频渠道清单(目录内有模型 id 的渠道):[{id, configured, default_model, models[{id,label}]}];
     default_model = 该渠道在「生成模型」页保存的模型(custom_model 优先),没有则目录首项。
     Agentics(2026-09-18)列在首位:models = 登录账号的视频 profile,configured = 桌面端已登录。
-    RH(rhapi,2026-11-07)列在 ComfyUI 前:models = 当前站点目录缓存(rhapi_video_rows),configured = 有当前站点 Key。"""
+    RH(rhapi,2026-11-07)列在 ComfyUI 前:models = 当前站点目录缓存(rhapi_video_rows),configured = 有当前站点 Key。
+    hidden(2026-12-03)= 不是「火山引擎」当前接口区域的那个方舟渠道(见 ark_region):页面下拉不列,已选中的照常显示;
+    仍留在清单里,存量的集级 / 组级 / 画板选择照常校验与生效。"""
     v = cfg.get("video") or {}
     out = []
     arows = agentics_video_rows(cfg)
@@ -6750,7 +6772,9 @@ def video_provider_options(cfg: dict) -> list[dict]:
         pc = v.get(pid) or {}
         dm = str(pc.get("custom_model") or pc.get("model") or "") or (rows[0][0] if rows else "")
         out.append({"id": pid, "configured": video_provider_configured(cfg, pid), "default_model": dm,
-                    "models": [{"id": m, "label": lbl.split("(")[0]} for m, lbl in rows]})
+                    "models": [{"id": m, "label": lbl.split("(")[0]} for m, lbl in rows],
+                    # 火山引擎 / BytePlus 合并为一个「火山引擎」渠道:不是当前接口区域的那个页面上不列(已选中的除外)
+                    "hidden": ark_hidden(cfg, "video", pid)})
     rrows = rhapi_video_rows(cfg)
     out.append({"id": "rhapi", "configured": video_provider_configured(cfg, "rhapi"),
                 "default_model": str((v.get("rhapi") or {}).get("model") or "").strip() or (rrows[0]["id"] if rrows else ""),
@@ -11103,7 +11127,8 @@ _BOARD_REDRAW_RE = re.compile(r"\[草图\s+(ep[\w\-]*)/([\w\-]+)\]")
 
 
 def _image_channels() -> list[dict]:
-    """图像渠道清单(故事板页草图模型下拉用):每个渠道是否已配置(有 Key/地址)+ 当前在「生成模型」页选的模型。"""
+    """图像渠道清单(故事板页草图模型下拉用):每个渠道是否已配置(有 Key/地址)+ 当前在「生成模型」页选的模型。
+    hidden = 不是「火山引擎」当前接口区域的那个方舟渠道(见 ark_region),页面不列、已选中的照常显示。"""
     img = (load_genconfig().get("image") or {})
     rows = []
     for pid in IMAGE_PROVIDERS:
@@ -11140,6 +11165,9 @@ def _image_channels() -> list[dict]:
                                                                      "byteplus": "BYTEPLUS_API_KEY"}.get(pid, ""), ""))
             model = str(pc.get("custom_model") or pc.get("model") or "")
         rows.append({"id": pid, "configured": configured, "model": model, "active": pid == img.get("provider")})
+    gc = load_genconfig()
+    for r in rows:      # 火山引擎 / BytePlus 合并为一个「火山引擎」渠道:不是当前接口区域的那个页面上不列(已选中的除外)
+        r["hidden"] = ark_hidden(gc, "image", r["id"])
     return rows
 
 
@@ -15505,6 +15533,13 @@ async def api_genconfig_set(body: dict):
         allowed = set(DEFAULT_GENCONFIG[kind]) - {"provider"}
         if cfg.get(kind, {}).get("provider") not in allowed:
             raise ServiceError(400, f"{kind}.provider must be one of {sorted(allowed)}")
+    for kind in ("image", "video"):      # 「火山引擎」标签的接口区域:只认两个方舟渠道,生效渠道是其一时与之一致
+        vc = cfg[kind].get("volcengine")
+        if isinstance(vc, dict):
+            if vc.get("region") not in ARK_PROVIDERS:
+                raise ServiceError(400, f"{kind}.volcengine.region must be one of {list(ARK_PROVIDERS)}")
+            if cfg[kind].get("provider") in ARK_PROVIDERS:
+                vc["region"] = cfg[kind]["provider"]
     for prov in ("tripo", "rhapi"):      # 3D 模型:两站 Key 分存的渠道,site 只认 ai / cn
         pc = (cfg.get("model3d") or {}).get(prov)
         if isinstance(pc, dict) and pc.get("site") not in ("ai", "cn"):

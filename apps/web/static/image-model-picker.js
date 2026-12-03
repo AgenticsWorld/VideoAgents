@@ -15,9 +15,12 @@
  *      二级下拉只有「跟随全局」一项(model 存空),title 列出两个 profile(channels[].t2i / i2i)。 */
 (function(){
   'use strict';
-  const PROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'BytePlus',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
+  const PROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
   // 界面隐藏的渠道(2026-09-30,同「生成模型」页):已选中的仍显示,免得当前值看不见
   const HIDDEN_PROVS=['minimax'];
+  // 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03,区域在「生成模型」页火山引擎标签里切):接口给的 hidden =
+  // 不是当前区域的那个,不列;已选中的仍显示,并标出区域,免得跟当前的「火山引擎」同名分不清
+  const ARK_OFF_NAMES={volcengine:'火山引擎(国内版)',byteplus:'火山引擎(海外版)'};
   const COMFY_MODE_NAMES={local:'本地',cloud:'云端(Comfy Cloud)',rh_cn:'RunningHub 国内(.cn)',rh_ai:'RunningHub 国际(.ai)'};
   const tt=s=>(window.t?window.t(s):s);
   const ff=(s,p)=>(window.I18N&&window.I18N.f?window.I18N.f(s,p):s);
@@ -46,6 +49,7 @@
     host.append(lab,sp,sm,ci);
     let D={channels:[],global:{},provider:'',model:''};
     const effProv=()=>sp.value||D.global.provider||'';
+    const provName=id=>{const c=(D.channels||[]).find(x=>x.id===id);return tt((c&&c.hidden&&ARK_OFF_NAMES[id])||PROV_NAMES[id]||id||'—')};
     function value(){
       const p=effProv(),m=sm.value==='__custom__'?ci.value.trim():sm.value;
       if(!sp.value&&(!m||m===D.global.model))return {};      // 跟随全局且模型没改:不传,按全局
@@ -85,11 +89,11 @@
       const g=D.global||{};
       const o0=document.createElement('option');o0.value='';
       const gm=g.provider==='comfyui'?tt(COMFY_MODE_NAMES[g.model]||g.model||'—'):(g.model||'—');
-      const gfull=ff('跟随全局({p} · {m})',{p:tt(PROV_NAMES[g.provider]||g.provider||'—'),m:clip(gm,28)});
+      const gfull=ff('跟随全局({p} · {m})',{p:provName(g.provider),m:clip(gm,28)});
       o0.textContent=opt.compact?tt('跟随全局'):gfull;o0.title=gfull;sp.appendChild(o0);
       if(opt.compact)sp.title=gfull;
-      (D.channels||[]).filter(c=>!HIDDEN_PROVS.includes(c.id)||c.id===D.provider).forEach(c=>{const o=document.createElement('option');o.value=c.id;
-        o.textContent=tt(PROV_NAMES[c.id]||c.id)+(c.configured?'':' ('+tt('未配置')+')');o.disabled=!c.configured;sp.appendChild(o)});
+      (D.channels||[]).filter(c=>!(HIDDEN_PROVS.includes(c.id)||c.hidden)||c.id===D.provider).forEach(c=>{const o=document.createElement('option');o.value=c.id;
+        o.textContent=provName(c.id)+(c.configured?'':' ('+tt('未配置')+')');o.disabled=!c.configured;sp.appendChild(o)});
       sp.value=(D.channels||[]).some(c=>c.id===D.provider&&c.configured)?D.provider:'';
       fillModels(D.model||'');
     }
