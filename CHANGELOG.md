@@ -2,7 +2,7 @@
 
 All notable public changes to VideoAgents are documented here.
 
-## [Unreleased]
+## [1.0.47] - 2026-12-09
 
 ### Added
 - **Canvas selections now reach models that have their own local-edit input (2026-12-03).** Until now the canvas sent every model the same thing: the original plus a copy with the selections outlined in colour as `[Image 2]`. Now, when an edit has selections, the canvas picks how to send them from the image channel and model in use (`genmedia.image_region_support`). Each job and version records the choice as `region_mode`. On the 编辑 tab, a line under the region list says which method the selected model uses.
@@ -27,6 +27,7 @@ All notable public changes to VideoAgents are documented here.
 
 ### Changed
 - **The README's download links go through videoagents.cc (2026-12-09).** The macOS and Windows links in `README.md` and `README.zh-CN.md` now point at `https://videoagents.cc/download/<os>?from=github` (was the release bucket's `VideoAgents.zip` directly). videoagents.cc counts the download (platform, version, where it came from) and redirects to the current versioned package; when its counter is down it still sends the latest package.
+- **The READMEs link to videoagents.cc as the website (2026-12-09).** The Website link in `README.md` and `README.zh-CN.md` now opens `https://videoagents.cc`. The Discord and X links are removed from the header, the badges and the Community section, which now lists the website and GitHub Issues. The built-in engine is described as running on a VideoAgents account.
 - **The console title is now just "VideoAgents" (2026-12-09).** The top-left title and the window title used to read "数码体: VideoAgents" in the Chinese UI and "Agentics: VideoAgents" in other languages. Both prefixes are gone, so the name is the same in every language, in the web version and in every desktop build. The title no longer has an entry in the 11 language dictionaries. The Agentics engine and the Agentics generation channels keep their names.
 - **The 关于 (About) link in the settings menu opens the product site (2026-12-09).** It used to open the GitHub repository. The AGT desktop build and the web version now open `https://videoagents.cc`, and the SMT desktop build opens `https://shumati.cn/videoagents/`.
 - **The AGT desktop build signs in on videoagents.cc (2026-12-09).** In production the 登录 button opens `https://videoagents.cc/authorize/` (was `https://sso.agentics.world/#/authorize`) with the redirect URI `videoagents://videoagents.cc`, and 充值 opens `https://videoagents.cc/account/#wallet` (was `https://console.agentics.world/#/wallet`). The token exchange and every API call stay on `api.agentics.world`, so existing logins keep working. The development service keeps `devsso.agentics.world` and its old redirect URI. The new `VIDEOAGENTS_LOGIN_ORIGIN` points the AGT sign-in page at another copy of the website (`https://`, or `http://localhost` / `http://127.0.0.1` with a port). The SMT (`oss`) build is unchanged. New tests in `apps/desktop/test/desktop-auth.test.mjs`.
