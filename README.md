@@ -225,8 +225,8 @@ Open source. Runs locally. Bring your own engine and provider accounts.
 
 | Platform              | Download                                                                                  |
 | --------------------- | ----------------------------------------------------------------------------------------- |
-| macOS (Apple silicon) | [VideoAgents.zip](https://s3.agentics.world/packages/video-agents/mac/VideoAgents.zip)    |
-| Windows (x64)         | [VideoAgents.zip](https://s3.agentics.world/packages/video-agents/win/VideoAgents.zip)    |
+| macOS (Apple silicon) | [VideoAgents.zip](https://videoagents.cc/download/mac?from=github&lang=en)    |
+| Windows (x64)         | [VideoAgents.zip](https://videoagents.cc/download/windows?from=github&lang=en)    |
 
 1. **Download, unzip and open the app.** The package does not include Python; on first launch the app downloads its own runtime.
 2. **Pick an agent engine in the top bar.** If that CLI is missing or not signed in, a setup dialog installs it with its official script and opens its own login in a terminal. If it is installed but behind the latest release, the dialog offers **One-click update**, which runs the CLI's own update command, or **Not now**.

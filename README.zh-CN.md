@@ -227,8 +227,8 @@ VideoAgents 是一套开源、文件驱动的多 Agent 视频生产系统，用�
 
 | 平台                    | 下载                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------- |
-| macOS（Apple 芯片）     | [VideoAgents.zip](https://s3.agentics.world/packages/video-agents/mac/VideoAgents.zip) |
-| Windows（x64）          | [VideoAgents.zip](https://s3.agentics.world/packages/video-agents/win/VideoAgents.zip) |
+| macOS（Apple 芯片）     | [VideoAgents.zip](https://videoagents.cc/download/mac?from=github&lang=zh) |
+| Windows（x64）          | [VideoAgents.zip](https://videoagents.cc/download/windows?from=github&lang=zh) |
 
 1. **下载、解压、打开。** 安装包不含 Python，首次启动时客户端会自动下载运行环境。
 2. **在顶栏选一个执行引擎。** 对应的命令行没装或没登录时会弹出引导窗口：用官方脚本一键安装，再弹出终端运行它自己的登录命令；已装好但不是最新版本时会提示「一键更新」（运行该命令行自带的更新命令）或「暂不更新」。
