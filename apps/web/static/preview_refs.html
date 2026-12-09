@@ -10,12 +10,12 @@
 <script src="/static/stock-gallery.js?v=20261026"></script>
 <script src="/static/image-models.js?v=20261023b"></script>
 <script src="/static/image-model-picker.js?v=20260912"></script>
-<script src="/static/ref-generate.js?v=20261026"></script>
-<script src="/static/footage-frame.js?v=20261026"></script>
-<script src="/static/ref-gen3d.js?v=20261125"></script>
+<script src="/static/ref-generate.js?v=20261209-va"></script>
+<script src="/static/footage-frame.js?v=20261209-va"></script>
+<script src="/static/ref-gen3d.js?v=20261209-va"></script>
 <!-- 3D 模型板块的 GLB 预览(glb-viewer.js 是 ES module,经 importmap 用 vendor 里的 three r180) -->
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.js","three/addons/":"/static/vendor/three/addons/"}}</script>
-<script type="module" src="/static/glb-viewer.js?v=20261125"></script>
+<script type="module" src="/static/glb-viewer.js?v=20261209-va"></script>
 <script>
 /* 兜底:i18n 运行时未加载(如服务端未挂 /static)时保持中文界面可用 */
 if(!window.I18N){
@@ -41,7 +41,7 @@ header a.back:hover{color:var(--accent);border-color:var(--accent)}
 header .spacer{flex:1}
 button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:13px}
 button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 header select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px;cursor:pointer}
 header select:hover{border-color:var(--accent)}
 input[type=text],textarea{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px;font-family:inherit}
@@ -53,7 +53,7 @@ input[type=text],textarea{background:var(--panel2);color:var(--text);border:1px 
 .cat.dragover{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .cat-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .cat-head h3{font-size:14px;display:flex;align-items:center;gap:7px}
-.cat-head .key{color:var(--dim);font-size:12px;font-weight:400;font-family:ui-monospace,Menlo,monospace}
+.cat-head .key{color:var(--dim);font-size:12px;font-weight:400;font-family:var(--va-mono,ui-monospace,Menlo,monospace)}
 .cat-head .cnt{color:var(--dim);font-size:11.5px;font-weight:400;border:1px solid var(--border);border-radius:9px;padding:0 7px}
 .cat-head .desc{color:var(--dim);font-size:12px;flex:1;min-width:120px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding:14px}
@@ -68,13 +68,13 @@ input[type=text],textarea{background:var(--panel2);color:var(--text);border:1px 
 .card .thumb.font-thumb .fsample{font-size:30px;line-height:1.15;color:var(--text);white-space:nowrap;overflow:hidden;max-width:100%}
 .card .thumb.font-thumb .fsample.latin{font-size:20px;color:var(--dim)}
 .card .thumb.font-thumb .ferr{font-size:11.5px;color:var(--red)}
-.card .thumb.m3d{cursor:pointer;position:relative;background:#1a1f2b}
+.card .thumb.m3d{cursor:pointer;position:relative;background:var(--panel2,#1a1f2b)}
 .card .thumb.m3d img{object-fit:contain}
 .card .thumb.m3d .m3d-tag{position:absolute;left:6px;top:5px;font-size:10.5px;color:#fff;background:rgba(0,0,0,.55);border-radius:4px;padding:0 6px}
 .card .thumb.m3d .ferr{position:absolute;left:0;right:0;bottom:6px;font-size:11px;color:var(--red);text-align:center;padding:0 6px}
 .card audio{width:100%;height:30px;margin-top:2px}
 .card .fnrow{display:flex;align-items:center;gap:6px;padding:6px 9px 0}
-.card .fn{font-size:11.5px;color:var(--dim);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,monospace}
+.card .fn{font-size:11.5px;color:var(--dim);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--va-mono,ui-monospace,Menlo,monospace)}
 .card .cvbtn{background:var(--panel)}
 .card .srcrow{padding:2px 9px 0;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .srcrow a{color:var(--dim)}.card .srcrow a:hover{color:var(--accent)}.card .srcrow .by{color:var(--yellow)}

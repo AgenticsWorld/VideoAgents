@@ -15,7 +15,7 @@ if(!window.I18N){
   window.t=function(s){return s};window.I18N_DICT={};
 }
 </script>
-<script src="/static/edit-popup.js?v=20260927a-reviser"></script>
+<script src="/static/edit-popup.js?v=20261209-va"></script>
 <style>
 :root{
   --bg:#0f1117; --panel:#161a23; --panel2:#1c2130; --border:#2a3040;
@@ -53,7 +53,7 @@ table.df td.id{font-weight:600;color:var(--accent)}
 table.df td.art{color:var(--dim)}
 table.df td.act{text-align:right;white-space:nowrap}
 table.df td.act button{padding:2px 10px;font-size:12px}
-table.df td.act button:hover{background:var(--accent);border-color:var(--accent);color:#0b1020}
+table.df td.act button:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
 .sev{font-size:11px;border:1px solid var(--border);border-radius:4px;padding:0 6px;white-space:nowrap}
 .sev.critical,.sev.blocker{color:var(--red);border-color:var(--red)}
 .sev.major{color:var(--yellow);border-color:var(--yellow)}
@@ -65,7 +65,7 @@ table.df td.act button:hover{background:var(--accent);border-color:var(--accent)
 tr.detail td{background:var(--bg);padding:10px 14px}
 tr.detail .kv{margin:4px 0;font-size:12.5px}
 tr.detail .kv b{color:var(--dim);font-weight:600;margin-right:6px}
-tr.detail pre{white-space:pre-wrap;word-break:break-word;font:12px/1.7 inherit;color:#c8d0e0;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-top:4px;max-height:300px;overflow-y:auto}
+tr.detail pre{white-space:pre-wrap;word-break:break-word;font:12px/1.7 inherit;color:var(--va-fog,#c8d0e0);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-top:4px;max-height:300px;overflow-y:auto}
 </style>
 <link rel="stylesheet" href="/static/va-theme.css?v=20261209">
 </head>

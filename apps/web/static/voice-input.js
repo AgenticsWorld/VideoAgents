@@ -24,7 +24,7 @@
     '.vi-wrap.vi-on .vi-btn{display:flex}',
     '.vi-btn:hover{color:var(--text,#dde3ee);background:rgba(128,128,128,.12)}',
     '.vi-btn svg{width:22px;height:22px;display:block}',
-    '.vi-btn.rec{color:#f87171;animation:vi-pulse 1.4s ease-out infinite}',
+    '.vi-btn.rec{color:var(--red,#f87171);animation:vi-pulse 1.4s ease-out infinite}',
     '.vi-btn.busy{color:var(--accent,#6c9ef8);cursor:progress}',
     '.vi-btn.busy svg{animation:vi-spin 1s linear infinite}',
     '.vi-btn:disabled{cursor:default;opacity:.6}',

@@ -66,7 +66,7 @@ window.JumpAnchor=(function(){
     '.jumplink:hover{opacity:1;border-color:var(--accent,#6c9ef8)}',
     '.jump-hit{animation:jumpflash 2.4s ease-out}',
     'tr.jump-hit>td{animation:jumpflash 2.4s ease-out}',
-    '@keyframes jumpflash{0%,40%{box-shadow:inset 0 0 0 2px var(--accent,#6c9ef8);background-color:rgba(108,158,248,.18)}100%{box-shadow:none}}',
+    '@keyframes jumpflash{0%,40%{box-shadow:inset 0 0 0 2px var(--accent,#6c9ef8);background-color:rgba(74,109,255,.18)}100%{box-shadow:none}}',
     '#jumptoast{position:fixed;top:14px;left:50%;transform:translate(-50%,-30px);opacity:0;z-index:9999;background:var(--panel,#161b27);color:var(--text,#e6e9f0);border:1px solid var(--yellow,#fbbf24);border-radius:8px;padding:8px 14px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.4);transition:all .25s;pointer-events:none}',
     '#jumptoast.on{opacity:1;transform:translate(-50%,0)}'].join('\n');
   document.head.appendChild(st);

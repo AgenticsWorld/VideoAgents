@@ -5,11 +5,11 @@
 <title>分镜预览 · Agentics：VideoAgents</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27%23fff%27%2F%3E%3Cpath%20d%3D%27M6.5%207.5h7M6.5%2010h4.5%27%20stroke%3D%27%23000%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20fill%3D%27none%27%2F%3E%3C%2Fmask%3E%3Cg%20fill%3D%27%236c9ef8%27%3E%3Cpath%20d%3D%27M3%205a2%202%200%200%201%202-2h14a2%202%200%200%201%202%202v7a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2z%27%20mask%3D%27url%28%23m%29%27%2F%3E%3Crect%20x%3D%273%27%20y%3D%2716.5%27%20width%3D%278%27%20height%3D%274.5%27%20rx%3D%271.5%27%2F%3E%3Crect%20x%3D%2713%27%20y%3D%2716.5%27%20width%3D%278%27%20height%3D%274.5%27%20rx%3D%271.5%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/static/whitebox.css?v=20261008-maxh">
+<link rel="stylesheet" href="/static/whitebox.css?v=20261209-va">
 <script src="/static/i18n/i18n.js"></script>
 <script src="/static/ep-picker.js?v=20260912"></script>
-<script src="/static/jump-anchor.js?v=20260912"></script>
-<script src="/static/edit-popup.js?v=20260927a-reviser"></script>
+<script src="/static/jump-anchor.js?v=20261209-va"></script>
+<script src="/static/edit-popup.js?v=20261209-va"></script>
 <script src="/static/whitebox-reel.js?v=20261010"></script>
 <script src="/static/dialogue-tts.js?v=20261002"></script>
 <script>
@@ -57,7 +57,7 @@ header .ps-info select.ov{color:var(--accent)}
 #gs-modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 #eps{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel);flex:none}
 #eps button{flex:none;white-space:nowrap}
-#eps button.on{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:600}
+#eps button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 /* 📨 提交注释(2026-09-26):分集行靠右,把本集全部组注释一次性发修改师并清空;有注释时紫色同 📝 组注释 */
 #eps .notes-submit{margin-left:auto}
 /* 🖋 视频提示词签字(H3V,workflow.yaml g7p,2026-10-05):分集行靠右、「提交注释」之前;本集全部组提示词写完后总制片建签字单,签字后才出锚点包 / 组视频 */
@@ -66,7 +66,7 @@ header .ps-info select.ov{color:var(--accent)}
 #eps .pgate.idle{color:var(--dim)}
 #eps .pgate .chg{color:var(--yellow)}
 #eps .pgate .signbtn{background:var(--panel2,var(--panel));color:var(--text);border:1px solid var(--border);border-radius:6px;padding:2px 10px;font-size:12px;cursor:pointer;font-family:inherit}
-#eps .pgate .signbtn.pri{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:600}
+#eps .pgate .signbtn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 #eps .pgate .signbtn:disabled{opacity:.5;cursor:default}
 #eps .pgate + .notes-submit{margin-left:0}
 #eps .notes-submit.has{color:var(--purple);border-color:var(--purple)}
@@ -113,7 +113,7 @@ h2.title .sub{color:var(--dim);font-size:13px;font-weight:400}
 .doc.closed>h3::before{content:'▸ '}
 .doc.closed>.body{display:none}
 .doc>.body{padding:14px 18px;background:var(--panel2);max-height:60vh;overflow-y:auto}
-.doc pre{white-space:pre-wrap;word-break:break-word;font:13px/1.7 inherit;color:#c8d0e0}
+.doc pre{white-space:pre-wrap;word-break:break-word;font:13px/1.7 inherit;color:var(--va-fog,#c8d0e0)}
 /* 白模样片板块(2026-09-11,顶部,同故事板页「动态样片」折叠块) */
 .doc.wbreel>h3{gap:8px}
 .doc.wbreel>h3 .tail{margin-left:auto;display:inline-flex;gap:8px;align-items:center;font-size:12px;font-weight:400}
@@ -276,14 +276,14 @@ video.reelvid.tall{width:auto;max-width:100%;height:min(70vh,640px)}
 #ar-modal .cur .clabel{font-size:11.5px;color:var(--dim)}
 #ar-modal .cur .ccell{position:relative;flex:none}
 #ar-modal .cur .ccell img{height:56px;display:block;border-radius:6px;cursor:zoom-in}
-#ar-modal .cur .ccell .ck{position:absolute;left:2px;bottom:2px;font-size:9.5px;line-height:1.4;background:rgba(0,0,0,.65);color:#c8d0e0;border-radius:3px;padding:0 3px}
+#ar-modal .cur .ccell .ck{position:absolute;left:2px;bottom:2px;font-size:9.5px;line-height:1.4;background:rgba(0,0,0,.65);color:var(--va-fog,#c8d0e0);border-radius:3px;padding:0 3px}
 #ar-modal .cur .ccell .cdel{position:absolute;right:2px;top:2px;font-size:10px;line-height:1;background:rgba(0,0,0,.65);border:none;border-radius:4px;padding:2px 3px;cursor:pointer}
 #ar-modal .cur .ccell .cdel:hover{background:var(--red)}
 #ar-modal .cur .ccell .cdel.sys{outline:1px solid var(--yellow,#e6b450)}
 #ar-modal .cur .ccell .avck{position:absolute;right:2px;bottom:2px;font-size:10px;line-height:1.3;background:rgba(0,0,0,.65);border-radius:3px;padding:0 2px}
 .avmark{font-size:10px;color:var(--green);border:1px solid var(--green);border-radius:4px;padding:0 4px;flex:none}
 #ar-modal .cats{display:flex;gap:8px;margin:10px 0 8px;flex:none}
-#ar-modal .cats button.on{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:600}
+#ar-modal .cats button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 #ar-modal #ar-sketch{margin-left:auto}
 #ar-modal #ar-up:disabled{opacity:.5;cursor:default}
 .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:6px}
@@ -395,7 +395,7 @@ video.reelvid.tall{width:auto;max-width:100%;height:min(70vh,640px)}
   <div style="color:var(--dim);font-size:12.5px;margin-top:6px">导演意图注释:保存后以 Director's note 句注入本组 video_prompt(重出生效);清空保存=移除注入</div>
   <textarea id="gn-text" placeholder="例:整组节奏放慢;福瓦德全程不看镜头;钱袋始终在画面左下角可见"></textarea>
   <div class="err" id="gn-err" style="color:var(--red);font-size:12px"></div>
-  <div class="actions"><button id="gn-cancel">取消</button><button id="gn-ok" style="background:var(--accent);color:#0b1020;border-color:var(--accent)">保存</button></div>
+  <div class="actions"><button id="gn-cancel">取消</button><button id="gn-ok" style="background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)">保存</button></div>
 </div></div>
 <div id="gs-modal"><div class="box">
   <h3>🎛 组视频模型 — <span id="gs-grp" style="color:var(--purple)"></span></h3>
@@ -405,7 +405,7 @@ video.reelvid.tall{width:auto;max-width:100%;height:min(70vh,640px)}
   <div class="row"><label>提示词技能</label><select id="gs-skill"></select></div>
   <div class="hint" id="gs-hint"></div>
   <div class="err" id="gs-err" style="color:var(--red);font-size:12px"></div>
-  <div class="actions"><button id="gs-cancel">取消</button><button id="gs-ok" style="background:var(--accent);color:#0b1020;border-color:var(--accent)">保存</button></div>
+  <div class="actions"><button id="gs-cancel">取消</button><button id="gs-ok" style="background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)">保存</button></div>
 </div></div>
 <div id="cp-modal"><div class="box">
   <h3>✨ 组花字设计 — <span id="cp-grp" style="color:var(--purple)"></span></h3>
@@ -439,7 +439,7 @@ video.reelvid.tall{width:auto;max-width:100%;height:min(70vh,640px)}
     <div class="imgs" id="ar-imgs"></div>
   </div>
   <div class="err" id="ar-err"></div>
-  <div class="actions"><button id="ar-cancel">关闭</button><button id="ar-ok" style="background:var(--accent);color:#0b1020;border-color:var(--accent)">➕ 加入参考图</button></div>
+  <div class="actions"><button id="ar-cancel">关闭</button><button id="ar-ok" style="background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)">➕ 加入参考图</button></div>
 </div></div>
 <div id="pw-modal"><div class="box">
   <h3>🔁 换分镜背景图 — <span id="pw-shot" style="color:var(--purple)"></span><span class="cnt" id="pw-count"></span></h3>
@@ -448,7 +448,7 @@ video.reelvid.tall{width:auto;max-width:100%;height:min(70vh,640px)}
   <div class="imgs" id="pw-imgs"></div>
   <div class="peers" id="pw-peers"></div>
   <div class="err" id="pw-err"></div>
-  <div class="actions"><button id="pw-cancel">关闭</button><button id="pw-ok" style="background:var(--accent);color:#0b1020;border-color:var(--accent)">✔ 替换为这张</button><button id="pw-peers-ok" style="display:none;background:var(--accent);color:#0b1020;border-color:var(--accent)">✔ 一起换</button></div>
+  <div class="actions"><button id="pw-cancel">关闭</button><button id="pw-ok" style="background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)">✔ 替换为这张</button><button id="pw-peers-ok" style="display:none;background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)">✔ 一起换</button></div>
 </div></div>
 <div id="vr-modal"><div class="box">
   <h3>🎬 参考视频 — <span id="vr-grp" style="color:var(--purple)"></span><span class="cnt" id="vr-count"></span></h3>

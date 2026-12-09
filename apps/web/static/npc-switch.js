@@ -35,7 +35,7 @@
 #npcsw-pop .btns{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:10px}
 #npcsw-pop .btns .err{flex:1;color:var(--red,#f87171);font-size:11.5px}
 #npcsw-pop button{background:var(--panel2,#1c2130);color:var(--text,#dde3ee);border:1px solid var(--border,#2a3040);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12.5px;font-family:inherit}
-#npcsw-pop button.pri{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:#0b1020;font-weight:600}`;
+#npcsw-pop button.pri{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:var(--on-accent,#fff);font-weight:600}`;
     document.head.appendChild(st);
   }
 

@@ -36,7 +36,7 @@ button{background:var(--panel2);color:var(--text);border:1px solid var(--border)
 button:hover:not(:disabled){border-color:var(--accent)}
 button:disabled{opacity:.45;cursor:default}
 button.on{border-color:var(--accent);color:var(--accent)}
-button.pri{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:600}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 button.warn{border-color:var(--yellow);color:var(--yellow)}
 button.sm{font-size:11.5px;padding:1px 7px}
 input[type=text],input[type=number],textarea,select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font:inherit}
@@ -50,7 +50,7 @@ main{flex:1;display:flex;min-height:0}
 #tools input[type=range]{width:80px}
 #tools input[type=number]{width:54px;padding:3px 6px}
 #tools input:invalid{border-color:var(--red)}
-#vp{flex:1;min-height:0;position:relative;overflow:hidden;background:repeating-conic-gradient(#191d27 0 25%,#141821 0 50%) 0 0/20px 20px}
+#vp{flex:1;min-height:0;position:relative;overflow:hidden;background:repeating-conic-gradient(#1b1c20 0 25%,#151619 0 50%) 0 0/20px 20px}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #vp.t-pan #cv{cursor:grab}#vp.t-pan.drag #cv{cursor:grabbing}#vp.t-draw #cv{cursor:crosshair}
 #foot{display:flex;align-items:center;gap:10px;padding:5px 12px;border-top:1px solid var(--border);background:var(--panel);font-size:12px;color:var(--dim)}
@@ -94,7 +94,7 @@ a.btn:hover{border-color:var(--accent)}
 .ver{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:8px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--panel2)}
 .ver.cur{border-color:var(--accent)}
 .ver.cmp{border-color:var(--purple)}
-.ver img{width:96px;height:64px;object-fit:contain;background:#0b0d12;border-radius:4px;cursor:pointer}
+.ver img{width:96px;height:64px;object-fit:contain;background:var(--well,#0b0d12);border-radius:4px;cursor:pointer}
 .ver .t1{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-weight:600}
 .ver .t2{color:var(--dim);font-size:11.5px;line-height:1.45;word-break:break-word}
 .ver .ops{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
@@ -119,7 +119,7 @@ dl.kv dd{min-width:0;word-break:break-all}
 .lib .grid{display:flex;flex-wrap:wrap;gap:8px}
 .lib figure{width:120px;cursor:pointer;border:1px solid var(--border);border-radius:6px;padding:3px;background:var(--panel2)}
 .lib figure:hover{border-color:var(--accent)}
-.lib img{width:100%;height:76px;object-fit:contain;display:block;background:#0b0d12;border-radius:3px}
+.lib img{width:100%;height:76px;object-fit:contain;display:block;background:var(--well,#0b0d12);border-radius:3px}
 .lib figcaption{font-size:10.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);border-radius:8px;padding:7px 14px;font-size:13px;z-index:80;display:none;max-width:80vw}
 #toast.bad{border-color:var(--red)}
@@ -134,7 +134,7 @@ dl.kv dd{min-width:0;word-break:break-all}
 .sty-bar #sty-q{margin-inline-start:auto;width:170px}
 .sty-chip{border:1px solid var(--border);border-radius:14px;padding:2px 12px;cursor:pointer;user-select:none;background:var(--panel2)}
 .sty-chip:hover{border-color:var(--accent)}
-.sty-chip.on{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:600}
+.sty-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 .sty-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:2px}
 .sty-card{position:relative;border:2px solid transparent;border-radius:8px;overflow:hidden;cursor:pointer;aspect-ratio:3/2;background:var(--panel2)}
 .sty-card:hover{border-color:var(--accent)}
@@ -146,11 +146,11 @@ dl.kv dd{min-width:0;word-break:break-all}
 .sty-card .zoom:hover{opacity:1}
 /* 动图页:参考图、视频模型、参数、提示词、本图的动图列表;点封面在 #vbox 里播放 */
 .mo-first{display:flex;gap:10px;align-items:center}
-.mo-first img{width:96px;height:64px;flex:none;object-fit:contain;background:#0b0d12;border-radius:4px;border:1px solid var(--border)}
+.mo-first img{width:96px;height:64px;flex:none;object-fit:contain;background:var(--well,#0b0d12);border-radius:4px;border:1px solid var(--border)}
 #mo-pick select{max-width:none}
 #mo-dur{width:64px}
 .mov{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:8px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--panel2)}
-.mov .pv{position:relative;width:120px;height:80px;border-radius:4px;overflow:hidden;background:#0b0d12;cursor:pointer}
+.mov .pv{position:relative;width:120px;height:80px;border-radius:4px;overflow:hidden;background:var(--well,#0b0d12);cursor:pointer}
 .mov .pv img{width:100%;height:100%;object-fit:contain;display:block}
 .mov .pv .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff;text-shadow:0 0 8px #000;opacity:.8;pointer-events:none}
 .mov .pv:hover .play{opacity:1}
@@ -165,7 +165,7 @@ dl.kv dd{min-width:0;word-break:break-all}
 #vbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:90}
 #vbox video{max-width:94vw;max-height:84vh;border-radius:6px;background:#000}
 #vbox .cap-row{display:flex;align-items:flex-start;gap:10px;max-width:min(900px,90vw)}
-#vbox .cap{color:#c9cfdb;font-size:12px;max-height:12vh;overflow-y:auto;white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text}
+#vbox .cap{color:var(--va-fog,#c9cfdb);font-size:12px;max-height:12vh;overflow-y:auto;white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text}
 </style>
 <link rel="stylesheet" href="/static/va-theme.css?v=20261209">
 </head>

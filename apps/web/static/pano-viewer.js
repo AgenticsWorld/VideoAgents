@@ -19,7 +19,7 @@ function build(){
 #pano360 .p360-flat img{max-width:96vw;max-height:96vh;border-radius:6px}
 #pano360.flat .p360-flat{display:flex}
 #pano360 .p360-bar{position:absolute;top:10px;inset-inline-end:12px;display:flex;gap:6px;z-index:2}
-#pano360 .p360-bar button{background:rgba(22,26,35,.8);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+#pano360 .p360-bar button{background:rgba(24,25,29,.8);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
 #pano360 .p360-hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;color:rgba(255,255,255,.7);font-size:12px;pointer-events:none;text-shadow:0 1px 2px #000}
 #pano360 .p360-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;pointer-events:none}
 #pano360 .p360-guide{position:absolute;border:1px dashed rgba(255,255,255,.55);box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none;display:none}

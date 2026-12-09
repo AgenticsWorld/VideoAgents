@@ -25,22 +25,22 @@ function css(){
 #world3d .w3-title{position:absolute;top:12px;inset-inline-start:14px;max-width:45vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000;pointer-events:none}
 #world3d .w3-title b{font-weight:600}
 #world3d .w3-bar{position:absolute;top:10px;inset-inline-end:12px;display:flex;gap:6px;z-index:2}
-#world3d button{background:rgba(22,26,35,.8);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+#world3d button{background:rgba(24,25,29,.8);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
 #world3d button:disabled{opacity:.5;cursor:default}
 #world3d button.w3-save{background:rgba(40,120,70,.85)}
 #world3d button.on{border-color:#fff}
-#world3d .w3-panel{position:absolute;top:48px;inset-inline-end:12px;z-index:2;width:250px;background:rgba(22,26,35,.92);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+#world3d .w3-panel{position:absolute;top:48px;inset-inline-end:12px;z-index:2;width:250px;background:rgba(24,25,29,.92);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 #world3d .w3-panel[hidden]{display:none}
 #world3d .w3-panel label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:rgba(255,255,255,.85)}
 #world3d .w3-panel label.chk{justify-content:flex-start}
-#world3d .w3-panel select,#world3d .w3-panel input[type=number]{background:#0b0e14;color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:5px;padding:3px 6px;width:96px}
+#world3d .w3-panel select,#world3d .w3-panel input[type=number]{background:var(--well,#0b0e14);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:5px;padding:3px 6px;width:96px}
 #world3d .w3-panel hr{border:0;border-top:1px solid rgba(255,255,255,.15);margin:2px 0;width:100%}
 #world3d .w3-panel .w3-note{color:rgba(255,255,255,.6);font-size:12px;line-height:1.5}
-#world3d .w3-panel a{color:#8ab4ff}
+#world3d .w3-panel a{color:var(--link,#8ab4ff)}
 #world3d .w3-guide{position:absolute;border:1px dashed rgba(255,255,255,.55);box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
 #world3d .w3-foot{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:rgba(255,255,255,.75);font-size:12px;line-height:1.6;pointer-events:none;text-shadow:0 1px 2px #000}
-#world3d .w3-foot .ok{color:#7ee2a0}
-#world3d .w3-foot .err{color:#ff8a8a}
+#world3d .w3-foot .ok{color:var(--green,#7ee2a0)}
+#world3d .w3-foot .err{color:var(--red,#ff8a8a)}
 #world3d .w3-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;pointer-events:none;text-shadow:0 1px 2px #000}`;
   document.head.appendChild(el);
 }

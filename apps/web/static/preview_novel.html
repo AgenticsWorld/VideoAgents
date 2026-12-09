@@ -39,7 +39,7 @@ header select:hover{border-color:var(--accent)}
 /* 三栏:左 文件清单 · 中 正文 · 右 本文件目录(preview-nav.js,窄屏自动隐藏) */
 #files{width:240px;flex:none;border-right:1px solid var(--border);background:var(--panel);overflow-y:auto;padding:8px 6px 20px}
 #files .ttl{font-size:11px;color:var(--dim);padding:2px 8px 6px}
-#files .grp{font-size:11px;color:var(--dim);padding:8px 8px 3px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#files .grp{font-size:11px;color:var(--dim);padding:8px 8px 3px;font-family:var(--va-mono,ui-monospace,Menlo,monospace);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #files .f{display:flex;align-items:center;gap:6px;width:100%;text-align:start;background:none;border:none;border-radius:6px;padding:4px 8px;font-size:12.5px;color:var(--text)}
 #files .f:hover{background:var(--panel2)}
 #files .f.on{background:var(--panel2);outline:1px solid var(--border);color:var(--accent)}
@@ -51,20 +51,20 @@ header select:hover{border-color:var(--accent)}
 .empty{color:var(--dim);text-align:center;margin-top:60px;line-height:1.8}
 .doc{max-width:880px;margin:0 auto}
 .fhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:6px;border-bottom:1px solid var(--border)}
-.fhead .path{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--accent);word-break:break-all}
+.fhead .path{font-family:var(--va-mono,ui-monospace,Menlo,monospace);font-size:13px;color:var(--accent);word-break:break-all}
 .fhead .meta{font-size:12px;color:var(--dim)}
 .pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0;font-size:12.5px;color:var(--dim)}
 .pager button{font-size:12px;padding:3px 12px}
 /* 正文:阅读排版(大字号、宽行距);Markdown 由 mini-md.js 渲染 */
-.md{font-size:15.5px;line-height:1.95;color:#d6dceb;word-break:break-word}
+.md{font-size:15.5px;line-height:1.95;color:var(--text,#d6dceb);word-break:break-word}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--text);line-height:1.45;margin:26px 0 10px;scroll-margin-top:12px}
 .md h1{font-size:22px}.md h2{font-size:19px;border-bottom:1px solid var(--border);padding-bottom:5px}.md h3{font-size:17px}.md h4,.md h5,.md h6{font-size:15.5px}
 .md>:first-child{margin-top:8px}
 .md p{margin:.7em 0}
 .md ul,.md ol{margin:.6em 0 .6em 1.6em}
 .md li{margin:2px 0}
-.md blockquote{border-left:3px solid var(--accent);padding:4px 14px;margin:10px 0;color:var(--dim);background:rgba(108,158,248,.05);border-radius:0 6px 6px 0}
-.md code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:rgba(255,255,255,.07);padding:0 4px;border-radius:4px}
+.md blockquote{border-left:3px solid var(--accent);padding:4px 14px;margin:10px 0;color:var(--dim);background:rgba(74,109,255,.05);border-radius:0 6px 6px 0}
+.md code{font-family:var(--va-mono,ui-monospace,Menlo,monospace);font-size:13px;background:rgba(255,255,255,.07);padding:0 4px;border-radius:4px}
 .md pre{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;margin:10px 0;line-height:1.6}
 .md pre code{background:none;padding:0}
 .md hr{border:0;border-top:1px solid var(--border);margin:20px 0}

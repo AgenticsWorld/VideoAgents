@@ -39,7 +39,7 @@
     '.g3-slot .g3-vn{position:absolute;left:6px;top:5px;font-size:11.5px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);border-radius:4px;padding:0 6px;z-index:1}',
     '.g3-slot .g3-empty{padding:26px 8px 8px;line-height:1.5}',
     '.g3-slot .g3-sb{position:absolute;right:5px;bottom:5px;display:flex;gap:4px;z-index:1}',
-    '.g3-slot .g3-sb button{font-size:11px;padding:1px 6px;background:rgba(22,26,35,.85);border-radius:5px}',
+    '.g3-slot .g3-sb button{font-size:11px;padding:1px 6px;background:rgba(24,25,29,.85);border-radius:5px}',
     '.g3-slot .g3-busy{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);color:#fff;z-index:2}',
     '.g3-row{display:flex;align-items:center;gap:8px;font-size:13px}',
     '.g3-row select{flex:1;min-width:0;background:var(--panel2,#1c2130);color:var(--text,#dde3ee);border:1px solid var(--border,#2a3040);border-radius:6px;padding:5px 8px;font-size:13px}',

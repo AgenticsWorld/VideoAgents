@@ -44,14 +44,14 @@
       'border:1px solid var(--accent,#6c9ef8);border-radius:8px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:6px;font-size:12px}',
     /* 高度/字体加 !important:浮窗页 #edit-popup textarea 的 id 选择器会盖住这里 */
     '.fa-pop textarea{width:100%;height:56px!important;resize:vertical;background:var(--panel2,#1c2130);color:var(--text,#dde3ee);border:1px solid var(--border,#2a3040);border-radius:6px;',
-      'padding:5px 8px!important;font:inherit;font-size:12px!important;line-height:1.45!important;font-family:ui-monospace,Menlo,monospace!important}',
+      'padding:5px 8px!important;font:inherit;font-size:12px!important;line-height:1.45!important;font-family:var(--va-mono,ui-monospace,Menlo,monospace)!important}',
     '.fa-pop textarea:focus{outline:none;border-color:var(--accent,#6c9ef8)}',
     '.fa-pop .fa-hint{color:var(--dim,#8b93a7);white-space:pre-wrap}',
     '.fa-pop .fa-err{color:var(--red,#f87171);white-space:pre-wrap}',
     '.fa-pop .fa-err:empty{display:none}',
     '.fa-pop .fa-row{display:flex;gap:6px;justify-content:flex-end}',
     '.fa-pop button{background:var(--panel2,#1c2130);color:var(--text,#dde3ee);border:1px solid var(--border,#2a3040);border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit;font-size:12px}',
-    '.fa-pop button.fa-ok{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:#0b1020;font-weight:600}',
+    '.fa-pop button.fa-ok{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:var(--on-accent,#fff);font-weight:600}',
     '.fa-toast{position:absolute;right:6px;bottom:calc(100% + 6px);max-width:min(360px,90%);z-index:3;background:var(--panel,#161a23);color:var(--text,#dde3ee);',
       'border:1px solid var(--red,#f87171);border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.45;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:pre-wrap}',
   ].join('\n');

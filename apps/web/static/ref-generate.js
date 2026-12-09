@@ -52,7 +52,7 @@
     '.rg-cats{display:flex;gap:6px;flex-wrap:wrap}.rg-sq{margin-inline-start:auto;width:170px}',
     '.rg-cat{border:1px solid var(--border,#2a3040);border-radius:14px;padding:2px 12px;cursor:pointer;user-select:none;background:var(--panel2,#1c2130);font-size:12.5px}',
     '.rg-cat:hover{border-color:var(--accent,#6c9ef8)}',
-    '.rg-cat.on{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:#0b1020;font-weight:600}',
+    '.rg-cat.on{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:var(--on-accent,#fff);font-weight:600}',
     '.rg-sbody{flex:1;overflow-y:auto;padding:12px 14px}',      // 滚动放外层:网格自己限高时,3:2 卡片的行会被压扁叠在一起
     '.rg-sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}',
     '.rg-sgrid .none{grid-column:1/-1;color:var(--dim,#8b93a7);text-align:center;padding:30px 0}',

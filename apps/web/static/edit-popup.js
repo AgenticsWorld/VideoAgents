@@ -56,7 +56,7 @@
     '#edit-popup .ep-err:empty{display:none}',
     '#edit-popup button.ep-btn{background:var(--panel2,#1c2130);color:var(--text,#dde3ee);border:1px solid var(--border,#2a3040);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:13px;font-family:inherit}',
     '#edit-popup button.ep-btn:hover{border-color:var(--accent,#6c9ef8)}',
-    '#edit-popup button.ep-send{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:#0b1020;font-weight:600}',
+    '#edit-popup button.ep-send{background:var(--accent,#6c9ef8);border-color:var(--accent,#6c9ef8);color:var(--on-accent,#fff);font-weight:600}',
     '#edit-popup button.ep-btn:disabled{opacity:.6;cursor:default}',
     /* 折叠态:发送后只剩一条小提示 */
     '#edit-popup.ep-sent{width:auto;max-width:min(420px,calc(100vw - 32px));padding:8px 14px;border-color:var(--green,#4ade80);cursor:default;',
@@ -71,7 +71,7 @@
   function attachVoice(ta){
     if(window.VoiceInput){VoiceInput.attach(ta);return}
     if(document.querySelector('script[data-voice-input]'))return;
-    var s=document.createElement('script');s.src='/static/voice-input.js?v=20260911';s.setAttribute('data-voice-input','1');
+    var s=document.createElement('script');s.src='/static/voice-input.js?v=20261209-va';s.setAttribute('data-voice-input','1');
     s.onload=function(){if(window.VoiceInput)VoiceInput.attach(ta)};
     document.head.appendChild(s);
   }
@@ -81,7 +81,7 @@
     var go=function(){if(window.FileAttach&&!attach)attach=FileAttach.attach(ta)};
     if(window.FileAttach){go();return}
     if(document.querySelector('script[data-file-attach]'))return;
-    var s=document.createElement('script');s.src='/static/file-attach.js?v=20260927a';s.setAttribute('data-file-attach','1');
+    var s=document.createElement('script');s.src='/static/file-attach.js?v=20261209-va';s.setAttribute('data-file-attach','1');
     s.onload=go;
     document.head.appendChild(s);
   }
