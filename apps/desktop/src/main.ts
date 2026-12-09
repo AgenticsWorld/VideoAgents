@@ -171,24 +171,67 @@ function initializeFirstLoginDefaults(): void {
   writeInitialJson(path.join(runtime, 'state.json'), {sessions: {}})
 }
 
+// Sign-in window text: Chinese when the system locale is Chinese, English otherwise.
+const LOGIN_TEXT = {
+  en: {
+    title: 'Sign in to VideoAgents',
+    heading: 'Sign in to use VideoAgents',
+    body: 'The sign-in page opens in your browser.<br>After you sign in and allow access, you return here.',
+    signIn: 'Sign in',
+    skip: 'Not now',
+  },
+  zh: {
+    title: '登录 VideoAgents',
+    heading: '登录后使用 VideoAgents',
+    body: '点击登录后会在系统浏览器中打开登录页面，<br>完成登录和授权后会自动返回。',
+    signIn: '登录',
+    skip: '暂不登录',
+  },
+}
+
+function loginLanguage(): 'en' | 'zh' {
+  const locale = (app.getSystemLocale?.() || app.getLocale() || '').toLowerCase()
+  return locale.startsWith('zh') ? 'zh' : 'en'
+}
+
 async function loginOnce(region: ServiceRegion): Promise<LoginResult> {
   const session = createPkceSession()
   const url = authorizationUrl(region, session)
   const skipUrl = 'videoagents://skip-login'
+  const language = loginLanguage()
+  const text = LOGIN_TEXT[language]
   authWindow = new BrowserWindow({
-    width: 520, height: 330, resizable: false, minimizable: false, maximizable: false,
-    title: '登录 VideoAgents', backgroundColor: '#111318',
+    width: 520, height: 340, resizable: false, minimizable: false, maximizable: false,
+    title: text.title, backgroundColor: '#0b0c0e',
     webPreferences: {nodeIntegration: false, contextIsolation: true, sandbox: true},
   })
-  const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-  <style>body{margin:0;background:#111318;color:#f3f4f6;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-  main{padding:42px;text-align:center}h1{font-size:21px;margin:0 0 18px}p{color:#b8bec9;line-height:1.7;margin:0 0 24px}
-  a{display:inline-block;background:#5677ff;color:white;text-decoration:none;border-radius:8px;padding:11px 24px;font-weight:600}
-  a.skip{display:block;background:none;color:#8e96a5;padding:6px;margin:16px auto 0;font-weight:400;width:max-content}</style>
-  <main><h1>登录后使用 VideoAgents</h1>
-  <p>点击登录后会在系统浏览器中打开登录页面，<br>完成登录和授权后会自动返回。</p>
-  <a href="${escapeHtml(url)}" target="_blank">登录</a>
-  <a class="skip" href="${skipUrl}">暂不登录</a></main>`
+  // Same look as the web UI (apps/web/static/va-theme.css): graphite device panel, mono label, blue keycap.
+  const html = `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <style>
+  html,body{height:100%}
+  body{margin:0;padding:14px;box-sizing:border-box;background:#0b0c0e;color:#d5d8dd;
+    font:14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  main{box-sizing:border-box;height:100%;padding:24px 30px 20px;text-align:center;background:#18191d;border:1px solid #3a3d44;
+    border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -16px rgba(0,0,0,.8);display:flex;flex-direction:column;align-items:center}
+  .lbl{display:flex;align-items:center;gap:8px;font:10.5px ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.08em;
+    text-transform:uppercase;color:#9a9ea6;margin:0 0 18px}
+  .led{width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#dfe6ff 0 18%,#5b7bff 40%,#1f4bff 70%);
+    box-shadow:0 0 7px rgba(31,75,255,.55)}
+  h1{font-size:20px;font-weight:650;color:#eceef1;margin:0 0 12px}
+  p{color:#9a9ea6;line-height:1.7;margin:0 0 22px}
+  a.key{display:inline-block;min-width:120px;box-sizing:border-box;padding:10px 26px;border-radius:7px;border:1px solid #1235c4;
+    background:linear-gradient(180deg,#4b6eff 0%,#2552ff 55%,#1c45f0 100%);color:#fff;text-decoration:none;font-weight:600;
+    text-shadow:0 -1px 0 rgba(0,0,0,.25);box-shadow:0 2px 0 #1235c4,0 3px 0 #0b2699,0 8px 14px -6px rgba(31,75,255,.6),inset 0 1px 0 rgba(255,255,255,.35)}
+  a.key:hover{background:linear-gradient(180deg,#5a7bff 0%,#315cff 55%,#2650fa 100%)}
+  a.key:active{transform:translateY(2px);box-shadow:0 0 0 #1235c4,0 1px 0 #0b2699,0 3px 6px -4px rgba(31,75,255,.6),inset 0 1px 0 rgba(255,255,255,.25)}
+  a.skip{display:block;color:#8d9199;text-decoration:none;padding:6px;margin:14px auto 0;width:max-content;font-size:13px}
+  a.skip:hover{color:#d5d8dd}
+  </style>
+  <main><div class="lbl"><span class="led"></span>${escapeHtml(new URL(region.ssoOrigin).host)}</div>
+  <h1>${text.heading}</h1>
+  <p>${text.body}</p>
+  <a class="key" href="${escapeHtml(url)}" target="_blank">${text.signIn}</a>
+  <a class="skip" href="${skipUrl}">${text.skip}</a></main>`
   await authWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
   const openLoginPage = (): void => {
     void shell.openExternal(url).catch(error => {
@@ -350,15 +393,15 @@ async function showRuntimeProgress(
   if (runtimeProgressWindow && !runtimeProgressWindow.isDestroyed()) return
   runtimeProgressWindow = new BrowserWindow({
     width: 520, height: 230, resizable: false, minimizable: false, maximizable: false,
-    closable: false, title: windowTitle, backgroundColor: '#111318',
+    closable: false, title: windowTitle, backgroundColor: '#18191d',
     webPreferences: {nodeIntegration: false, contextIsolation: true, sandbox: true},
   })
   const language = options.language || 'zh'
   const html = `<!doctype html><html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"><meta charset="utf-8"><style>
-    body{margin:0;background:#111318;color:#f3f4f6;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    main{padding:34px}h2{font-size:18px;margin:0 0 18px}p{color:#b8bec9;height:22px;margin:0 0 14px}
-    progress{width:100%;height:12px;accent-color:#5677ff}small{display:block;color:#727987;margin-top:12px}
-    #stats{color:#8b93a3;font-size:12px;height:16px;margin:8px 0 0;font-variant-numeric:tabular-nums}
+    body{margin:0;background:#18191d;color:#d5d8dd;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+    main{padding:34px}h2{font-size:18px;font-weight:650;color:#eceef1;margin:0 0 18px}p{color:#9a9ea6;height:22px;margin:0 0 14px}
+    progress{width:100%;height:12px;accent-color:#1f4bff}small{display:block;color:#767a83;margin-top:12px}
+    #stats{color:#8d9199;font:12px ui-monospace,"SF Mono",Menlo,Consolas,monospace;height:16px;margin:8px 0 0;font-variant-numeric:tabular-nums}
   </style><main><h2>${title}</h2><p id="message">${options.message ?? '正在检查更新…'}</p>
   <progress id="progress" max="100"></progress><div id="stats"></div><small>${note}</small></main>`
   await runtimeProgressWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
@@ -666,7 +709,7 @@ async function openAppWindow(): Promise<BrowserWindow> {
     : {}
   const created = new BrowserWindow({
     width: 1440, height: 920, minWidth: 980, minHeight: 680, ...position,
-    backgroundColor: '#0c0d11', title: 'VideoAgents',
+    backgroundColor: '#111215', title: 'VideoAgents',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false, contextIsolation: true, sandbox: true
