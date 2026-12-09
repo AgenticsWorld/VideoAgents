@@ -48,6 +48,19 @@ Before desktop development, make sure `node --version` meets `.nvmrc`; with nvm,
 
 The equivalent Makefile targets are `make desktop-install`, `make desktop-dev` (or `make desktop-run`) for development, and `make desktop-build` for compilation. `make desktop-runtime` creates a separately distributable Python ZIP using the current short Git hash under `apps/desktop/.runtime-packages/`. `make desktop` creates the client-only artifacts under `apps/desktop/release/`.
 
+### Desktop sign-in
+
+The desktop client signs in through the browser (OAuth2 authorization code with PKCE) and receives the result through a
+`videoagents://` deep link. The AGT build (`distribution` `s3`) opens `https://videoagents.cc/authorize/` in production
+with the redirect URI `videoagents://videoagents.cc`; the token exchange and every API call still go to
+`https://api.agentics.world`, and top-up opens `https://videoagents.cc/account/#wallet`. The development service
+(`make desktop-dev`, `dev`/`local` channel builds, or `VIDEOAGENTS_SERVICE_ENV=dev`) keeps
+`https://devsso.agentics.world/#/authorize` and `https://devapi.agentics.world` with the redirect URI
+`videoagents://agentics.world`. `VIDEOAGENTS_LOGIN_ORIGIN` replaces the AGT sign-in page origin to test a local copy of
+the website; it accepts an `https://` origin, or `http://localhost` / `http://127.0.0.1` with a port. The SMT build
+(`oss`) is unchanged: `https://sso.shumati.cn/#/authorize`, `https://api.shumati.cn`, redirect URI
+`videoagents://shumati.cn`, top-up at `https://console.shumati.cn/#/wallet`.
+
 ### Python runtime
 
 The Python runtime and Electron application are versioned independently. Runtimes are installed under the user data directory at `python-runtimes/versions/<version>/` and selected through `active.json`. Startup never checks for updates when a valid runtime exists; the index is read only on first installation or when the user chooses the manual Python update menu item. Package size, SHA-256, platform, architecture, version, and executable containment are validated before activation. `VIDEOAGENTS_PYTHON` remains an explicit development and diagnostics override.

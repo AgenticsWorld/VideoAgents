@@ -15,7 +15,10 @@ const TRUSTED_API_ORIGINS = new Set([
 export interface ServiceRegion {
   environment: ServiceEnvironment
   distribution: 's3' | 'oss'
+  /** Origin of the browser sign-in page. */
   ssoOrigin: string
+  /** Sign-in page URL that the PKCE query is appended to. */
+  authorizeUrl: string
   apiOrigin: string
   openrouterWrapperUrl: string
   redirectUri: string
@@ -52,6 +55,36 @@ export class AgenticsApiError extends Error {
   }
 }
 
+// AGT (s3) production signs in on the videoagents.cc website (/authorize/, a path route) and calls back to
+// videoagents://videoagents.cc. aw-service accepts both that and the older videoagents://agentics.world for
+// this client; token exchange and every API call stay on api.agentics.world.
+const VIDEOAGENTS_LOGIN_ORIGIN = 'https://videoagents.cc'
+const VIDEOAGENTS_REDIRECT_URI = 'videoagents://videoagents.cc'
+
+/**
+ * Validate VIDEOAGENTS_LOGIN_ORIGIN, which replaces the AGT sign-in page origin (to test a local or staging copy of
+ * the website). Only an origin is accepted: https, or http://localhost / http://127.0.0.1 with an explicit port.
+ */
+export function loginOriginOverride(value: string | undefined): string | undefined {
+  const raw = value?.trim()
+  if (!raw) return undefined
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error(`Invalid VIDEOAGENTS_LOGIN_ORIGIN: ${raw}`)
+  }
+  const local = url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
+  if (url.protocol !== 'https:' && !(local && url.port)) {
+    throw new Error('VIDEOAGENTS_LOGIN_ORIGIN must be https, or http://localhost or http://127.0.0.1 with a port')
+  }
+  if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')
+      || /[?#]/.test(raw)) {
+    throw new Error(`VIDEOAGENTS_LOGIN_ORIGIN must be an origin without a path: ${raw}`)
+  }
+  return url.origin
+}
+
 export function serviceRegion(build: BuildInfo): ServiceRegion {
   const requested = process.env.VIDEOAGENTS_DISTRIBUTION
   const distribution = requested === 'oss' || requested === 's3'
@@ -75,6 +108,7 @@ export function serviceRegion(build: BuildInfo): ServiceRegion {
       environment: 'production',
       distribution,
       ssoOrigin: 'https://sso.shumati.cn',
+      authorizeUrl: 'https://sso.shumati.cn/#/authorize',
       apiOrigin: configuredApiOrigin || 'https://api.shumati.cn',
       openrouterWrapperUrl: 'https://wrapper.shumati.cn/wrapper/openrouter',
       redirectUri: 'videoagents://shumati.cn',
@@ -88,22 +122,29 @@ export function serviceRegion(build: BuildInfo): ServiceRegion {
     : (configuredApiOrigin === 'https://devapi.agentics.world'
       || (!configuredApiOrigin && (build.channel === 'local' || build.channel === 'dev'))
       ? 'dev' : 'production')
-  const endpoints = environment === 'dev' ? {
-    apiOrigin: 'https://devapi.agentics.world',
-    ssoOrigin: 'https://devsso.agentics.world',
-  } : {
-    apiOrigin: 'https://api.agentics.world',
-    ssoOrigin: 'https://sso.agentics.world',
-  }
-  if (configuredApiOrigin && configuredApiOrigin !== endpoints.apiOrigin) {
+  const apiOrigin = environment === 'dev' ? 'https://devapi.agentics.world' : 'https://api.agentics.world'
+  if (configuredApiOrigin && configuredApiOrigin !== apiOrigin) {
     throw new Error(`Agentics API origin does not match the ${environment} environment`)
+  }
+  // Production (or an explicit VIDEOAGENTS_LOGIN_ORIGIN) signs in on the videoagents.cc website; the development
+  // service keeps the devsso.agentics.world hash route and its original redirect URI.
+  const loginOrigin = loginOriginOverride(process.env.VIDEOAGENTS_LOGIN_ORIGIN)
+    || (environment === 'production' ? VIDEOAGENTS_LOGIN_ORIGIN : undefined)
+  const signIn = loginOrigin ? {
+    ssoOrigin: loginOrigin,
+    authorizeUrl: `${loginOrigin}/authorize/`,
+    redirectUri: VIDEOAGENTS_REDIRECT_URI,
+  } : {
+    ssoOrigin: 'https://devsso.agentics.world',
+    authorizeUrl: 'https://devsso.agentics.world/#/authorize',
+    redirectUri: 'videoagents://agentics.world',
   }
   return {
     environment,
     distribution,
-    ...endpoints,
-    openrouterWrapperUrl: `${endpoints.apiOrigin}/wrapper/openrouter`,
-    redirectUri: 'videoagents://agentics.world',
+    apiOrigin,
+    ...signIn,
+    openrouterWrapperUrl: `${apiOrigin}/wrapper/openrouter`,
   }
 }
 
@@ -125,7 +166,7 @@ export function authorizationUrl(region: ServiceRegion, session: PkceSession): s
     code_challenge_method: 'S256',
     state: session.state,
   })
-  return `${region.ssoOrigin}/#/authorize?${query.toString()}`
+  return `${region.authorizeUrl}?${query.toString()}`
 }
 
 export function parseAuthorizationCallback(

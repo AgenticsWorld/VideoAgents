@@ -39,6 +39,10 @@ WebUI 使用 `npm run dev:web`（实际启动 Python Web 网关）；桌面客�
 
 也可以完全通过 Makefile 操作桌面端：首次安装依赖使用 `make desktop-install`，开发启动使用 `make desktop-dev`（或 `make desktop-run`），只编译使用 `make desktop-build`；`make desktop-runtime` 使用当前 Git 短 hash 构建独立 Python ZIP，产物写入 `apps/desktop/.runtime-packages/`。`make desktop` 只生成不含 Python 的客户端安装包，产物写入 `apps/desktop/release/`。
 
+### 桌面端登录
+
+桌面客户端用浏览器登录（OAuth2 授权码 + PKCE），回调走 `videoagents://` 深链接。AGT 版（`distribution` 为 `s3`）正式环境打开 `https://videoagents.cc/authorize/`，回调地址 `videoagents://videoagents.cc`；换 token 与全部 API 调用仍走 `https://api.agentics.world`，充值打开 `https://videoagents.cc/account/#wallet`。开发服务（`make desktop-dev`、`dev`/`local` 渠道构建，或 `VIDEOAGENTS_SERVICE_ENV=dev`）仍用 `https://devsso.agentics.world/#/authorize` 与 `https://devapi.agentics.world`，回调地址 `videoagents://agentics.world`。`VIDEOAGENTS_LOGIN_ORIGIN` 可把 AGT 版的登录页换成别的站点副本（只认 `https://` 源，或带端口的 `http://localhost` / `http://127.0.0.1`），用于本地测试官网。SMT 版（`oss`）不变：`https://sso.shumati.cn/#/authorize`、`https://api.shumati.cn`，回调 `videoagents://shumati.cn`，充值 `https://console.shumati.cn/#/wallet`。
+
 ### Python 运行时
 
 Python 运行时与 Electron 应用完全分开版本化。运行时写入用户数据目录的 `python-runtimes/versions/<version>/`，通过 `active.json` 激活。已有可用环境时启动过程不会访问版本索引；仅首次缺少环境，或用户从桌面菜单选择“检查并更新 Python 环境”时才检查最新版本。下载过程校验大小、SHA-256、平台、架构、版本和可执行路径。开发/诊断时仍可用 `VIDEOAGENTS_PYTHON` 显式覆盖。
