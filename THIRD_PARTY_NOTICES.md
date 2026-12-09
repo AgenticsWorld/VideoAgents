@@ -36,13 +36,18 @@ Arseny Kapoulkine; the license header is kept in the file) and the glTF build of
 Draco WebAssembly decoder `addons/libs/draco/gltf/` (Google Draco, Apache License 2.0,
 https://github.com/google/draco; see `addons/libs/draco/README.md`).
 
-The WebUI theme (`apps/web/static/va-theme.css`) bundles the Latin subsets of two variable fonts, unmodified,
-taken from the Fontsource npm packages `@fontsource-variable/inter-tight@5.3.1` and
+The WebUI theme (`apps/web/static/va-theme.css`) bundles the Latin subsets of three variable fonts, unmodified.
+Two are taken from the Fontsource npm packages `@fontsource-variable/inter-tight@5.3.1` and
 `@fontsource-variable/jetbrains-mono@5.3.1`: Inter Tight (Copyright 2022 The Inter Project Authors,
 https://github.com/rsms/inter-tight) as `fonts/inter-tight-latin-wght-normal.woff2` and JetBrains Mono (Copyright 2020
 The JetBrains Mono Project Authors, https://github.com/JetBrains/JetBrainsMono) as
-`fonts/jetbrains-mono-latin-wght-normal.woff2`, both under the SIL Open Font License 1.1. The license texts are kept in
-`apps/web/static/fonts/OFL-InterTight.txt` and `apps/web/static/fonts/OFL-JetBrainsMono.txt`.
+`fonts/jetbrains-mono-latin-wght-normal.woff2`. The third is Jura (Copyright 2019 The Jura Project Authors,
+https://github.com/ossobuffo/jura) as `fonts/jura-latin-wght-normal.woff2`, taken from the Fontsource CDN
+(`jura:vf@latest`, downloaded 2026-12-09). All three are under the SIL Open Font License 1.1. The license texts are
+kept in `apps/web/static/fonts/OFL-InterTight.txt`, `OFL-JetBrainsMono.txt` and `OFL-Jura.txt`. The theme also bundles
+Noto Emoji (Copyright 2013 Google LLC, https://github.com/googlefonts/noto-emoji), the monochrome emoji font,
+unmodified, as `fonts/noto-emoji-400-normal.woff2` from the Fontsource npm package `@fontsource/noto-emoji@5.3.3`,
+under the SIL Open Font License 1.1 (`apps/web/static/fonts/OFL-NotoEmoji.txt`).
 
 The scene world viewer bundles Spark (`@sparkjsdev/spark`, MIT, Copyright © 2025
 World Labs Technologies, Inc.) to render Gaussian-splat worlds (`.spz`) in the browser.

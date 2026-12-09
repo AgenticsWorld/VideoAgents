@@ -202,30 +202,28 @@ async function loginOnce(region: ServiceRegion): Promise<LoginResult> {
   const text = LOGIN_TEXT[language]
   authWindow = new BrowserWindow({
     width: 520, height: 340, resizable: false, minimizable: false, maximizable: false,
-    title: text.title, backgroundColor: '#0b0c0e',
+    title: text.title, backgroundColor: '#131417',
     webPreferences: {nodeIntegration: false, contextIsolation: true, sandbox: true},
   })
-  // Same look as the web UI (apps/web/static/va-theme.css): graphite device panel, mono label, blue keycap.
+  // Same look as the web UI (apps/web/static/va-theme.css): flat plate with a strong rule, dot grille, solid blue button.
   const html = `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
   <style>
   html,body{height:100%}
-  body{margin:0;padding:14px;box-sizing:border-box;background:#0b0c0e;color:#d5d8dd;
+  body{margin:0;padding:14px;box-sizing:border-box;color:#d8dadd;
+    background:#131417 radial-gradient(circle,#24262c 0 1px,transparent 1.5px) 0 0/14px 14px;
     font:14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-  main{box-sizing:border-box;height:100%;padding:24px 30px 20px;text-align:center;background:#18191d;border:1px solid #3a3d44;
-    border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -16px rgba(0,0,0,.8);display:flex;flex-direction:column;align-items:center}
-  .lbl{display:flex;align-items:center;gap:8px;font:10.5px ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.08em;
-    text-transform:uppercase;color:#9a9ea6;margin:0 0 18px}
-  .led{width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#dfe6ff 0 18%,#5b7bff 40%,#1f4bff 70%);
-    box-shadow:0 0 7px rgba(31,75,255,.55)}
-  h1{font-size:20px;font-weight:650;color:#eceef1;margin:0 0 12px}
-  p{color:#9a9ea6;line-height:1.7;margin:0 0 22px}
-  a.key{display:inline-block;min-width:120px;box-sizing:border-box;padding:10px 26px;border-radius:7px;border:1px solid #1235c4;
-    background:linear-gradient(180deg,#4b6eff 0%,#2552ff 55%,#1c45f0 100%);color:#fff;text-decoration:none;font-weight:600;
-    text-shadow:0 -1px 0 rgba(0,0,0,.25);box-shadow:0 2px 0 #1235c4,0 3px 0 #0b2699,0 8px 14px -6px rgba(31,75,255,.6),inset 0 1px 0 rgba(255,255,255,.35)}
-  a.key:hover{background:linear-gradient(180deg,#5a7bff 0%,#315cff 55%,#2650fa 100%)}
-  a.key:active{transform:translateY(2px);box-shadow:0 0 0 #1235c4,0 1px 0 #0b2699,0 3px 6px -4px rgba(31,75,255,.6),inset 0 1px 0 rgba(255,255,255,.25)}
-  a.skip{display:block;color:#8d9199;text-decoration:none;padding:6px;margin:14px auto 0;width:max-content;font-size:13px}
-  a.skip:hover{color:#d5d8dd}
+  main{box-sizing:border-box;height:100%;padding:26px 30px 20px;text-align:center;border:1px solid #555962;border-radius:4px;
+    background:#1b1c20;
+    display:flex;flex-direction:column;align-items:center}
+  .lbl{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6f9bff;margin:0 0 18px}
+  .led{width:7px;height:7px;border-radius:50%;background:#6f9bff}
+  h1{font-size:20px;font-weight:600;color:#f1f2f3;margin:0 0 12px}
+  p{color:#8f939b;line-height:1.7;margin:0 0 22px}
+  a.key{display:inline-block;min-width:120px;box-sizing:border-box;padding:10px 26px;border-radius:4px;border:1px solid #2f66ff;
+    background:#2f66ff;color:#fff;text-decoration:none;font-weight:600}
+  a.key:hover{background:#4276ff;border-color:#4276ff}
+  a.skip{display:block;color:#8f939b;text-decoration:none;padding:6px;margin:14px auto 0;width:max-content;font-size:13px}
+  a.skip:hover{color:#f1f2f3;text-decoration:underline;text-decoration-color:#6f9bff;text-underline-offset:4px}
   </style>
   <main><div class="lbl"><span class="led"></span>${escapeHtml(new URL(region.ssoOrigin).host)}</div>
   <h1>${text.heading}</h1>
@@ -393,15 +391,15 @@ async function showRuntimeProgress(
   if (runtimeProgressWindow && !runtimeProgressWindow.isDestroyed()) return
   runtimeProgressWindow = new BrowserWindow({
     width: 520, height: 230, resizable: false, minimizable: false, maximizable: false,
-    closable: false, title: windowTitle, backgroundColor: '#18191d',
+    closable: false, title: windowTitle, backgroundColor: '#1b1c20',
     webPreferences: {nodeIntegration: false, contextIsolation: true, sandbox: true},
   })
   const language = options.language || 'zh'
   const html = `<!doctype html><html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"><meta charset="utf-8"><style>
-    body{margin:0;background:#18191d;color:#d5d8dd;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-    main{padding:34px}h2{font-size:18px;font-weight:650;color:#eceef1;margin:0 0 18px}p{color:#9a9ea6;height:22px;margin:0 0 14px}
-    progress{width:100%;height:12px;accent-color:#1f4bff}small{display:block;color:#767a83;margin-top:12px}
-    #stats{color:#8d9199;font:12px ui-monospace,"SF Mono",Menlo,Consolas,monospace;height:16px;margin:8px 0 0;font-variant-numeric:tabular-nums}
+    body{margin:0;background:#1b1c20;color:#d8dadd;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+    main{padding:34px}h2{font-size:18px;font-weight:600;color:#f1f2f3;margin:0 0 18px}p{color:#8f939b;height:22px;margin:0 0 14px}
+    progress{width:100%;height:12px;accent-color:#2f66ff}small{display:block;color:#8f939b;margin-top:12px}
+    #stats{color:#8f939b;font-size:12px;height:16px;margin:8px 0 0;font-variant-numeric:tabular-nums}
   </style><main><h2>${title}</h2><p id="message">${options.message ?? '正在检查更新…'}</p>
   <progress id="progress" max="100"></progress><div id="stats"></div><small>${note}</small></main>`
   await runtimeProgressWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
@@ -709,7 +707,7 @@ async function openAppWindow(): Promise<BrowserWindow> {
     : {}
   const created = new BrowserWindow({
     width: 1440, height: 920, minWidth: 980, minHeight: 680, ...position,
-    backgroundColor: '#111215', title: 'VideoAgents',
+    backgroundColor: '#131417', title: 'VideoAgents',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false, contextIsolation: true, sandbox: true

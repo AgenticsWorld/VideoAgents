@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>后期处理 · VideoAgents</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%273%27%20y%3D%274%27%20width%3D%2718%27%20height%3D%2716%27%20rx%3D%273%27%20fill%3D%27%231f4bff%27%2F%3E%3Cpath%20d%3D%27M7%208v8M12%208v8M17%208v8%27%20stroke%3D%27%230b0c0e%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%2F%3E%3Crect%20x%3D%275.4%27%20y%3D%2712.5%27%20width%3D%273.2%27%20height%3D%272.4%27%20rx%3D%27.6%27%20fill%3D%27%230b0c0e%27%2F%3E%3Crect%20x%3D%2710.4%27%20y%3D%279%27%20width%3D%273.2%27%20height%3D%272.4%27%20rx%3D%27.6%27%20fill%3D%27%230b0c0e%27%2F%3E%3Crect%20x%3D%2715.4%27%20y%3D%2711%27%20width%3D%273.2%27%20height%3D%272.4%27%20rx%3D%27.6%27%20fill%3D%27%230b0c0e%27%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%273%27%20y%3D%274%27%20width%3D%2718%27%20height%3D%2716%27%20rx%3D%273%27%20fill%3D%27%232f66ff%27%2F%3E%3Cpath%20d%3D%27M7%208v8M12%208v8M17%208v8%27%20stroke%3D%27%230b0c0e%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%2F%3E%3Crect%20x%3D%275.4%27%20y%3D%2712.5%27%20width%3D%273.2%27%20height%3D%272.4%27%20rx%3D%27.6%27%20fill%3D%27%230b0c0e%27%2F%3E%3Crect%20x%3D%2710.4%27%20y%3D%279%27%20width%3D%273.2%27%20height%3D%272.4%27%20rx%3D%27.6%27%20fill%3D%27%230b0c0e%27%2F%3E%3Crect%20x%3D%2715.4%27%20y%3D%2711%27%20width%3D%273.2%27%20height%3D%272.4%27%20rx%3D%27.6%27%20fill%3D%27%230b0c0e%27%2F%3E%3C%2Fsvg%3E">
 <script src="/static/i18n/i18n.js"></script>
 <script src="/static/voice-input.js?v=20261209-va" data-voice-input="1"></script>
 <script src="/static/edit-popup.js?v=20261209-va"></script>
@@ -303,7 +303,7 @@ table.tb input.f{width:100%}
 /* 动效短片(cv-mode,2026-10-20):画面由代码渲染——分镜剪辑与画面 / 包装类处方收起,只留「音效与声音」 */
 .cv-mode #cutsec,.cv-mode .acc[data-sec="fill"],.cv-mode .acc[data-sec="grade"],.cv-mode .acc[data-sec="vfx"],.cv-mode .acc[data-sec="pack"]{display:none!important}
 </style>
-<link rel="stylesheet" href="/static/va-theme.css?v=20261209">
+<link rel="stylesheet" href="/static/va-theme.css?v=20261209f">
 </head>
 <body>
 <header>
@@ -316,7 +316,7 @@ table.tb input.f{width:100%}
   <button id="reload">刷新</button>
 </header>
 <div id="eps"></div>
-<div id="cv-note" style="display:none;padding:8px 16px;font-size:12.5px;background:rgba(74,109,255,.10);border-bottom:1px solid var(--border);color:var(--text)"><span>动效短片的画面由代码逐帧渲染:改画面或时长请到「🖥️ 代码预览」页对时刻写注释,修改师改代码后只重渲改动段;本页只开放「音效与声音」处方,成片由宿主 codevideo.py master 出。</span> <a id="cv-note-link" href="/preview/code">打开代码预览 ↗</a></div>
+<div id="cv-note" style="display:none;padding:8px 16px;font-size:12.5px;background:rgba(111,155,255,.10);border-bottom:1px solid var(--border);color:var(--text)"><span>动效短片的画面由代码逐帧渲染:改画面或时长请到「🖥️ 代码预览」页对时刻写注释,修改师改代码后只重渲改动段;本页只开放「音效与声音」处方,成片由宿主 codevideo.py master 出。</span> <a id="cv-note-link" href="/preview/code">打开代码预览 ↗</a></div>
 <div id="work"><div class="empty" style="grid-column:1/-1">加载中…</div></div>
 <div id="foot"></div>
 
