@@ -1,0 +1,352 @@
+/*
+ * VideoAgents client theme — the dark "device" side of the videoagents.cc look.
+ *
+ * The :root block below mirrors 15-videoagentscc/design/tokens.css (the website's design tokens). Change a value
+ * there and here together. The rest of this file maps the client's legacy variables (--bg, --panel, --accent, …)
+ * onto those tokens and styles the shared components: graphite bodies, light-grey text, one signal blue for
+ * everything live, keycap buttons, recessed wells, hairline panels, LED status dots.
+ *
+ * Every page links this file after its own inline <style>, so equal-specificity rules here win. Keep layout and
+ * spacing to the pages; this file changes surfaces, colour and type. Fonts: Inter Tight / JetBrains Mono (latin,
+ * variable, OFL 1.1, see fonts/OFL-*.txt); CJK and other scripts fall back to the system fonts in --va-font.
+ */
+@font-face {
+  font-family: 'Inter Tight Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(fonts/inter-tight-latin-wght-normal.woff2) format('woff2-variations'), url(fonts/inter-tight-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2-variations'), url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---- tokens: copy of 15-videoagentscc/design/tokens.css ---- */
+:root {
+  /* paper and panels (light) */
+  --va-paper: #e9eaec;          /* page */
+  --va-panel: #f3f3f4;          /* tiles, cards */
+  --va-panel-2: #fafafa;        /* raised highlight */
+  --va-white: #ffffff;
+  --va-line: #cdd0d5;           /* hairline */
+  --va-line-2: #b4b8bf;         /* stronger rule */
+  --va-mute: #767a83;           /* secondary text */
+  --va-mute-2: #9a9ea6;         /* tertiary text */
+  --va-ink: #0f1013;            /* text, rivets */
+
+  /* device bodies (dark) */
+  --va-coal: #0b0c0e;           /* top bar, footer */
+  --va-graphite: #18191d;       /* device body */
+  --va-graphite-2: #222429;     /* raised dark */
+  --va-graphite-3: #2d3036;     /* dark keycap */
+  --va-steel: #3a3d44;          /* dark hairline */
+  --va-fog: #c9ccd2;            /* text on dark */
+
+  /* signal blue */
+  --va-blue: #1f4bff;
+  --va-blue-hi: #4a6dff;
+  --va-blue-deep: #0b2fd0;
+  --va-blue-ink: #0a1f8f;
+  --va-blue-tint: #e2e8ff;
+  --va-blue-glow: rgba(31, 75, 255, 0.55);
+
+  /* LCD (blue backlight) */
+  --va-lcd: #050a1c;
+  --va-lcd-2: #0a1433;
+  --va-lcd-text: #9fb4ff;
+  --va-lcd-hot: #e6ecff;
+
+  /* type */
+  --va-font: 'Inter Tight Variable', 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans', 'Microsoft YaHei', 'Apple SD Gothic Neo', 'Noto Sans', 'Noto Sans Arabic', sans-serif;
+  --va-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --va-dot: 'Doto Variable', 'Doto', var(--va-mono);
+
+  /* geometry */
+  --va-r-tile: 3px;
+  --va-r-key: 7px;
+  --va-r-device: 20px;
+  --va-max: 1240px;
+  --va-gutter: 24px;
+
+  /* physical surfaces */
+  --va-emboss: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(0, 0, 0, 0.05),
+    0 1px 1px rgba(0, 0, 0, 0.06), 0 10px 24px -14px rgba(0, 0, 0, 0.22);
+  --va-well: inset 0 2px 3px rgba(0, 0, 0, 0.12), inset 0 0 0 1px rgba(0, 0, 0, 0.07), 0 1px 0 rgba(255, 255, 255, 0.9);
+  --va-well-dark: inset 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.06);
+  --va-key-face: linear-gradient(180deg, #ffffff 0%, #f1f2f4 55%, #e6e7ea 100%);
+  --va-key-edge: 0 2px 0 #b9bdc4, 0 3px 0 #a3a7af, 0 6px 10px -4px rgba(0, 0, 0, 0.3), inset 0 1px 0 #fff;
+  --va-key-blue-face: linear-gradient(180deg, #4b6eff 0%, #2552ff 55%, #1c45f0 100%);
+  --va-key-blue-edge: 0 2px 0 #1235c4, 0 3px 0 #0b2699, 0 8px 14px -6px rgba(31, 75, 255, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --va-key-dark-face: linear-gradient(180deg, #34373e 0%, #272a30 55%, #1f2126 100%);
+  --va-key-dark-edge: 0 2px 0 #0d0e10, 0 3px 0 #000, 0 6px 10px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --va-led-on: radial-gradient(circle at 40% 35%, #dfe6ff 0 18%, #5b7bff 40%, #1f4bff 70%);
+  --va-led-off: radial-gradient(circle at 40% 35%, #8b8f97 0 15%, #4b4e55 60%, #2d2f34 100%);
+
+  --va-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ---- client-only additions (derived from the tokens) ---- */
+:root {
+  --va-key-dark-face-hi: linear-gradient(180deg, #3d4048 0%, #2f3239 55%, #25282d 100%);
+  --va-key-dark-press: 0 0 0 #0d0e10, 0 1px 0 #000, 0 2px 4px -2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --va-key-blue-face-hi: linear-gradient(180deg, #5a7bff 0%, #315cff 55%, #2650fa 100%);
+  --va-key-blue-press: 0 0 0 #1235c4, 0 1px 0 #0b2699, 0 3px 6px -4px rgba(31, 75, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  --va-well-bg: #0e0f12;
+  --va-led-green: radial-gradient(circle at 40% 35%, #e3fbe9 0 15%, #6fd39b 42%, #2c7d52 78%);
+  --va-led-red: radial-gradient(circle at 40% 35%, #ffe3e1 0 15%, #ee7b76 42%, #a83934 78%);
+  --va-led-yellow: radial-gradient(circle at 40% 35%, #fff4d6 0 15%, #e6c25e 42%, #9a7a22 78%);
+  --va-panel-lift: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --va-msg-user: #18266e;           /* the user's chat bubble: deep signal blue */
+  --va-pop: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 48px -12px rgba(0, 0, 0, 0.75);
+}
+
+/* ---- legacy variables used by every page and widget, remapped onto the tokens ---- */
+:root {
+  --bg: #111215;                    /* between coal and graphite */
+  --panel: var(--va-graphite);
+  --panel2: var(--va-graphite-2);
+  --panel3: var(--va-graphite-3);
+  --border: var(--va-steel);
+  --border2: #474a52;
+  --text: #d5d8dd;                  /* fog, a step brighter for long reading */
+  --dim: #8d9199;
+  --faint: #5d6169;
+  --accent: var(--va-blue-hi);      /* signal blue, lifted for contrast on graphite */
+  --link: #7f97ff;
+  --purple: var(--va-lcd-text);     /* the old purple becomes an LCD blue */
+  --cyan: #67b0ff;
+  --orange: #d9925a;
+  /* state colours keep their meaning, a little desaturated so blue stays dominant */
+  --green: #5bbf8a;
+  --red: #e06c6c;
+  --yellow: #dcb553;
+  /* preview_script line types */
+  --c-dlg: var(--yellow);
+  --c-narr: var(--va-lcd-text);
+  --c-silent: var(--va-steel);
+  /* preview_post lane colours: the old accent blue follows the accent */
+  --l-pic: var(--accent);
+  --mono: var(--va-mono);
+  /* new helpers for pages and widgets */
+  --on-accent: #fff;                /* text on signal blue */
+  --sel: #1a2348;                   /* selected row: signal blue over graphite */
+  --well: var(--va-well-bg);
+}
+
+/* ---- base ---- */
+html { scrollbar-color: var(--va-graphite-3) transparent; }
+* { scrollbar-width: thin; }
+body { font-family: var(--va-font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; }
+::selection { background: rgba(31, 75, 255, 0.45); color: #fff; }
+button, input, select, textarea { font-family: inherit; }
+input, select, textarea { color-scheme: dark; accent-color: var(--va-blue); }
+code, pre, kbd, samp, .mono, .num, .toolchip, #soul-view, .eng-cmd, .eng-log, #joblog, .log { font-family: var(--va-mono); }
+:focus-visible { outline: 2px solid var(--va-blue-hi); outline-offset: 2px; }
+
+/* ---- top bar: near-black device strip with small mono labels ---- */
+header {
+  background: var(--va-coal);
+  border-bottom-color: #000;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+header h1 { font-weight: 650; letter-spacing: 0.005em; color: #e7e9ec; white-space: nowrap; }
+header label { white-space: nowrap; font-size: 11px !important; }
+header h1 svg { color: var(--va-blue-hi); }
+header label, header .lbl, header a.back, a.back, #agent-list .cat, #right h2, #app-foot {
+  font-family: var(--va-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+header a.back, a.back { font-size: 11px; background: var(--va-graphite-2); border-color: #000; box-shadow: var(--va-key-dark-edge); border-radius: var(--va-r-key); }
+header a.back:hover, a.back:hover { color: #fff; border-color: #000; background: var(--va-graphite-3); }
+#agent-list .cat { font-size: 10.5px; color: var(--va-mute-2); }
+#right h2 { font-size: 10.5px; color: var(--va-mute-2); }
+
+/* ---- buttons: dark keycaps; primary actions are the blue key ---- */
+button {
+  background: var(--va-key-dark-face);
+  color: var(--text);
+  border: 1px solid #0f1013;
+  border-radius: var(--va-r-key);
+  box-shadow: var(--va-key-dark-edge);
+  transition: transform 0.06s var(--va-ease), box-shadow 0.06s var(--va-ease), background 0.12s var(--va-ease);
+}
+button:hover:where(:not(:disabled)) { background: var(--va-key-dark-face-hi); border-color: #0f1013; color: #fff; }
+.wb-panel button { background: var(--va-key-dark-face); border-color: #0f1013; border-radius: 6px; }
+.wb-panel button:hover { background: var(--va-key-dark-face-hi); }
+button:active:where(:not(:disabled)) { transform: translateY(2px); box-shadow: var(--va-key-dark-press); }
+button:disabled { box-shadow: var(--va-key-dark-press); transform: none; }
+a.hdr-icon, #preview-btn { color: var(--va-blue-hi); }
+a.hdr-icon {
+  background: var(--va-key-dark-face);
+  border-color: #0f1013;
+  border-radius: var(--va-r-key);
+  box-shadow: var(--va-key-dark-edge);
+}
+a.hdr-icon:hover { background: var(--va-key-dark-face-hi); border-color: #0f1013; color: #7f97ff; }
+a.hdr-icon:active { transform: translateY(2px); box-shadow: var(--va-key-dark-press); }
+
+button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+#edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri {
+  background: var(--va-key-blue-face);
+  border-color: #1235c4;
+  color: var(--on-accent);
+  box-shadow: var(--va-key-blue-edge);
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
+  font-weight: 600;
+}
+button.primary:hover, button.pri:hover, .signbtn.pri:hover, button.pub:hover, #eps #ep-submit:hover:not(:disabled), #submit:hover,
+#gn-ok:hover, #gs-ok:hover, #ar-ok:hover, #pw-ok:hover, #pw-peers-ok:hover,
+#edit-popup button.ep-send:hover, .fa-pop button.fa-ok:hover, #npcsw-pop button.pri:hover {
+  background: var(--va-key-blue-face-hi);
+  border-color: #1235c4;
+  color: #fff;
+}
+button.primary:active:not(:disabled), button.pri:active:not(:disabled), .signbtn.pri:active:not(:disabled), button.pub:active:not(:disabled),
+#eps #ep-submit:active:not(:disabled), #submit:active, #edit-popup button.ep-send:active, .fa-pop button.fa-ok:active,
+#npcsw-pop button.pri:active, #gn-ok:active, #gs-ok:active, #ar-ok:active, #pw-ok:active, #pw-peers-ok:active {
+  transform: translateY(2px);
+  box-shadow: var(--va-key-blue-press);
+}
+button.primary:disabled, button.pri:disabled, .signbtn.pri:disabled, #eps #ep-submit:disabled {
+  color: rgba(255, 255, 255, 0.75);
+  box-shadow: var(--va-key-blue-press);
+}
+
+/* selected keys in a row or switch: lit blue and pressed in */
+#eps button.on, .style-chip.on, .sty-chip.on, #tools button.on, .rg-cat.on, .gv-bar button.on, table.ml td.play button.on,
+#ar-modal .cats button.on, #pm-pager button.on, .sg-presets button.active {
+  background: var(--va-key-blue-face);
+  border-color: #1235c4;
+  color: var(--on-accent);
+  box-shadow: var(--va-key-blue-press);
+  transform: translateY(1px);
+}
+.style-chip, .sty-chip { border-radius: var(--va-r-key); }
+
+/* buttons that are deliberately flat (inside switches, menus, list rows, close / info glyphs) */
+.pm-seg button, .tabs button, #tabs button, button.pill.menu, #pillmenu button, #nav .nv, #files .f, .cpid, .np-more,
+#ar-modal .assets .ast, #ui-tpl .tpl, .modal .info-btn, #autoBox .infobtn, #detail .close, #edit-popup .ep-close, .fa-chip .fa-x {
+  box-shadow: none;
+  transform: none;
+}
+.cpid:hover, .np-more:hover { background: transparent; }
+:is(.pm-seg button, .tabs button, #tabs button, button.pill.menu, #pillmenu button, #nav .nv, #files .f, .cpid, .np-more,
+#ar-modal .assets .ast, #ui-tpl .tpl, .modal .info-btn, #autoBox .infobtn, #detail .close, #edit-popup .ep-close, .fa-chip .fa-x):active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+.pm-seg button:not(.on), .tabs button:not(.on):not(.active), #tabs button:not(.on):not(.active), #pillmenu button { background: transparent; }
+
+/* ---- form fields: recessed wells ---- */
+:is(input:is([type=text], [type=password], [type=number], [type=search], [type=email], [type=url], [type=tel], :not([type])), select, textarea),
+header select, #search, #input, #voice-model, #style-search, .wb-panel select {
+  background-color: var(--va-well-bg);
+  color: var(--text);
+  border: 1px solid #08090b;
+  border-radius: var(--va-r-key);
+  box-shadow: var(--va-well-dark);
+}
+:is(input:is([type=text], [type=password], [type=number], [type=search], [type=email], [type=url], [type=tel], :not([type])), select, textarea):focus,
+header select:focus, #search:focus, #input:focus, #voice-model:focus, #style-search:focus {
+  outline: none;
+  border-color: var(--va-blue);
+  box-shadow: var(--va-well-dark), 0 0 0 2px rgba(31, 75, 255, 0.35);
+}
+header select:hover { border-color: #08090b; background-color: #131418; }
+::placeholder { color: #61656d; }
+
+/* ---- panels, cards, menus, modals: steel hairline with a lit top edge ---- */
+.card, .doc, .notes, .np-type-desc, .gallery figure, .run, .msg.assistant { box-shadow: var(--va-panel-lift); }
+.box, .dropdown-box, .confirm-box, #pillmenu, #toast { box-shadow: var(--va-pop); }
+:is(.modal, [id$="-modal"], #np, #sd, #ui-tpl, #ui-confirm, #modal) .box { box-shadow: var(--va-pop); border-color: var(--va-steel); }
+.modal { background: rgba(4, 5, 7, 0.66); }
+.dropdown-box a:hover, .dd-sub:hover > a { background: var(--va-graphite-3); color: #fff; }
+.card > h2 { background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent); }
+#sidebar, #right, #list { box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.35); }
+
+/* list selection: the active row is lit, not just outlined */
+.agent.active, .item.active { background: var(--sel); border-left-color: var(--va-blue-hi); }
+.agent:hover, .item:hover { background: var(--va-graphite-2); }
+.agent.active:hover, .item.active:hover { background: var(--sel); }
+
+/* chat bubbles */
+.msg.user { border: 1px solid #22348f; color: #e6ebff; }
+.msg.user .meta { color: var(--va-lcd-text); }
+
+/* ---- tabs: segmented hardware switch ---- */
+.tabs {
+  background: var(--va-coal);
+  border-bottom: 1px solid #000;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
+  padding: 4px;
+  gap: 4px;
+}
+.tab { border-radius: 6px; border-bottom: 0; font-family: var(--va-font); }
+.tab:hover { background: rgba(255, 255, 255, 0.03); }
+.tab.active {
+  background: var(--va-key-dark-face);
+  color: #fff;
+  box-shadow: 0 1px 0 #000, inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.tab.active::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--va-led-on);
+  box-shadow: 0 0 6px var(--va-blue-glow);
+}
+
+/* .seg is a switch on the director / post pages; storyboard transition chips and live badges reuse the name */
+.seg:not(.trchain .seg, .player .seg), .pm-seg {
+  background: var(--va-coal);
+  border: 1px solid #000;
+  border-radius: var(--va-r-key);
+  box-shadow: var(--va-well-dark);
+  padding: 2px;
+  gap: 2px;
+}
+.seg:not(.trchain .seg) span { border-radius: 5px; }
+.seg span.on, .mon-edit .seg span.on, .pm-seg button.on {
+  background: var(--va-key-blue-face);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 0 #000;
+}
+.pm-seg button { border-radius: 5px; }
+.pm-seg button + button { border-inline-start: 0; }
+.seg span.now { background: none; box-shadow: none; }
+
+/* ---- status dots: LEDs ---- */
+.agent .dot { background: var(--va-led-off); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.agent .dot.busy, .run .st.running, #conn.ok, .dot.b, .pm-bkbtn .dot {
+  background: var(--va-led-on);
+  box-shadow: 0 0 6px var(--va-blue-glow);
+}
+.run .st.queued, .dot { background: var(--va-led-off); }
+.run .st.done, .dot.g { background: var(--va-led-green); box-shadow: 0 0 5px rgba(91, 191, 138, 0.45); }
+.run .st.error, #conn, .dot.r { background: var(--va-led-red); box-shadow: 0 0 5px rgba(224, 108, 108, 0.45); }
+.dot.y { background: var(--va-led-yellow); box-shadow: 0 0 5px rgba(220, 181, 83, 0.45); }
+/* the post page's lane dots are colour keys, not LEDs */
+.dot.pic { background: var(--l-pic); box-shadow: none; }
+.dot.pack { background: var(--l-pack); box-shadow: none; }
+.dot.snd { background: var(--l-snd); box-shadow: none; }
+
+/* ---- small parts ---- */
+.badge { border-radius: var(--va-r-tile); }
+#foot-issues-n.hot { color: var(--on-accent); }
+.res-bar { background: var(--va-well-bg); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
+.res-line .pct, .res-bal .amt, #res-updated, .run .tm, #app-ver, #pm-table .num { font-family: var(--va-mono); font-size: 0.92em; }
+table th { letter-spacing: 0.02em; }
+#lightbox { background: rgba(4, 5, 7, 0.92); }
