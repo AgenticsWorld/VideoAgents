@@ -12,9 +12,7 @@
   <a href="#quickstart"><strong>快速开始</strong></a> &middot;
   <a href="#works-with"><strong>支持的渠道</strong></a> &middot;
   <a href="https://github.com/AgenticsWorld/VideoAgents-Samples"><strong>示例项目</strong></a> &middot;
-  <a href="https://discord.gg/faaZCrWxCq"><strong>Discord</strong></a> &middot;
-  <a href="https://x.com/AgenticsWorld"><strong>X</strong></a> &middot;
-  <a href="https://agentics.world"><strong>官网</strong></a> &middot;
+  <a href="https://videoagents.cc"><strong>官网</strong></a> &middot;
   <a href="README.md"><strong>English</strong></a>
 </p>
 
@@ -22,7 +20,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 License" /></a>
   <a href="https://github.com/AgenticsWorld/VideoAgents/releases"><img src="https://img.shields.io/github/v/release/AgenticsWorld/VideoAgents" alt="Latest release" /></a>
   <a href="https://github.com/AgenticsWorld/VideoAgents/stargazers"><img src="https://img.shields.io/github/stars/AgenticsWorld/VideoAgents?style=flat" alt="Stars" /></a>
-  <a href="https://discord.gg/faaZCrWxCq"><img src="https://img.shields.io/badge/discord-join-7289da" alt="Discord" /></a>
 </p>
 
 <br/>
@@ -71,7 +68,7 @@ VideoAgents 是一套开源、文件驱动的多 Agent 视频生产系统，用�
 
 |                     | 支持                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 🤖 **执行引擎**     | Agentics（内置：随程序打包的 Pi，使用 Agentics 账号或本地 OpenAI 兼容模型）· Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
+| 🤖 **执行引擎**     | Agentics（内置：随程序打包的 Pi，使用 VideoAgents 账号或本地 OpenAI 兼容模型）· Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
 | 🖼 **图像**         | Agentics · OpenRouter · 火山引擎 · BytePlus · Fal · RunningHub · ComfyUI                                           |
 | 🎬 **视频**         | Agentics · OpenRouter · 火山引擎 · BytePlus · Fal · RunningHub · ComfyUI                                           |
 | 🎙 **语音 / TTS**   | Agentics · OpenRouter · 火山引擎 · ElevenLabs · MiniMax · ComfyUI                                                  |
@@ -317,8 +314,7 @@ CI 跑 `tests/` 全量：模块与流水线 CLI 回归、仓库完整性（JSON/
 
 ## 社区
 
-- [Discord](https://discord.gg/faaZCrWxCq) — 加入社群
-- [X](https://x.com/AgenticsWorld) — 关注更新与公告
+- [官网](https://videoagents.cc) — 下载、更新与账号
 - [GitHub Issues](https://github.com/AgenticsWorld/VideoAgents/issues) — 报告问题、提功能建议
 
 <br/>

@@ -12,9 +12,7 @@
   <a href="#quickstart"><strong>Quickstart</strong></a> &middot;
   <a href="#works-with"><strong>Works with</strong></a> &middot;
   <a href="https://github.com/AgenticsWorld/VideoAgents-Samples"><strong>Samples</strong></a> &middot;
-  <a href="https://discord.gg/faaZCrWxCq"><strong>Discord</strong></a> &middot;
-  <a href="https://x.com/AgenticsWorld"><strong>X</strong></a> &middot;
-  <a href="https://agentics.world"><strong>Website</strong></a> &middot;
+  <a href="https://videoagents.cc"><strong>Website</strong></a> &middot;
   <a href="README.zh-CN.md"><strong>中文</strong></a>
 </p>
 
@@ -22,7 +20,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 License" /></a>
   <a href="https://github.com/AgenticsWorld/VideoAgents/releases"><img src="https://img.shields.io/github/v/release/AgenticsWorld/VideoAgents" alt="Latest release" /></a>
   <a href="https://github.com/AgenticsWorld/VideoAgents/stargazers"><img src="https://img.shields.io/github/stars/AgenticsWorld/VideoAgents?style=flat" alt="Stars" /></a>
-  <a href="https://discord.gg/faaZCrWxCq"><img src="https://img.shields.io/badge/discord-join-7289da" alt="Discord" /></a>
 </p>
 
 <br/>
@@ -71,7 +68,7 @@ Bring your own engines and providers. Each modality is configured on its own, so
 
 |                         | Supported                                                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 🤖 **Agent engines**    | Agentics (built in: bundled Pi running on your Agentics account or a local OpenAI-compatible model) · Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
+| 🤖 **Agent engines**    | Agentics (built in: bundled Pi running on your VideoAgents account or a local OpenAI-compatible model) · Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
 | 🖼 **Image**            | Agentics · OpenRouter · Volcano Engine · BytePlus · Fal · RunningHub · ComfyUI                                                  |
 | 🎬 **Video**            | Agentics · OpenRouter · Volcano Engine · BytePlus · Fal · RunningHub · ComfyUI                                                  |
 | 🎙 **Voice / TTS**      | Agentics · OpenRouter · Volcano Engine · ElevenLabs · MiniMax · ComfyUI                                                         |
@@ -315,8 +312,7 @@ See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the full development guide 
 
 ## Community
 
-- [Discord](https://discord.gg/faaZCrWxCq) — join the community
-- [X](https://x.com/AgenticsWorld) — follow updates and announcements
+- [Website](https://videoagents.cc) — downloads, updates and your account
 - [GitHub Issues](https://github.com/AgenticsWorld/VideoAgents/issues) — bugs and feature requests
 
 <br/>
