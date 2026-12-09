@@ -678,7 +678,6 @@ window.I18N_DICT = {
 "搜索场景…": "Buscar cenários…",
 "搜索角色…": "Buscar personagens…",
 "搜索道具…": "Buscar adereços…",
-"数码体: VideoAgents": "Agentics: VideoAgents",
 "文本": "Texto",
 "文档": "Documentos",
 "方舟要求 reference_video 为公网 URL(base64 内联被拒):V2V 修复时参考视频自动上传对象存储并生成预签名链接,桶保持私有。": "O Ark exige que reference_video seja uma URL pública (base64 inline é rejeitado): na correção V2V, o vídeo de referência é enviado automaticamente ao object storage com link pré-assinado, mantendo o bucket privado.",

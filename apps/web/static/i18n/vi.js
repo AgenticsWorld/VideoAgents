@@ -678,7 +678,6 @@ window.I18N_DICT = {
 "搜索场景…": "Tìm bối cảnh…",
 "搜索角色…": "Tìm nhân vật…",
 "搜索道具…": "Tìm đạo cụ…",
-"数码体: VideoAgents": "Agentics: VideoAgents",
 "文本": "Văn bản",
 "文档": "Tài liệu",
 "方舟要求 reference_video 为公网 URL(base64 内联被拒):V2V 修复时参考视频自动上传对象存储并生成预签名链接,桶保持私有。": "Ark yêu cầu reference_video là URL công khai (base64 nội tuyến bị từ chối): khi sửa V2V, video tham chiếu tự động tải lên lưu trữ đối tượng và tạo liên kết ký sẵn, bucket vẫn giữ riêng tư.",

@@ -678,7 +678,6 @@ window.I18N_DICT = {
 "搜索场景…": "Cari scene…",
 "搜索角色…": "Cari karakter…",
 "搜索道具…": "Cari prop…",
-"数码体: VideoAgents": "Agentics: VideoAgents",
 "文本": "Teks",
 "文档": "Dokumen",
 "方舟要求 reference_video 为公网 URL(base64 内联被拒):V2V 修复时参考视频自动上传对象存储并生成预签名链接,桶保持私有。": "Ark mensyaratkan reference_video berupa URL publik (base64 inline ditolak): saat perbaikan V2V, video referensi otomatis diunggah ke penyimpanan objek dan dibuatkan tautan presigned, bucket tetap privat.",
