@@ -1,13 +1,20 @@
-"""Issue 反馈:Agent 运行中发现「宿主代码缺陷 / 需要宿主新增功能」时,整理成 issue
-自动发布到 GitHub(https://github.com/AgenticsWorld/VideoAgents/issues)。
+"""待提交清单:Agent 自研工具与宿主问题上报,整理成 issue 由用户确认后提交到 GitHub
+(https://github.com/AgenticsWorld/VideoAgents/issues)。
 
-链路:Agent 调 `code/report_issue.py`(用法由运行提示词在开关开启时注入)→ file_issue()
-脱敏 + 签名去重后落盘 data/.videoagents/issues/<id>.json(state=pending)。默认由用户在
-左下角「待提交问题」点「提交」(manual_url 预填 issues/new,GitHub 不支持匿名建 issue)→
-mark_submitted();显式设了环境变量 VIDEOAGENTS_GITHUB_TOKEN 时宿主直接经 API 发布
-(publish / run 收敛处 publish_pending 补发)。旁路故障一律静默,绝不影响主链路。
+三类条目(2026-12-10 起以「带代码的工具提交」取代原来的纯文字 issue 上报):
+- tool      Agent 自研的新工具(modules/agent_tools.py):当前版本在 3 次不同的运行里都通过后,
+            宿主在运行收尾处自动登记(sync_tool_candidates),正文带用途、用法、读写路径、试用证据与源码。
+- tool-fix  宿主普通工具的改好版本:Agent 经 `code/submit_tool.py fix` 登记,正文带复现说明与改后源码。
+- bug / feature  纯文字上报,只用于自研工具解决不了的宿主问题(内核、共享库、规约自相矛盾):
+            `code/submit_tool.py report`(旧入口 code/report_issue.py 保留为兼容垫片)。
 
-开关:state.json `issue_feedback`(默认开;2026-09-25 起无 UI 开关,是否提交由用户在「待提交问题」逐条决定)。
+链路:登记 → 脱敏 + 签名去重后落盘 data/.videoagents/issues/<id>.json(state=pending)。默认由用户在
+左下角「待提交工具」点「提交」(GitHub 不支持匿名建 issue):纯文字条目的链接预填标题与正文;工具条目正文带源码、
+超出链接长度上限,链接只预填标题,正文由客户端复制到剪贴板,用户粘贴 → mark_submitted()。
+显式设了环境变量 VIDEOAGENTS_GITHUB_TOKEN 时宿主直接经 API 发布(publish / run 收敛处 publish_pending 补发)。
+旁路故障一律静默,绝不影响主链路。
+
+开关:state.json `issue_feedback`(默认开;2026-09-25 起无 UI 开关,是否提交由用户在「待提交工具」逐条决定)。
 
 正文尾部元信息含服务版本(services.api.__version__)与客户端版本(桌面端经
 VIDEOAGENTS_CLIENT_VERSION 传入,否则记 web)。
@@ -41,10 +48,14 @@ STATE_PATH = RUNTIME_DIR / "state.json"
 REPO = "AgenticsWorld/VideoAgents"
 ISSUES_URL = f"https://github.com/{REPO}/issues"
 API = "https://api.github.com"
-KINDS = {"bug": "bug", "feature": "enhancement"}   # kind → GitHub 标签
+KINDS = {"bug": "bug", "feature": "enhancement",   # kind → GitHub 标签
+         "tool": "agent-tool", "tool-fix": "agent-tool-fix"}
+TOOL_KINDS = ("tool", "tool-fix")
+KIND_NAMES = {"bug": "宿主缺陷", "feature": "功能需求", "tool": "自研工具", "tool-fix": "工具修复"}
 BASE_LABEL = "agent-report"
 MAX_TITLE_CHARS = 120
 MAX_BODY_CHARS = 8000
+MAX_TOOL_BODY_CHARS = 60000  # 工具条目正文含源码;GitHub issue 正文上限 65536
 MAX_RECORDS = 200            # 本地台账上限,滚动删最旧的已发布/重复记录
 HTTP_TIMEOUT = 20
 MAX_ATTEMPTS = 5             # 单条自动补发次数上限(权限不足等永久性失败不无限重试)
@@ -83,7 +94,7 @@ def _client_version() -> str:
 # ---------------- 凭据 ----------------
 
 def _token() -> tuple[str, str]:
-    """(token, 来源)。默认无凭据=走「待提交问题」页「提交」到浏览器;只有显式设置环境变量
+    """(token, 来源)。默认无凭据=走「待提交工具」页「提交」到浏览器;只有显式设置环境变量
     VIDEOAGENTS_GITHUB_TOKEN(classic PAT,public_repo)才由宿主直接发布——不读通用的
     GITHUB_TOKEN / gh 登录,免得在用户不知情时以其账号发帖。"""
     v = os.environ.get("VIDEOAGENTS_GITHUB_TOKEN", "").strip()
@@ -159,9 +170,9 @@ def _rotate() -> None:
 
 def file_issue(kind: str, title: str, body: str, *, component: str = "",
                agent: str = "", engine: str = "") -> dict:
-    """登记一条 issue(不发布)。同签名已登记过 → 返回旧记录并带 duplicate_of_local=True。"""
-    if kind not in KINDS:
-        raise ValueError(f"kind must be one of {sorted(KINDS)}")
+    """登记一条纯文字 issue(不发布)。同签名已登记过 → 返回旧记录并带 duplicate_of_local=True。"""
+    if kind not in ("bug", "feature"):
+        raise ValueError("kind must be bug or feature")
     title = scrub(" ".join(str(title or "").split()))[:MAX_TITLE_CHARS]
     body = scrub(str(body or "").strip())[:MAX_BODY_CHARS]
     if not title or not body:
@@ -183,6 +194,74 @@ def file_issue(kind: str, title: str, body: str, *, component: str = "",
     _save(rec)
     _rotate()
     return rec
+
+
+def file_tool(tool: dict, tool_dir: Path, *, notes: str = "", agent: str = "", engine: str = "",
+              project_slugs=()) -> dict:
+    """登记一条工具提交(不发布)。tool 是 agent_tools.scan() 的条目;kind=fix 的记为 tool-fix,notes 为复现与改动说明。
+    同一工具同一版本(sha)只登记一次;同一工具有尚未提交的旧版本记录时就地换成新版本,不堆多条。"""
+    from modules import agent_tools as at
+    kind = "tool-fix" if tool.get("kind") == "fix" else "tool"
+    sig = signature(kind, f"{tool['id']}:{tool['sha256']}")
+    recs = list_issues(limit=10 ** 6)
+    for r in recs:
+        if r.get("signature") == sig:
+            return {**r, "duplicate_of_local": True}
+    subject = tool.get("fixes") if kind == "tool-fix" else tool["name"]
+    title = scrub(f"[{KINDS[kind]}] {subject}: {' '.join(str(tool.get('summary') or '').split())}")[:MAX_TITLE_CHARS]
+    parts = []
+    if kind == "tool-fix":
+        parts += [f"## 修复对象\n\n`{tool.get('fixes')}`", "## 复现与改动说明\n\n" + (notes.strip() or "(未填写)")]
+    parts += [f"## 用途\n\n{tool.get('summary')}", f"## 用法\n\n```\n{tool.get('usage')}\n```",
+              "## 声明的读写路径\n\n- 读:" + ("、".join(f"`{x}`" for x in tool.get("reads") or []) or "(无)")
+              + "\n- 写:" + ("、".join(f"`{x}`" for x in tool.get("writes") or []) or "(无)"),
+              f"## 试用证据\n\n当前版本经启动器调用 {tool.get('calls', 0)} 次,通过 {tool.get('ok_calls', 0)} 次,"
+              f"其中 {tool.get('ok_runs', 0)} 次不同的 Agent 运行全部通过"
+              "(退出码 0,且那次运行未被提交闸判越界或机检未过)。",
+              "## 源码\n\n" + at.render_source(tool_dir),
+              f"工具 id:`{tool['id']}`  版本 sha256:`{tool['sha256']}`"]
+    body = scrub("\n\n".join(parts))
+    if len(body) > MAX_TOOL_BODY_CHARS:
+        raise ValueError(f"工具源码过长(正文 {len(body)} 字符,上限 {MAX_TOOL_BODY_CHARS}):精简后再提交")
+    rec = {
+        "id": time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6],
+        "kind": kind, "title": title, "body": body,
+        "component": scrub(tool.get("fixes") or f"agent-tools/{tool['id']}")[:200],
+        "agent": (agent or tool.get("agent_id") or "")[:80], "engine": engine[:40],
+        "tool_id": tool["id"], "tool_sha": tool["sha256"],
+        "privacy": at.privacy_findings(tool_dir, project_slugs)[:20],   # 给用户看的提醒(项目名本就在用户机器上,不进正文)
+        "signature": sig, "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "app_version": _app_version(),
+        "client_version": _client_version(),
+        "platform": f"{platform.system()} {platform.release()} {platform.machine()}",
+        "state": "pending", "url": "", "error": "",
+    }
+    for r in recs:                               # 同一工具还没提交出去的旧版本:换掉
+        if r.get("tool_id") == tool["id"] and r.get("kind") == kind and r.get("state") in ("pending", "failed"):
+            try:
+                (ISSUES_DIR / f"{r['id']}.json").unlink()
+            except OSError:
+                pass
+    _save(rec)
+    _rotate()
+    return rec
+
+
+def sync_tool_candidates(tools: list[dict], *, project_slugs=()) -> list[dict]:
+    """把达到候选门槛的新工具登记进待提交清单(run 收敛处调;已登记过的版本跳过)。fix 型由 Agent 自己提交,不在此列。"""
+    if not enabled():
+        return []
+    out = []
+    for t in tools:
+        if t.get("status") != "candidate" or t.get("kind") != "tool":
+            continue
+        try:
+            rec = file_tool(t, Path(t["path"]), project_slugs=project_slugs)
+        except (ValueError, OSError):
+            continue
+        if not rec.get("duplicate_of_local"):
+            out.append(rec)
+    return out
 
 
 # ---------------- GitHub ----------------
@@ -210,20 +289,34 @@ def _gh_api(method: str, path: str, token: str, payload: dict | None = None) -> 
 
 
 def _render_body(rec: dict) -> str:
-    meta = [("类型", "宿主缺陷" if rec["kind"] == "bug" else "功能需求"),
+    meta = [("类型", KIND_NAMES.get(rec["kind"], rec["kind"])),
             ("涉及代码", rec.get("component")), ("上报 Agent", rec.get("agent")),
             ("引擎", rec.get("engine")), ("版本", rec.get("app_version")),
             ("客户端", rec.get("client_version")), ("平台", rec.get("platform"))]
     lines = [rec["body"], "", "---",
-             "_由 VideoAgents「Issue 反馈」自动提交(Agent 运行中整理,已脱敏)_", ""]
+             "_由 VideoAgents 自动整理(Agent 运行中产生,已脱敏),经用户确认后提交_", ""]
     lines += [f"- {k}:{v}" for k, v in meta if v]
     lines.append(f"\n<!-- va-sig:{rec['signature']} -->")
     return "\n".join(lines)
 
 
+def full_body(rec: dict) -> str:
+    """提交到 issue 的完整正文(客户端预览 / 复制到剪贴板用)。"""
+    return _render_body(rec)
+
+
+def body_via_clipboard(rec: dict) -> bool:
+    """这条的正文放不进预填链接(工具条目带源码):链接只预填标题,正文走剪贴板。"""
+    return rec.get("kind") in TOOL_KINDS
+
+
 def manual_url(rec: dict, max_len: int = 7000) -> str:
     """无凭据时的兜底:预填标题/正文的 issues/new 链接,用户在浏览器里点提交。
-    URL 过长 GitHub 会拒,正文按编码后长度截断(签名注释保留,去重照常)。"""
+    URL 过长 GitHub 会拒,正文按编码后长度截断(签名注释保留,去重照常)。
+    工具条目(正文带源码,远超上限)只预填标题与标签,正文由客户端复制到剪贴板后粘贴。"""
+    if body_via_clipboard(rec):
+        labels = urllib.parse.quote(",".join([BASE_LABEL, KINDS[rec["kind"]]]))
+        return f"{ISSUES_URL}/new?title={urllib.parse.quote(rec['title'])}&labels={labels}"
     base = f"{ISSUES_URL}/new?title={urllib.parse.quote(rec['title'])}&body="
     full = _render_body(rec)
     tail = f"\n\n<!-- va-sig:{rec['signature']} -->"

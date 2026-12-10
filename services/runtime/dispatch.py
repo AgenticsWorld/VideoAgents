@@ -81,6 +81,8 @@ def fmt_run(r: dict) -> str:
     elif r.get("orphaned_children"):
         tag = (f" ⚠️成员提前结单(回复时子进程仍在跑,宿主已代等 {r.get('orphan_wait', 0)}s;"
                "自述早于完成,验收只认机检)")
+    if r.get("gate") and not r["gate"].get("ok"):
+        tag += " ⛔提交闸未过(越界写入或宿主机检未过,验收按未通过处理)"
     if r.get("nsfw_suspect"):
         tag += " 🔞疑似被主语言模型审核拒绝(NSFW 模式:同 task_id 重派自动改备用语言模型,重派工单加 nsfw: true/--nsfw)"
     elif r.get("nsfw_route"):
@@ -184,6 +186,16 @@ def wait_all(ids: list[str], timeout: int, interval: int = 5):
                 if r.get("orphaned_children"):
                     print(f"  ⚠️ 成员提前结单:回复时其派生子进程仍在运行,宿主已代等 "
                           f"{r.get('orphan_wait', 0)}s 至其退出;上面的回执写于完成之前,验收只认宿主机检")
+                gate = r.get("gate") or {}
+                if gate and not gate.get("ok"):
+                    failed = True
+                    print("  ⛔ 提交闸未过:"
+                          + (f"写了可写路径之外的 {gate.get('violation_count')} 个文件"
+                             f"({'、'.join(gate.get('violations') or [])})" if gate.get("violation_count") else "")
+                          + (";" if gate.get("violation_count") and gate.get("failed_checks") else "")
+                          + ("宿主机检未过 " + ", ".join(gate["failed_checks"]) if gate.get("failed_checks") else "")
+                          + f";明细见项目内 {gate.get('record')}。本单按验收未通过处理,节点不得置 done / passed;"
+                            "越界改动是否还原、是否豁免由用户决定,不要自行处理")
                 if r.get("status") != "done":
                     failed = True
                     if r.get("stopped"):
@@ -324,7 +336,11 @@ def main():
                     print("🔌 该任务未计 attempt,可原指令直接重派一次,再失败则升级用户修网络/代理")
                 elif r["status"] == "error" and r.get("error") and r.get("result"):
                     print("错误:", r["error"])
-                sys.exit(0 if r["status"] == "done" else 1)
+                gate_failed = bool(r.get("gate")) and not r["gate"].get("ok")
+                if gate_failed:
+                    print(f"⛔ 提交闸未过,明细见项目内 {r['gate'].get('record')};本单按验收未通过处理,"
+                          "越界改动是否还原、是否豁免由用户决定")
+                sys.exit(0 if r["status"] == "done" and not gate_failed else 1)
         print(f"等待超时({wait_timeout}s),任务仍在后台运行,稍后用 --status {run_id} 查询")
         sys.exit(2)
 

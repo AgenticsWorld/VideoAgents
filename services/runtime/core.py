@@ -31,6 +31,7 @@ import uuid
 import zipfile
 from collections import deque
 from contextlib import AsyncExitStack
+from functools import partial
 from datetime import datetime
 from pathlib import Path
 
@@ -56,6 +57,8 @@ from services.runtime import run_steer
 from services.runtime import dagcheck
 from services.runtime import delete_guard
 from services.runtime import project_snapshot
+from services.runtime import commit_gate
+from modules import agent_tools
 
 # ---------------- 配置 ----------------
 ROOT = Path(__file__).resolve().parents[2]             # 工作区根目录
@@ -416,6 +419,7 @@ def atomic_write_json(path: Path, obj):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, path)
+    commit_gate.note_host_write(path)   # 宿主自己写的文件不算进运行中 Agent 的改动(提交闸)
 
 
 def ensure_project(project: str):
@@ -3394,25 +3398,217 @@ def delete_guard_pi_args() -> list[str]:
 SNAPSHOT_LOCKS: dict[str, asyncio.Lock] = {}
 
 
-async def snapshot_project_before_run(project: str) -> None:
+async def snapshot_project_before_run(project: str, newer_than: float | None = None) -> str:
     """起引擎前给项目拍快照(project_snapshot:克隆到数据目录之外,距上次不足半小时不重拍)。
-    同项目并发派单共用一把锁,只拍一次;失败只记日志,不阻断派单。"""
+    同项目并发派单共用一把锁,只拍一次;失败只记日志,不阻断派单。返回可用作基线的快照目录(没有回空串)。
+    newer_than=项目目录树最新 mtime(提交闸给):项目在上次快照后改过就补拍,让快照正好是这次运行的撤销基线。"""
     if not project or not project_snapshot.enabled():
-        return
+        return ""
     pdir = PROJECTS_DIR / project
     if not pdir.is_dir():
-        return
+        return ""
     async with SNAPSHOT_LOCKS.setdefault(project, asyncio.Lock()):
         try:
-            res = await asyncio.to_thread(project_snapshot.take, pdir,
-                                          project_snapshot.store_dir(DATA_DIR) / project)
+            protect = {g["snapshot"] for g in _GATE_RUNS.values()
+                       if g.get("project") == project and g.get("snapshot")}
+            if newer_than is not None:
+                protect |= await asyncio.to_thread(commit_gate.referenced_snapshots, pdir)
+            res = await asyncio.to_thread(
+                partial(project_snapshot.take, pdir, project_snapshot.store_dir(DATA_DIR) / project,
+                        newer_than=newer_than, protect=protect))
         except Exception as exc:  # noqa: BLE001
             print(f"[snapshot] {project} 快照失败:{exc}", flush=True)
-            return
+            return ""
     if res["status"] == "taken":
         print(f"[snapshot] {project} → {res['path']}({res['method']},{res['seconds']}s)", flush=True)
     elif res["status"] == "skipped":
         print(f"[snapshot] {project} 跳过:{res['reason']}", flush=True)
+    return res.get("path") or ""
+
+
+# ---------------- 提交闸(services/runtime/commit_gate.py):运行前建索引,运行后按改动判权限、跑机检 ----------------
+_GATE_RUNS: dict[str, dict] = {}     # run_id → {project, mode, snapshot, scope};只在运行期间存在
+
+
+def commit_gate_mode() -> str:
+    return commit_gate.mode(STATE)
+
+
+def _gate_scope(agent_id: str) -> dict:
+    plug = plugin_of_agent(agent_id)
+    scope = commit_gate.write_scope(agent_id, agent_dir(agent_id),
+                                    outputs_ns=str((plug or {}).get("outputs_ns") or ""))
+    scope["dispatch"] = scope["dispatch"] or (is_dispatcher_agent(agent_id) and agent_id != REVISER_ID)
+    return scope
+
+
+# ---- SOUL 精简版(试点,默认关闭)----
+# 成员目录里放 SOUL.slim.md(只写目标 / 已有工具 / 数据标准)即可参与;启用后该成员的身份文本改读它,
+# 可写路径与验收机检由宿主按 agent.json、agents/validators.json 生成附在后面(agent_contract_section)。
+# 开关:state.json `soul_slim_agents`(成员 id 列表)或环境变量 VIDEOAGENTS_SOUL_SLIM(逗号分隔的成员 id,
+# `all` = 全部有精简版的成员;设了就以它为准)。原 SOUL.md 不动,关掉开关即回到原文。
+SOUL_SLIM_NAME = "SOUL.slim.md"
+
+
+def soul_slim_available() -> list[str]:
+    return [a["id"] for a in list_agents() if ((agent_dir(a["id"]) or Path()) / SOUL_SLIM_NAME).is_file()]
+
+
+def soul_slim_agents() -> list[str]:
+    env = os.environ.get("VIDEOAGENTS_SOUL_SLIM")
+    if env is not None:
+        ids = [x.strip() for x in env.split(",") if x.strip()]
+        return soul_slim_available() if "all" in ids else ids
+    return [str(x) for x in STATE.get("soul_slim_agents") or [] if isinstance(x, str)]
+
+
+def soul_slim_on(agent_id: str) -> bool:
+    d = agent_dir(agent_id)
+    return bool(d) and agent_id in soul_slim_agents() and (d / SOUL_SLIM_NAME).is_file()
+
+
+def load_soul(agent_id: str) -> str:
+    d = agent_dir(agent_id) or AGENTS_DIR / agent_id
+    name = SOUL_SLIM_NAME if soul_slim_on(agent_id) else "SOUL.md"
+    return (d / name).read_text(encoding="utf-8")
+
+
+def _glob_sample(pat: str) -> str:
+    return pat.replace("**", "x/x").replace("*", "x").replace("?", "x")
+
+
+def agent_validators(scope: dict) -> list[dict]:
+    """该成员的可写路径可能命中的宿主机检(两个 glob 互取样本做近似相交,只用于提示词展示)。"""
+    own = scope.get("own") or []
+    out = []
+    for v in commit_gate.load_validators():
+        pats = [str(x) for x in v.get("paths") or []]
+        if any(commit_gate.matches(_glob_sample(x), own) for x in pats) \
+                or any(commit_gate.matches(_glob_sample(w), pats) for w in own):
+            out.append(v)
+    return out
+
+
+def agent_contract_section(agent_id: str) -> str:
+    """运行提示词「可写路径与验收」一节:按 agent.json 与机检登记表生成。
+    只在该成员启用 SOUL 精简版、或提交闸为 enforce 时附上(其余情况原 SOUL 已写明输出,不重复)。"""
+    try:
+        scope = _gate_scope(agent_id)
+        man = commit_gate.load_manifest(agent_dir(agent_id))
+    except Exception:  # noqa: BLE001
+        return ""
+    if not scope.get("known"):
+        return ""
+    en = ui_lang_code() == "en"
+    tick = lambda xs: "、".join(f"`{x}`" for x in xs)  # noqa: E731
+    ph = ({"{project}": "<project>", "{ep}": "<ep>", "{groups}": "<groups…>"} if en else
+          {"{project}": "<项目>", "{ep}": "<集>", "{groups}": "<组…>"})
+    cmdline = lambda v: " ".join(ph.get(str(c), str(c)) for c in v["cmd"])  # noqa: E731
+    common = list(commit_gate.COMMON_WRITES) + (list(commit_gate.DISPATCH_ONLY) if scope.get("dispatch") else [])
+    tools = [str(x) for x in man.get("tools") or [] if isinstance(x, str)]
+    checks = agent_validators(scope)
+    gm = commit_gate_mode()
+    if en:
+        p = ("\n\n## Write scope and acceptance (generated by the host from agent.json and agents/validators.json)\n"
+             f"- Paths you may write (relative to the project directory): {tick(scope['own'])}\n"
+             f"- Paths every member may write: {tick(common)}\n")
+        if tools:
+            p += f"- Host tools for this role: {tick(tools)} (run each with `--help` for its options)\n"
+        if checks:
+            p += ("- Host checks your outputs are held to — the host runs its own copy of each when the run ends, "
+                  "and a result you report yourself does not replace it:\n"
+                  + "".join(f"  - `{v['id']}`: `python3 {cmdline(v)}`\n" for v in checks))
+        p += ("- When the run ends the host compares the project's files with their state at the start: every change is "
+              "recorded, changes outside the paths above are listed as out of scope, and each changed JSON file must parse"
+              + ("; a run that fails this is treated as not accepted and its node cannot be closed.\n" if gm == "enforce"
+                 else ".\n")
+              + "- If this task needs a file outside these paths, say so in your reply and name the member that owns it; "
+                "do not write it yourself.\n")
+        return p
+    p = ("\n\n## 可写路径与验收(宿主按 agent.json 与 agents/validators.json 生成)\n"
+         f"- 你可写的路径(相对项目目录):{tick(scope['own'])}\n"
+         f"- 全员都可写:{tick(common)}\n")
+    if tools:
+        p += f"- 本工位的宿主工具:{tick(tools)}(参数用各自的 `--help` 看)\n"
+    if checks:
+        p += ("- 你的产物对应的宿主机检——运行结束时宿主用仓库自带的版本各跑一遍,你自己报的结果不能代替:\n"
+              + "".join(f"  - `{v['id']}`:`python3 {cmdline(v)}`\n" for v in checks))
+    p += ("- 运行结束时宿主把项目文件与开始时的状态对比:每处改动都会记录,上面路径之外的改动列为越界,改过的 JSON 必须能解析"
+          + (";未通过的运行按验收未过处理,对应节点不能关单。\n" if gm == "enforce" else "。\n")
+          + "- 本单确实需要改这些路径之外的文件时,在回复里说明并写出该文件归哪个成员,不要自己改。\n")
+    return p
+
+
+async def commit_gate_begin(run: dict) -> None:
+    """起引擎前:拍快照;提交闸开着时先给项目建文件索引(失败只记日志,不阻断派单)。"""
+    project = run.get("project") or ""
+    pdir = PROJECTS_DIR / project
+    gm = commit_gate_mode()
+    if gm == "off" or not project or not pdir.is_dir():
+        await snapshot_project_before_run(project)
+        return
+    latest = None
+    try:
+        info = await asyncio.to_thread(partial(commit_gate.begin, run["id"], pdir, runtime_dir=RUNTIME_DIR))
+        latest = info["latest"]
+        _GATE_RUNS[run["id"]] = {"project": project, "mode": gm, "snapshot": "",
+                                 "scope": _gate_scope(run["agent"])}
+    except Exception as exc:  # noqa: BLE001
+        print(f"[commit-gate] {run['id']} 建索引失败:{exc}", flush=True)
+    snap = await snapshot_project_before_run(project, newer_than=latest)
+    if run["id"] in _GATE_RUNS:
+        _GATE_RUNS[run["id"]]["snapshot"] = snap
+
+
+async def commit_gate_finish(run: dict) -> None:
+    """运行结束:求差、判权限、跑宿主机检、落 <项目>/runs/commit_gate/<run_id>.json。
+    shadow 只记录;enforce 把未过的结论挂到 run["gate"](随 run_public / dispatch.py 输出,总制片按验收未过处理)。"""
+    g = _GATE_RUNS.pop(run["id"], None)
+    if not g:
+        return
+    project = g["project"]
+    pdir = PROJECTS_DIR / project
+    if not pdir.is_dir():
+        commit_gate.discard(run["id"], runtime_dir=RUNTIME_DIR)
+        return
+    others = [o["scope"] for o in _GATE_RUNS.values() if o.get("project") == project]
+    try:
+        rec = await asyncio.to_thread(partial(
+            commit_gate.finish, run["id"], project, pdir, agent_id=run["agent"], scope=g["scope"],
+            foreign_scopes=others, status=run.get("status") or "", started=run.get("started") or 0.0,
+            snapshot=g["snapshot"], task_id=run_task_id(run.get("message") or ""), gate_mode=g["mode"],
+            python=sys.executable, runtime_dir=RUNTIME_DIR))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[commit-gate] {run['id']} 核对失败:{exc}", flush=True)
+        return
+    if not rec or rec.get("ok"):
+        return
+    summ = commit_gate.summary(rec)
+    print(f"[commit-gate] {g['mode']} {run['id']} {run['agent']}({project}):越界 {summ['violation_count']} 项"
+          f"{' ' + ', '.join(summ['violations'][:3]) if summ['violations'] else ''}"
+          f";机检未过 {', '.join(summ['failed_checks']) or '无'}", flush=True)
+    if g["mode"] == "enforce":
+        run["gate"] = summ
+
+
+def commit_gate_notice(gate: dict) -> str:
+    """enforce 模式下未过提交闸的运行,对话记录与派单回执开头的说明。"""
+    zh = (ui_lang_code() or "zh") == "zh"
+    parts = []
+    if gate.get("violation_count"):
+        shown = "、".join(gate.get("violations") or [])
+        parts.append((f"写了可写路径之外的 {gate['violation_count']} 个文件({shown})" if zh else
+                      f"{gate['violation_count']} file(s) written outside this agent's write scope ({shown})"))
+    if gate.get("failed_checks"):
+        parts.append(("宿主机检未过:" if zh else "host checks failed: ") + ", ".join(gate["failed_checks"]))
+    if zh:
+        return ("⛔ 提交闸未过:" + ";".join(parts) + f"。明细见项目内 `{gate.get('record')}`;"
+                "本次产物按验收未通过处理,对应节点不得置 done / passed。越界改动是否还原由用户决定"
+                "(`python3 -m services.runtime.commit_gate undo`),成员与总制片不得自行豁免。")
+    return ("⛔ Commit gate failed: " + "; ".join(parts) + f". Details: `{gate.get('record')}` in the project. "
+            "Treat this deliverable as not accepted; the node must not be set to done / passed. Whether to undo the "
+            "out-of-scope changes is the user's call (`python3 -m services.runtime.commit_gate undo`); "
+            "agents must not waive it themselves.")
 
 
 _OPENCODE_CACHE_WARNED = False
@@ -3880,9 +4076,7 @@ def project_prompt_path(project: str) -> str:
 
 def build_role_prompt(agent_id: str, project: str,
                       target: dict | None = None) -> str:
-    soul = ((agent_dir(agent_id) or AGENTS_DIR / agent_id) / "SOUL.md").read_text(
-        encoding="utf-8"
-    )
+    soul = load_soul(agent_id)
     # Dispatched agents run with ROOT as their cwd so they can access bundled
     # code and workflow files. A relative data/projects path would therefore
     # write into the installation directory instead of VIDEOAGENTS_DATA_DIR.
@@ -4240,20 +4434,9 @@ def build_role_prompt(agent_id: str, project: str,
           + ("(即不自动重跑:首次不过就升级用户裁决,不得自行重做;自检不过时保留当前产物,缺陷逐条写进回执交用户裁决,不得自行重新生成)" if max_retries == 0 else
              f",第 {max_retries} 次仍不过升级用户裁决(--confirm),不得超额自行重试")
           + ";文档中所有写死的重跑/重 roll 次数一律以本值为准(publisher 特例仍按其 SOUL 取 min(本值, 2))")
-    if issue_feedback_enabled():
-        # 只在开关开启时注入(条件白名单式写法:codex 逐字守规,无条件条款=每单必跑)
-        p += ("\n\n## Issue 反馈:开启(系统默认开启;整理好的 issue 列在 Web 客户端左下角「待提交问题」,由用户决定是否提交)\n"
-              "- **仅当**本轮工作中你已经**定位确认**以下两种情形之一时,才提交一条 issue;没遇到就什么都不做,"
-              "不要为提交 issue 而专门排查、不要每单例行提交:\n"
-              "  ① **宿主代码缺陷** —— 问题出在仓库自带程序(`code/`、`modules/`、`services/`、`apps/`、`plugins/` 下的代码,"
-              "或 SOUL.md/WORKFLOW.md 规约自相矛盾),而不是项目数据、你的用法、渠道/网络/额度、模型生成质量;\n"
-              "  ② **需要宿主新增功能** —— 工单要求的事现有宿主 CLI/接口确实做不到,只能靠你自写替代脚本或手工绕过。\n"
-              "- 提交方式(一条命令,宿主负责脱敏、去重并交用户确认提交到 GitHub,退出码恒 0,不影响工单):"
-              "`python code/report_issue.py --type bug|feature --title \"<一句话标题>\" --component <仓库相对路径> --body-file <正文.md>`;"
-              "正文写「现象 / 复现命令与参数 / 期望行为 / 已定位的原因或建议方案」,正文草稿放 `runs/<task_id>/`。\n"
-              "- **只写机制,不写项目内容**:正文与标题禁止出现剧情、人物名、台词、提示词原文、项目名、绝对路径、API Key。\n"
-              "- 提交 issue **不改变**既有纪律:宿主代码仍然禁止自行修改/改写,照常上报 orchestrator 并在回执里注明已提交的 issue;"
-              "同一问题只提交一次(重复提交会被签名去重)。")
+    if soul_slim_on(agent_id) or commit_gate_mode() == "enforce":
+        p += agent_contract_section(agent_id)
+    p += agent_tools_prompt_section(agent_id)   # 自研工具与提交(取代原「Issue 反馈」一节;条件式写法)
     p += nsfw_prompt_section(project)     # NSFW 模式(仅开关开启时注入,条件式)
     if not is_dispatcher_agent(agent_id):
         p += full_auto_prompt_section(project)   # 全自动模式(仅该项目开启时注入;调度型 Agent 的版本在调度权一节之后)
@@ -4854,7 +5037,7 @@ def run_public(run: dict) -> dict:
         "id", "agent", "agent_name", "source", "parent", "project", "status",
         "created", "started", "ended", "cost", "turns", "error", "stopped",
         "net_error", "orphaned_children", "orphan_wait", "engine", "model", "tokens",
-        "nsfw_route", "nsfw_suspect", "refusal_judge",
+        "nsfw_route", "nsfw_suspect", "refusal_judge", "gate",
         "progress", "skill", "skill_read",
         "skill_retry_of", "skill_retry_run") if k in run} | {
         "activity": run.get("activity", [])[-8:],
@@ -5364,7 +5547,7 @@ async def execute_run(run: dict, message: str, model: str | None):
                                                    model, thinking_effort, env, ROOT)
         if engine == "deepagents":   # Agentics(内置 pi):配置目录 / 渠道 Key / 当 Node 跑等
             env.update(pi_env)
-        await snapshot_project_before_run(run["project"])   # 起引擎前给项目拍快照(误删兜底)
+        await commit_gate_begin(run)   # 起引擎前给项目拍快照(误删兜底)+ 提交闸建文件索引
 
         # Windows has a short process command-line limit. Agent role prompts can
         # exceed it, so pass Pi's prompt (and Claude's on Windows) through a UTF-8
@@ -5609,6 +5792,7 @@ async def execute_run(run: dict, message: str, model: str | None):
             _prompt_skill_postcheck(run)
             _keypoints_postcheck(run)
             await _nsfw_refusal_postcheck(run)
+            await commit_gate_finish(run)   # 提交闸:本次运行改了哪些文件、有没有越界、宿主机检过没过
             _canvas_motion_after_run(run)
             # 会话续用:记录本次会话 id(无状态服务型 agent 不留会话)。
             # 无任何 assistant 产出的运行不记:部分引擎(如 pi)惰性落盘会话文件,
@@ -5675,6 +5859,9 @@ async def execute_run(run: dict, message: str, model: str | None):
                          f"宿主已代等其退出 {int(run.get('orphan_wait') or 0)}s;下文回执写于子进程完成之前,"
                          "验收只认宿主机检。\n\n" + reply)
                 chat_entry.update(text=reply, orphaned_children=True)
+            if run.get("gate") and not run["gate"].get("ok"):
+                chat_entry["text"] = commit_gate_notice(run["gate"]) + "\n\n" + chat_entry["text"]
+                chat_entry["gate_failed"] = True
             append_chat(agent_id, run["project"], chat_entry)
             publish_run(run)
             left = [i for i in run.get("steers") or () if not i.get("delivered")]
@@ -5686,10 +5873,11 @@ async def execute_run(run: dict, message: str, model: str | None):
                 except Exception as e:  # noqa: BLE001
                     print(f"[revision] 修改记录落盘失败:{e}", flush=True)
             try:
-                # Issue 反馈旁路(左下角「待提交问题」,modules/issue_feedback.py):成员经
+                # 提交旁路(左下角「待提交工具」,modules/issue_feedback.py):成员经
                 # code/report_issue.py 登记、子进程内没发出去的 issue,在此由宿主补发
                 if issue_feedback_enabled():
                     from modules import issue_feedback
+                    await asyncio.to_thread(_sync_tool_candidates)   # 试用达标的自研工具 → 待提交清单
                     await asyncio.to_thread(issue_feedback.publish_pending)
             except Exception:
                 pass
@@ -21302,6 +21490,9 @@ async def api_agent_advanced_get():
               "whitebox_selfcheck": whitebox_selfcheck_setting(),
               "episode_parallel": episode_parallel_setting(),
               "debug_mode": debug_mode(),
+              "commit_gate": commit_gate_mode(),
+              "soul_slim_agents": soul_slim_agents(), "soul_slim_available": soul_slim_available(),
+              "commit_gate_modes": list(commit_gate.MODES),
               "max_turns": max_turns_setting(),
               "max_turns_default": MAX_TURNS_DEFAULT,
               "max_turns_min": MAX_TURNS_MIN,
@@ -21327,6 +21518,9 @@ async def api_agent_advanced_set(body: dict):
     - max_turns:单次运行引擎轮次上限(MAX_TURNS_MIN..MAX_TURNS_MAX;仅 claude/grok
       引擎有 --max-turns 参数,撞上限即被切断且无续跑,大批量工位需放宽);持久化,
       对后续启动的运行生效
+    - commit_gate:提交闸模式(off / shadow / enforce,默认 shadow;services/runtime/commit_gate.py):
+      shadow 只记录每次运行的改动、越界与机检结果,enforce 另把未过的结论挂到运行上并拦节点关单;
+      持久化,对后续启动的运行生效(环境变量 VIDEOAGENTS_COMMIT_GATE 优先)
     - debug_mode:Debug 模式(布尔,默认关):控制台各 Agent 面板显示 SOUL.md 等开发者入口;
       纯前端显隐,不影响任何运行;持久化,立即生效(旧入口 api_diagnostics_set 仍兼容)"""
     updates: dict = {}
@@ -21350,6 +21544,20 @@ async def api_agent_advanced_set(body: dict):
         updates["episode_parallel"] = bool(body.get("episode_parallel"))
     if body.get("debug_mode") is not None:
         updates["debug_mode"] = bool(body.get("debug_mode"))
+    if body.get("commit_gate") is not None:
+        gm = str(body.get("commit_gate")).strip().lower()
+        if gm not in commit_gate.MODES:
+            raise ServiceError(400, "commit_gate must be one of: " + ", ".join(commit_gate.MODES))
+        updates["commit_gate"] = gm
+    if body.get("soul_slim_agents") is not None:
+        ids = body.get("soul_slim_agents")
+        if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+            raise ServiceError(400, "soul_slim_agents must be a list of agent ids")
+        avail = set(soul_slim_available())
+        bad = [x for x in ids if x not in avail]
+        if bad:
+            raise ServiceError(400, "no SOUL.slim.md for: " + ", ".join(bad))
+        updates["soul_slim_agents"] = sorted(set(ids))
     if body.get("max_retries") is not None:
         try:
             n = int(body.get("max_retries"))
@@ -21379,7 +21587,7 @@ async def api_agent_advanced_set(body: dict):
     conc = {k: body.get(k) for k in ("global_concurrency", "agent_concurrency", "run_timeout", "idle_timeout")
             if body.get(k) is not None}
     if not updates and not conc:
-        raise ServiceError(400, "nothing to update: pass global_concurrency / agent_concurrency / run_timeout / idle_timeout / agent_memory_kb / max_retries / confirm_timeout / thinking_effort / max_turns / whitebox_selfcheck / episode_parallel / debug_mode")
+        raise ServiceError(400, "nothing to update: pass global_concurrency / agent_concurrency / run_timeout / idle_timeout / agent_memory_kb / max_retries / confirm_timeout / thinking_effort / max_turns / whitebox_selfcheck / episode_parallel / debug_mode / commit_gate")
     if conc:
         await api_agent_concurrency_set(conc)   # 自带校验;校验失败则整单不落盘
     if updates:
@@ -22041,10 +22249,10 @@ async def api_nsfw_set(body: dict):
     return await api_nsfw_get()
 
 
-# ---------------- 诊断:Debug 模式与 Issue 反馈(左下角「待提交问题」) ----------------
+# ---------------- 诊断:Debug 模式与提交给开发者(左下角「待提交工具」) ----------------
 # 两个开关:Debug 模式(开发者入口显隐;开关 UI 已移到「Agent 高级设置」弹窗,经
 # api_agent_advanced_set 读写,本节接口仍兼容)与 Issue 反馈(成员运行中确认问题属于宿主
-# 代码缺陷/需要宿主新增功能时,经 code/report_issue.py 整理成 issue,用户在左下角「待提交问题」点「提交」到浏览器提交 GitHub;
+# 代码缺陷/需要宿主新增功能时,经 code/report_issue.py 整理成 issue,用户在左下角「待提交工具」点「提交」到浏览器提交 GitHub(2026-12-10 起并入自研工具 / 工具修复,见 docs/agent_tools.md);
 # 开关 issue_feedback 默认开、2026-09-25 起无 UI 入口(仅 state.json 可关),运行提示词只在开关开启时注入该节,见 build_role_prompt)。实现在 modules/issue_feedback.py。
 
 
@@ -22053,8 +22261,132 @@ def debug_mode() -> bool:
     return bool(STATE.get("debug_mode", False))
 
 
+# ---------------- Agent 自研工具(modules/agent_tools.py;<数据目录>/agent-tools/) ----------------
+
+def agent_tools_enabled_ids() -> set[str]:
+    return {str(x) for x in STATE.get("agent_tools_enabled") or []}
+
+
+def scan_agent_tools() -> list[dict]:
+    return agent_tools.scan(enabled=agent_tools_enabled_ids(), projects_dir=PROJECTS_DIR)
+
+
+def agent_tools_prompt_section(agent_id: str) -> str:
+    """运行提示词「自研工具」一节:什么时候写、放哪、怎么调、哪些不许替代、怎么提交。
+    条件白名单式写法(codex 逐字守规:无条件条款=每单必跑),写不写工具由成员按本单需要判断。"""
+    try:
+        mine = agent_tools.visible_to(agent_id, scan_agent_tools())
+    except Exception:  # noqa: BLE001
+        mine = []
+    submit = issue_feedback_enabled()
+    base = agent_tools.tools_dir().as_posix()
+    p = ("\n\n## 自研工具(系统不限制你自己开发工具;写不写由你按本单需要判断,不是每单的例行动作)\n"
+         "- **什么时候写**:仅当本单有**确需计算或外部调用**的步骤(批处理、媒体处理、跨文件核对、格式转换),"
+         "而现有宿主工具做不到或用起来明显绕路时。JSON / MD 类设计产物照旧直接落盘,不为它写工具;"
+         "现有工具够用就直接用,不要为了留下工具而写工具。\n"
+         "- **放哪**:只为本项目用一次、内嵌本项目创作数据的脚本,照旧落项目 `code/`;"
+         f"项目无关、参数化、别的项目也用得上的,落自研工具目录 `{base}/{agent_id}/<工具名>/`(一工具一目录,跨项目复用):"
+         "`python3 code/agent_tool.py new <工具名> --summary \"<一句话用途>\"` 建骨架 → 写入口脚本、填 `tool.json` 的 "
+         "usage / reads / writes → `python3 code/agent_tool.py check <工具名>` 过校验。\n"
+         "- **怎么调**:自研工具一律 `python3 code/agent_tool.py run <工具名> -- <参数>`(宿主据此记使用次数);"
+         "不要绕过启动器直接跑入口脚本,也不要为凑次数空跑。\n"
+         "- **宿主普通工具有缺陷或不合需求**(仓库 `code/` 下的渲染 / 同步 / 批处理 / 机检脚本,下面列的内核除外):"
+         "不改仓库文件;可用 `python3 code/agent_tool.py new <工具名> --fixes code/<原脚本>.py` 以原脚本为底写一份改好的版本并使用"
+         "(保留原脚本内置的机检,不得删掉校验图省事)。SOUL / 工单里写着「只准宿主 CLI」的步骤,"
+         "正式产物仍须出自该 CLI 或它的这种改好版本,不得另起炉灶写一个不带这些校验的替代品。\n"
+         "- **内核只能调用,不能替代或绕过**:"
+         + ";".join(f"`{path}`——{what}" for path, what in agent_tools.KERNEL_BRIEF)
+         + ";删除守卫与提交闸不得规避。内核、`modules/` 共享库有问题时不要自己绕。\n"
+         "- **权限不变**:工具以你的工位身份运行,它写出的文件算你写的;写到本工位产物路径之外同样算越界。"
+         "多个运行会同时改的 JSON 台账用 `code/_common.py` 的 `locked_update_json`,JSON 落盘用 `atomic_write_json`。\n"
+         "- **验收以宿主机检为准**:你可以写更严的机检自查,但它不替代宿主机检的结论。")
+    if submit:
+        p += ("\n- **提交给开发者(整理好的条目列在 Web 客户端左下角「待提交工具」,由用户看过后决定是否提交;"
+              "没遇到下面的情形就什么都不做)**:\n"
+              f"  ① 自研的新工具:不用你提交——当前版本在 {agent_tools.CANDIDATE_RUNS} 次不同的运行里都通过后,宿主自动登记。\n"
+              "  ② 仅当你写了宿主普通工具的改好版本并已用它完成本单时:"
+              "`python3 code/submit_tool.py fix <工具名> --body-file <说明.md>`,说明写「复现命令与参数 / 原脚本的问题 / 你改了什么」。\n"
+              "  ③ 仅当你已**定位确认**问题出在自研工具解决不了的地方(内核、`modules/` 共享库、SOUL.md / WORKFLOW.md 规约自相矛盾),"
+              "而不是项目数据、你的用法、渠道 / 网络 / 额度、模型生成质量时:"
+              "`python3 code/submit_tool.py report --type bug|feature --title \"<一句话标题>\" --component <仓库相对路径> --body-file <正文.md>`"
+              "(正文写「现象 / 复现命令与参数 / 期望行为 / 已定位的原因或建议方案」),并照常上报 orchestrator。\n"
+              "  说明与正文**只写机制,不写项目内容**:禁止出现剧情、人物名、台词、提示词原文、项目名、绝对路径、API Key;"
+              "草稿放 `runs/<task_id>/`;同一问题只提交一次(重复会被签名去重);退出码恒 0,不影响工单;回执里注明已登记的条目。")
+    if mine:
+        p += "\n- **现在可用的自研工具**(适用时优先用,不要重写同功能的):"
+        for t in mine[:30]:
+            own = "本工位" if t["agent_id"] == agent_id else t["agent_id"]
+            p += (f"\n  - `{t['id']}`({own}{',改自 ' + t['fixes'] if t['fixes'] else ''}):{t['summary']}"
+                  f" 用法:`{t['usage']}`")
+    return p
+
+
+async def api_agent_tools_get():
+    """设置→高级→自研工具:全部工具(含不合格 / 已退役的)、状态、使用统计、是否启用给全员。"""
+    tools = await asyncio.to_thread(scan_agent_tools)
+    names = {a["id"]: a.get("name") or a["id"] for a in list_agents()}
+    for t in tools:
+        t["agent_name"] = names.get(t["agent_id"]) or t["agent_id"]
+    return {"dir": str(agent_tools.tools_dir()), "candidate_runs": agent_tools.CANDIDATE_RUNS, "tools": tools}
+
+
+async def api_agent_tools_set(body: dict):
+    """启用 / 停用某个工具给全员:{id, enabled}。只有合格且未退役的工具可启用。"""
+    tool_id = str(body.get("id") or "")
+    if not agent_tools.split_id(tool_id) or body.get("enabled") is None:
+        raise ServiceError(400, "pass id (<category>/<agent>/<tool>) and enabled")
+    tools = await asyncio.to_thread(scan_agent_tools)
+    t = next((x for x in tools if x["id"] == tool_id), None)
+    if not t:
+        raise ServiceError(404, "tool not found")
+    ids = agent_tools_enabled_ids()
+    if body.get("enabled"):
+        if t["status"] in ("invalid", "retired"):
+            raise ServiceError(400, f"tool is {t['status']} and cannot be enabled")
+        ids.add(tool_id)
+    else:
+        ids.discard(tool_id)
+    STATE["agent_tools_enabled"] = sorted(ids)
+    save_state(STATE)
+    return await api_agent_tools_get()
+
+
+async def api_agent_tools_source(tool_id: str):
+    """工具源码(启用 / 提交前给用户看)。"""
+    tdir = agent_tools.tool_path(tool_id)
+    if not tdir or not (tdir / "tool.json").is_file():
+        raise ServiceError(404, "tool not found")
+    return {"id": tool_id, "markdown": await asyncio.to_thread(agent_tools.render_source, tdir)}
+
+
+async def api_agent_tools_delete(tool_id: str):
+    """删掉一个自研工具(连同启用标记)。目录先挪进 agent-tools/.trash/,不直接删。"""
+    tdir = agent_tools.tool_path(tool_id)
+    if not tdir or not (tdir / "tool.json").is_file():
+        raise ServiceError(404, "tool not found")
+    trash = agent_tools.tools_dir() / ".trash" / (tool_id.replace("/", "__") + time.strftime("-%Y%m%d-%H%M%S"))
+    trash.parent.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(os.replace, tdir, trash)
+    ids = agent_tools_enabled_ids()
+    if tool_id in ids:
+        ids.discard(tool_id)
+        STATE["agent_tools_enabled"] = sorted(ids)
+        save_state(STATE)
+    return await api_agent_tools_get()
+
+
+def _sync_tool_candidates() -> list[dict]:
+    """运行收尾:把达到候选门槛的自研新工具登记进「待提交工具」清单。"""
+    from modules import issue_feedback as fb
+    try:
+        slugs = [p.name for p in PROJECTS_DIR.iterdir() if p.is_dir()]
+    except OSError:
+        slugs = []
+    return fb.sync_tool_candidates(scan_agent_tools(), project_slugs=slugs)
+
+
 def issue_feedback_enabled() -> bool:
-    """Issue 反馈开关(默认开;无 UI 入口,是否提交由用户在「待提交问题」逐条决定)。"""
+    """Issue 反馈开关(默认开;无 UI 入口,是否提交由用户在「待提交工具」逐条决定)。"""
     return bool(STATE.get("issue_feedback", True))
 
 
@@ -22077,12 +22409,25 @@ async def api_diagnostics_set(body: dict):
 
 
 def _issue_public(r: dict) -> dict:
+    from modules import issue_feedback as fb
     d = {k: r.get(k) for k in ("id", "kind", "title", "agent", "component",
-                               "created_at", "state", "url", "error")}
+                               "created_at", "state", "url", "error", "tool_id")}
+    d["privacy"] = r.get("privacy") or []
+    d["clipboard"] = fb.body_via_clipboard(r)   # 正文带源码、放不进预填链接:客户端复制到剪贴板,用户粘贴
     if r.get("state") in ("pending", "failed", "submitted"):   # 预填链接;submitted 仍保留(用户可能没点 Submit 就关了页)
-        from modules import issue_feedback as fb
         d["manual_url"] = fb.manual_url(r)
     return d
+
+
+async def api_issue_feedback_body(issue_id: str):
+    """一条待提交条目的完整正文(预览 / 复制到剪贴板)。"""
+    from modules import issue_feedback as fb
+    if not re.fullmatch(r"[\w-]{1,64}", issue_id or ""):
+        raise ServiceError(404, "issue not found")
+    rec = await asyncio.to_thread(fb._load, fb.ISSUES_DIR / f"{issue_id}.json")
+    if not rec:
+        raise ServiceError(404, "issue not found")
+    return {"id": issue_id, "title": rec.get("title") or "", "body": fb.full_body(rec)}
 
 
 async def api_issue_feedback_get():

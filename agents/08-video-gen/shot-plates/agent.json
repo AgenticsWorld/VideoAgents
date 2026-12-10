@@ -1,0 +1,18 @@
+{
+  "writes": [
+    "assets/concepts/scenes/*/panos/**",
+    "assets/concepts/scenes/*/plates/**",
+    "assets/prompts/*/grp*.json",
+    "directing/*/plate_fill/**",
+    "directing/*/shot_plates.json"
+  ],
+  "tools": [
+    "code/render_shot_plates.py",
+    "code/render_scene_panos.py",
+    "code/render_whitebox.py",
+    "code/sync_shot_plates.py",
+    "code/revise_shot_plate.py",
+    "code/swap_shot_plate.py",
+    "code/plate_adopt.py"
+  ]
+}

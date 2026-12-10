@@ -1,0 +1,8 @@
+{
+  "_generated": "由 scripts/gen_agent_manifests.py 按 SOUL「输出」表与运行历史生成;手改后删掉本键,生成器不再覆盖",
+  "writes": [
+    "av/beat_track.json",
+    "av/timeline_plan.json",
+    "directing/*/shot_list.json"
+  ]
+}

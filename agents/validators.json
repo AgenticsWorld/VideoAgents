@@ -1,0 +1,27 @@
+{
+  "_doc": "产物路径 → 宿主机检 登记表(提交闸 services/runtime/commit_gate.py 在运行结束时按本次改动命中的条目执行)。cmd[0] 必须是仓库内脚本,永远跑仓库自带的那份;占位符:{project} 项目名、{ep} 命中路径里的集号(每集各跑一次,路径里没有集号则跳过)、{groups} 命中路径里的组号(展开成多个参数,只查这次改到的组)。只登记只读、退出码 0=通过 的机检;会写报告或回写产物的机检不要登记。",
+  "validators": [
+    {"id": "dag_structure", "paths": ["runs/dag.json"],
+     "cmd": ["services/runtime/dagcheck.py", "--project", "{project}"], "timeout": 60},
+    {"id": "bible_skeleton_ok", "paths": ["bible/*.json", "bible/*/index.json", "bible/changelog.md"],
+     "cmd": ["code/check_bible_skeleton.py", "--project", "{project}"], "timeout": 120},
+    {"id": "scene_int_ext_match", "paths": ["bible/scenes/index.json"],
+     "cmd": ["code/check_scene_int_ext.py", "--project", "{project}"], "timeout": 60},
+    {"id": "color_script_ok", "paths": ["bible/color_script.json"],
+     "cmd": ["code/check_color_script.py", "--project", "{project}"], "timeout": 60},
+    {"id": "script_breakdown_ok", "paths": ["story/episodes/*/script_breakdown.json"],
+     "cmd": ["code/check_script_breakdown.py", "--project", "{project}", "--ep", "{ep}"], "timeout": 60},
+    {"id": "screenplay_events", "paths": ["story/episodes/*/screenplay.md"],
+     "cmd": ["code/check_screenplay_events.py", "--project", "{project}", "--ep", "{ep}"], "timeout": 60},
+    {"id": "pose_present", "paths": ["directing/*/storyboard.json"],
+     "cmd": ["code/storyboard_pose_check.py", "--project", "{project}", "--ep", "{ep}"], "timeout": 60},
+    {"id": "blocking_bound", "paths": ["assets/prompts/*/grp*.json"],
+     "cmd": ["code/blocking_bound_check.py", "--project", "{project}", "--ep", "{ep}", "{groups}"], "timeout": 120},
+    {"id": "performance_bound", "paths": ["assets/prompts/*/grp*.json"],
+     "cmd": ["code/performance_bound_check.py", "--project", "{project}", "--ep", "{ep}", "{groups}"], "timeout": 120},
+    {"id": "refs_all_referenced", "paths": ["assets/prompts/*/grp*.json"],
+     "cmd": ["code/refs_referenced_check.py", "--project", "{project}", "--ep", "{ep}", "{groups}"], "timeout": 180},
+    {"id": "layout_map_bound", "paths": ["assets/prompts/*/grp*.json"],
+     "cmd": ["code/layout_map_bound_check.py", "--project", "{project}", "--ep", "{ep}", "{groups}"], "timeout": 180}
+  ]
+}

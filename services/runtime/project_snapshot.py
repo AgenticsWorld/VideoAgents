@@ -14,6 +14,10 @@ VIDEOAGENTS_SNAPSHOT_DIR 可改;VIDEOAGENTS_SNAPSHOT=0 关闭。同一项目距�
 VIDEOAGENTS_SNAPSHOT_INTERVAL 秒(缺省 1800)不重拍。保留:VIDEOAGENTS_SNAPSHOT_DAYS 天内(缺省 7)
 最近 VIDEOAGENTS_SNAPSHOT_KEEP 份(缺省 3)+ 每天最新一份,更早的删掉。
 
+提交闸(commit_gate.py)开着时,快照同时是「按运行撤销」的基线:能整目录克隆的平台(macOS)上,项目自上次
+快照后有过改动就在起引擎前补拍一份(两次至少间隔 VIDEOAGENTS_SNAPSHOT_MIN_GAP 秒,缺省 30),
+近期提交闸记录引用到的快照在修剪时保留(仍受天数上限约束)。
+
 还原(只在命令行,不覆盖已有目录):
   python -m services.runtime.project_snapshot list [<快照根>]
   python -m services.runtime.project_snapshot restore <快照目录> <新项目目录>
@@ -60,6 +64,11 @@ def store_dir(data_dir: Path, root: Path | None = None) -> Path:
     digest = hashlib.sha1(str(data_dir).encode("utf-8")).hexdigest()[:8]
     name = "-".join(p for p in (data_dir.parent.name, data_dir.name, digest) if p)
     return (root or snapshot_root()) / name
+
+
+def clone_supported() -> bool:
+    """能不能整目录写时复制克隆(不能的平台退回硬链接树,逐文件建链接,不适合每次运行都拍)。"""
+    return sys.platform == "darwin"
 
 
 def _clonefile(src: Path, dst: Path) -> bool:
@@ -126,14 +135,21 @@ def _snapshots(project_store: Path) -> list[tuple[float, Path]]:
     return sorted(out, reverse=True)
 
 
-def prune(project_store: Path, *, keep: int, days: int, now: float) -> list[Path]:
-    """days 天内保留最近 keep 份 + 每天最新一份,其余及更早的删掉;顺带清理一小时前没收尾的 .part。"""
+def prune(project_store: Path, *, keep: int, days: int, now: float, protect=()) -> list[Path]:
+    """days 天内保留最近 keep 份 + 每天最新一份,其余及更早的删掉;顺带清理一小时前没收尾的 .part。
+    protect 里的快照(提交闸记录引用到的撤销基线)在 days 天内一律保留,不占 keep 名额。"""
     kept_days, removed = set(), []
-    for i, (ts, path) in enumerate(_snapshots(project_store)):
+    protect = {str(p) for p in protect}
+    i = 0
+    for ts, path in _snapshots(project_store):
         day = time.strftime("%Y%m%d", time.localtime(ts))
+        if now - ts <= days * 86400 and str(path) in protect:
+            continue
         if now - ts <= days * 86400 and (i < keep or day not in kept_days):
             kept_days.add(day)
+            i += 1
             continue
+        i += 1
         shutil.rmtree(path, ignore_errors=True)
         removed.append(path)
     try:
@@ -146,8 +162,11 @@ def prune(project_store: Path, *, keep: int, days: int, now: float) -> list[Path
 
 
 def take(project_dir: Path, project_store: Path, *, interval: int | None = None,
-         keep: int | None = None, days: int | None = None, now: float | None = None) -> dict:
-    """距上次快照超过 interval 秒才拍。返回 {status: taken / fresh / skipped, path, method, seconds, reason}。"""
+         keep: int | None = None, days: int | None = None, now: float | None = None,
+         newer_than: float | None = None, protect=()) -> dict:
+    """距上次快照超过 interval 秒才拍。返回 {status: taken / fresh / skipped, path, method, seconds, reason}。
+    newer_than=项目目录树最新的 mtime:给了它且项目在上次快照之后有过改动,不等 interval 也补拍
+    (只在能整目录克隆的平台,且距上次至少 VIDEOAGENTS_SNAPSHOT_MIN_GAP 秒)。protect 见 prune。"""
     interval = _env_int("VIDEOAGENTS_SNAPSHOT_INTERVAL", 1800) if interval is None else interval
     keep = max(1, _env_int("VIDEOAGENTS_SNAPSHOT_KEEP", 3) if keep is None else keep)
     days = max(1, _env_int("VIDEOAGENTS_SNAPSHOT_DAYS", 7) if days is None else days)
@@ -157,7 +176,10 @@ def take(project_dir: Path, project_store: Path, *, interval: int | None = None,
         return {"status": "skipped", "reason": "project missing"}
     existing = _snapshots(project_store)
     if existing and now - existing[0][0] < interval:
-        return {"status": "fresh", "path": str(existing[0][1])}
+        stale = (newer_than is not None and newer_than > existing[0][0] and clone_supported()
+                 and now - existing[0][0] >= max(1, _env_int("VIDEOAGENTS_SNAPSHOT_MIN_GAP", 30)))
+        if not stale:
+            return {"status": "fresh", "path": str(existing[0][1])}
     if not _same_volume(project_dir, project_store):
         return {"status": "skipped", "reason": f"{project_store} 与项目不在同一卷,无法克隆"}
     name = time.strftime(_STAMP, time.localtime(now))
@@ -172,7 +194,7 @@ def take(project_dir: Path, project_store: Path, *, interval: int | None = None,
     # 同一数据目录下所有项目一起修剪:久未运行的项目(含已删除的)快照也按天数过期
     for store in [project_store, *(p for p in project_store.parent.iterdir()
                                    if p.is_dir() and p != project_store)]:
-        prune(store, keep=keep, days=days, now=now)
+        prune(store, keep=keep, days=days, now=now, protect=protect)
     return {"status": "taken", "path": str(final), "method": method, "seconds": round(time.time() - t0, 2)}
 
 

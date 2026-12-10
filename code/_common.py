@@ -1,4 +1,5 @@
-"""code/ 脚本共享:CLI 参数(--project/--ep/--out-root)与仓库路径定位。
+"""code/ 脚本共享:CLI 参数(--project/--ep/--out-root)、仓库路径定位,以及写文件的两个事务入口
+(atomic_write_json 原子落盘、locked_update_json 台账读-改-写)。宿主 CLI 与 Agent 自研工具共用。
 
 import 本模块的副作用:把 modules/ 加入 sys.path,之后可直接
 `from audiodsp import ...` / `from genmedia import ...`。
@@ -70,6 +71,38 @@ def parse_args(desc: str = "", ep: bool = True, argv=None, configure=None):
     proj_root = Path(args.out_root) if args.out_root \
         else DATA_DIR / "projects" / args.project
     return args, proj_root
+
+
+def atomic_write_json(path, obj, *, indent: int = 2) -> None:
+    """JSON 原子落盘(同目录临时文件 + os.replace):写到一半被杀也不会留下半截文件。"""
+    import json
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def locked_update_json(path, update, *, default=None, indent: int = 2):
+    """台账「读-改-写」事务:拿 <文件>.lock 跨进程独占锁 → 读 → update(doc) → 原子落盘。
+
+    多个并行运行会同时改的 JSON(索引、清单、台账)一律走这里,不要自己 read → 改 → write
+    (并行时后写的会盖掉先写的)。update 就地改 doc 或返回新对象;返回值即落盘内容。
+    文件不存在时从 default(缺省 {})开始。自研工具(modules/agent_tools.py)与宿主 CLI 同用这一个入口。
+    """
+    import json
+    import file_lock
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.locked(path.with_name(path.name + ".lock")):
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            doc = {} if default is None else default
+        out = update(doc)
+        doc = doc if out is None else out
+        atomic_write_json(path, doc, indent=indent)
+    return doc
 
 
 def project_output_setting(proj_root: Path, key: str, default=None):

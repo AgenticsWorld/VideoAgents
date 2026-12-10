@@ -41,9 +41,17 @@
 7. **校验与返工** — 谁验收、不过怎么办
 8. **上下游协作** — 上游、下游、需对齐的伙伴
 
+## agent.json、机检登记表与 SOUL 精简版(2026-12-10)
+
+权限、事务、验收、撤销由宿主机制保证,不靠 SOUL 里的禁令(`docs/commit_gate.md`):
+
+- **`<成员目录>/agent.json`** — 该成员的可写路径 `writes`(相对项目目录的 glob:`**` 跨目录,`*` / `?` 不跨),可选 `dispatch: true`(可写 `runs/dag.json`、`runs/gates/**`)、`tools`(本工位的宿主工具,精简版 SOUL 启用时列进运行提示词)。全员另可写 `runs/**`、`code/**`、`qa/defects/**`。由 `python3 scripts/gen_agent_manifests.py --write` 按 SOUL「输出」表与运行历史生成(`--report` 只回测覆盖率);带 `_generated` 键的会被重新生成覆盖,手改后删掉该键。没有 `agent.json` 的成员不判越界。
+- **`validators.json`** — 产物路径 → 宿主只读机检。运行结束时提交闸按本次改动命中的条目执行,永远跑仓库自带的脚本。只登记只读、退出码 0 = 通过的机检。
+- **`<成员目录>/SOUL.slim.md`**(试点,默认不启用)— 只写三节:目标、工具、数据标准。启用后该成员的身份文本改读它,可写路径与验收机检由宿主按上面两份文件生成附在后面;原 `SOUL.md` 不动,关掉即回到原文。开关:`state.json` 的 `soul_slim_agents`(成员 id 列表,`POST /api/v1/config/agent-advanced`)或环境变量 `VIDEOAGENTS_SOUL_SLIM`(逗号分隔的成员 id,`all` = 全部有精简版的成员)。现有试点:`05-scenes/lighting`、`08-video-gen/shot-plates`、`11-qa/timeline-qa`。
+
 ## 演进约定
 
-- 新增 Agent:建目录 + SOUL.md,并在 `workflow.yaml` 挂上任务节点,更新本表。
+- 新增 Agent:建目录 + SOUL.md + agent.json(可写路径),并在 `workflow.yaml` 挂上任务节点,更新本表。
 - 修改职责边界:同时改双方 SOUL.md 的「不做什么」,避免真空或重叠。
 - rubric 演进:存放于 `00-orchestration/evaluation/rubrics/`,版本号后缀(`_v2`)。
 

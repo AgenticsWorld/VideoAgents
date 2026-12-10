@@ -264,13 +264,46 @@ def _print_frontier(nodes: list[dict], parallel: bool) -> None:
               f"当前集结束后才派的):{show(f['held_ready'])}")
 
 
+_CLOSED_STATES = {"done", "passed", "passed_human_override"}
+
+
+def gate_errors(path, doc=None) -> list[str]:
+    """提交闸 enforce 模式(commit_gate.py):节点已关单、但它登记的 run_id 那次运行没过提交闸
+    (越界写入或宿主机检未过),且用户既没豁免也没把越界改动全部还原——报错,节点应退回重做。
+    记录在 dag.json 同目录的 commit_gate/<run_id>.json;shadow 模式的记录不拦。"""
+    gate_dir = Path(path).parent / "commit_gate"
+    if not gate_dir.is_dir():
+        return []
+    if doc is None:
+        try:
+            doc = json.loads(Path(path).read_text())
+        except Exception:  # noqa: BLE001
+            return []
+    out = []
+    for n in _normalize(doc)[0]:
+        rid = n.get("run_id")
+        if n.get("state") not in _CLOSED_STATES or not isinstance(rid, str) or not rid:
+            continue
+        try:
+            rec = json.loads((gate_dir / f"{rid}.json").read_text())
+        except Exception:  # noqa: BLE001
+            continue
+        if rec.get("mode") != "enforce" or rec.get("ok") or rec.get("waived") or rec.get("undone_all"):
+            continue
+        cnt = rec.get("counts") or {}
+        out.append(f"节点 {n.get('id')}:state={n.get('state')},但运行 {rid} 未过提交闸"
+                   f"(越界 {cnt.get('violations', 0)} 项,机检未过 {cnt.get('checks_failed', 0)} 项;"
+                   f"明细 runs/commit_gate/{rid}.json)——应退回重做,或由用户豁免 / 还原越界改动")
+    return out
+
+
 def dag_errors(path) -> list[str]:
     """server 看门狗用:只返回硬错误(旧格式警告由容错解析兜住,不算错误)。"""
     try:
         doc = json.loads(Path(path).read_text())
     except Exception as e:  # noqa: BLE001
         return [f"JSON 解析失败:{e}"]
-    return validate(doc)[0]
+    return validate(doc)[0] + gate_errors(path, doc)
 
 
 def main() -> int:
@@ -301,6 +334,7 @@ def main() -> int:
         print(f"[错误] JSON 解析失败:{e}")
         return 1
     errors, warnings = validate(doc)
+    errors += gate_errors(path, doc)
     for w in warnings:
         print(f"[警告] {w}")
     for e in errors:

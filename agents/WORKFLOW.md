@@ -112,7 +112,12 @@ data/projects/<slug>/
 **不要**写到仓库根 `code/`(那里只放项目无关的通用工具,共享库在 `modules/`),也**不要**散落在 `runs/<task_id>/`
 (那里只放运行记录三件套,§6.1)。脚本内定位仓库根
 用「向上找 modules/」标准头(见根 `code/README.md`),禁止硬编码绝对路径。
-**宿主 `code/` 下的 CLI(`blocking_map_check.py`、`finalize_episode.py`、`render_captions.py`、各机检脚本等)只准按其用法调用:禁止复制到项目 `code/`、禁止改写成项目本地版本、禁止自写同功能替代脚本**(前科 2026-08-26 polan2:agent 重写了动线图渲染器,产物偏离规范);宿主脚本报错或功能不合需求 = 上报 orchestrator,由宿主侧修改(2026-08-27)。
+**宿主 `code/` 下的 CLI 分两级(2026-12-10,取代 2026-08-27「一律禁止自写替代脚本」)**:
+① **内核只能调用,不能替代或绕过**——媒体生成与计费(`modules/genmedia.py`)、派单与状态(`services/runtime/dispatch.py`,连同 `runs/dag.json`、`runs/gates/`)、后期落盘(`code/post_apply.py`)、锁与原子写(`modules/file_lock.py`、`code/_common.py`)、删除守卫与提交闸(在 `services/` 下)、整个 `services/`、`apps/`、`.claude/`,以及自研工具与提交本身的 CLI(`code/agent_tool.py`、`code/submit_tool.py`);清单以 `modules/agent_tools.py` 的 `KERNEL_PATHS` 为准。
+② **其余宿主脚本照其用法调用**;仅当某个脚本有缺陷或做不到本单要求时,成员可以以它为底写一份改好的版本(`python3 code/agent_tool.py new <名字> --fixes code/<原脚本>.py`),**保留原脚本内置的机检**后用它完成本单,并按 §6.1「自研工具与提交」提交给开发者。不满足这个条件就直接用原脚本,不复制、不改写。
+③ **验收机检永远跑仓库自带版本**:成员写的机检只作自查,不代替宿主机检的结论(运行结束时由提交闸执行,`agents/validators.json`)。
+
+**自研工具(2026-12-10)**:系统不限制成员自己开发工具。跨项目可复用的工具放 `<数据目录>/agent-tools/<类别>/<成员>/<工具名>/`(`tool.json` + 入口脚本,用 `python3 code/agent_tool.py new|check|list|run` 建、查、调;规则见 `docs/agent_tools.md`),只服务本项目一次的脚本仍落项目 `code/`。写不写由成员按本单需要判断:仅当本单有确需计算或外部调用的步骤、而现有宿主工具做不到或明显绕路时才写;现有工具够用就直接用。工具以调用它的成员身份运行,写出的文件算该成员写的,可写路径(各成员目录下的 `agent.json`)、事务(锁与原子写)、验收机检、按运行撤销都不因工具是谁写的而改变(`docs/commit_gate.md`)。
 
 **静态数据产物直接落盘,禁止「写脚本去写 JSON」(2026-08-16)**:JSON/MD/YAML 类设计产物(每镜 camera/composition/blocking、
 shot_list、cue 表、prompt 组包等)的内容全部来自 Agent 自己的判断,没有任何需要程序计算的部分——一律用文件写入工具**逐份直接写出最终文件**;
@@ -1125,7 +1130,13 @@ orchestrator 派 for_each 批处理单时在 `instruction` 末尾明写一句「
 
 **任务收尾钩子(on_task_complete,orchestrator 执行)**:任务回执后必须依次 (a) 校验三件套齐备;(b) 更新 `<项目目录>/runs/dag.json` 对应节点的 `state` 与 `run_id`。两步未完成,节点 state 不得变更为 done/passed;dag.json 与 gate 文件、runs/ 产物三者不一致视为调度缺陷。
 
-**Issue 反馈(2026-09-21,取代原经验卡 `lesson.md`;由运行提示词按开关注入,默认开)**。仅当运行提示词中出现「Issue 反馈:开启」一节、且成员本轮工作中已**定位确认**问题属于 ① 宿主代码缺陷(`code/`、`modules/`、`services/`、`apps/`、`plugins/` 下的仓库自带程序,或 SOUL/WORKFLOW 规约自相矛盾)或 ② 需要宿主新增功能(现有宿主 CLI/接口确实做不到)时,才用 `python code/report_issue.py --type bug|feature --title … --component … --body-file …` 提交一条 issue,由宿主脱敏、签名去重后登记,用户在 Web 客户端左下角「待提交问题」点「提交」确认发到 GitHub Issues(见 `modules/issue_feedback.py`)。两种情形都不满足、或提示词中没有该节(开关关闭)就**不提交**——项目数据问题、用法错误、渠道/网络/额度故障、模型生成质量、内容性返工一律不属此列,不得为提交 issue 专门排查或每单例行提交。正文只写机制(现象/复现命令/期望行为/原因或建议),**禁止出现剧情、人物名、台词、提示词原文、项目名、绝对路径与 API Key**;提交 issue 不改变「宿主代码禁止自行改写、照常上报 orchestrator」的纪律,回执里注明已提交的 issue。存量 `runs/*/lesson.md` 不再读取、不再产出。
+**自研工具与提交(2026-12-10,取代 2026-09-21 的「Issue 反馈」;由运行提示词「自研工具」一节按开关注入,默认开)**。整理好的条目列在 Web 客户端左下角「待提交工具」,由用户看过后决定是否提交到 GitHub Issues(工具条目的正文带源码,由客户端复制到剪贴板、用户粘贴;见 `modules/issue_feedback.py`)。三种情形,没遇到就什么都不做,不得为提交专门排查或每单例行提交:
+① **自研的新工具**:不用成员提交——当前版本在 3 次不同的运行里都通过后,宿主自动登记。
+② **仅当成员写了宿主普通脚本的改好版本并已用它完成本单时**:`python3 code/submit_tool.py fix <工具名> --body-file <说明.md>`(说明写「复现命令与参数 / 原脚本的问题 / 改了什么」)。
+③ **仅当成员已定位确认问题出在自研工具解决不了的地方**(内核、`modules/` 共享库、SOUL / WORKFLOW 规约自相矛盾),而不是项目数据、用法、渠道 / 网络 / 额度、模型生成质量、内容性返工时:`python3 code/submit_tool.py report --type bug|feature --title … --component … --body-file …`(旧写法 `code/report_issue.py` 等同),并照常上报 orchestrator。
+说明与正文只写机制,**禁止出现剧情、人物名、台词、提示词原文、项目名、绝对路径与 API Key**;宿主脱敏、签名去重后登记;退出码恒 0;回执里注明已登记的条目。提示词中没有「自研工具」里的提交段(开关关闭)就不提交。存量 `runs/*/lesson.md` 不再读取、不再产出。
+
+**提交闸(2026-12-10)**。每次运行结束,宿主把项目文件与运行开始时的状态对比:逐条记录改动,按该成员 `agent.json` 的可写路径判越界,对改动命中的产物跑宿主机检,结果落 `runs/commit_gate/<run_id>.json`(宿主文件,成员不写);之后可用 `python3 services/runtime/commit_gate.py undo <run_id> --project <slug>` 按运行还原(只供用户与宿主,成员进程调用会被拒绝)。模式在「设置→高级→Agent 高级设置→提交闸」:只记录(默认,不影响任何判定)/ 记录并拦截 / 不启用。**仅当**某次运行的状态输出带「⛔提交闸未过」时(只在「记录并拦截」下出现),orchestrator 按验收未过处理:把输出里列的越界文件与未过机检写进返工意见退回原成员,或 `--confirm` 交用户裁决;该运行对应的节点在提交闸记录未过、未豁免、未撤销前不得置 done(`dagcheck.py` 机检)。没有这个标记就没有这一步。
 
 **中英文与格式纪律**:记录字段名一律英文 snake_case;时间戳一律完整 ISO 8601(禁止只写日期);同一 gate/eval 不得复制粘贴时间戳。
 

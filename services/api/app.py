@@ -1385,6 +1385,26 @@ async def skills_delete(id: str) -> dict[str, Any]:
     return await core.api_skills_delete(id)
 
 
+@api.get("/config/agent-tools", tags=["automation"])
+async def agent_tools_get() -> dict[str, Any]:
+    return await core.api_agent_tools_get()
+
+
+@api.post("/config/agent-tools", tags=["automation"])
+async def agent_tools_set(body: dict[str, Any]) -> dict[str, Any]:
+    return await core.api_agent_tools_set(body)
+
+
+@api.get("/config/agent-tools/source", tags=["automation"])
+async def agent_tools_source(id: str) -> dict[str, Any]:
+    return await core.api_agent_tools_source(id)
+
+
+@api.delete("/config/agent-tools", tags=["automation"])
+async def agent_tools_delete(id: str) -> dict[str, Any]:
+    return await core.api_agent_tools_delete(id)
+
+
 @api.get("/config/concurrency", tags=["automation"])
 async def agent_concurrency() -> dict[str, Any]:
     return await core.api_agent_concurrency_get()
@@ -1449,6 +1469,11 @@ async def set_diagnostics(body: dict[str, Any]) -> dict[str, Any]:
 @api.get("/issue-feedback", tags=["diagnostics"])
 async def issue_feedback_list() -> dict[str, Any]:
     return await core.api_issue_feedback_get()
+
+
+@api.get("/issue-feedback/{issue_id}/body", tags=["diagnostics"])
+async def issue_feedback_body(issue_id: str) -> dict[str, Any]:
+    return await core.api_issue_feedback_body(issue_id)
 
 
 @api.post("/issue-feedback/{issue_id}/submitted", tags=["diagnostics"])
