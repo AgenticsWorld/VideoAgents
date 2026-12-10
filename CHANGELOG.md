@@ -2,7 +2,7 @@
 
 All notable public changes to VideoAgents are documented here.
 
-## [Unreleased]
+## [1.0.48] - 2026-12-10
 
 ### Added
 - **Agents may build their own tools, and a commit gate keeps permissions, transactions, checks and undo in the host (2026-12-10).** Until now these four guarantees were mostly written into each agent's SOUL.md as prohibitions, and agents were told not to write replacements for host scripts. They now sit in host mechanisms that apply to a run and its data, whatever tool made the change.
@@ -16,13 +16,11 @@ All notable public changes to VideoAgents are documented here.
   - **Who can use a tool.** Its author always can. Other agents see it after the user ticks 全员可用 (All agents) under 设置 → 高级 → 自研工具 (Agent-Built Tools), where the source can be read and a tool deleted.
   - **For agents.** The run prompt's 「Issue 反馈」 section is replaced by 「自研工具」: when to write a tool, where it goes, what counts as kernel, and the three submission cases. `agents/WORKFLOW.md` §2 and §6.1 are rewritten to match, including the step the orchestrator takes only when a run's status shows 「⛔提交闸未过」.
   - **Translations.** All new interface text is in the 11 language dictionaries.
+  - **Verified.** New `tests/test_commit_gate.py` (18), `tests/test_agent_tools.py` (12) and `tests/test_soul_slim.py` (6). The full suite passes (2243), as do `apps/web/check.py` and `npm run test:web`. The three new panels were checked in headless Chromium in Chinese and English on an isolated instance. Not yet done: a real agent run through the gate, any run with an agent-built tool, and a real submission to GitHub from the clipboard flow.
 - **Slim SOUL pilot, off by default (2026-12-10).** An agent directory may hold a `SOUL.slim.md` with three sections: goal, tools, data standard. When the pilot is on for that agent, the run prompt uses it in place of `SOUL.md` and appends a section the host generates from `agent.json` and `agents/validators.json` (write scope, host tools, the checks its outputs are held to). Three agents have one: `05-scenes/lighting` (6.7 KB → 3.1 KB), `08-video-gen/shot-plates` (20.8 KB → 7.4 KB) and `11-qa/timeline-qa` (5.5 KB → 2.4 KB). Switch: `soul_slim_agents` in `state.json` (`POST /api/v1/config/agent-advanced`) or `VIDEOAGENTS_SOUL_SLIM`. There is no interface for it yet. No agent has been run on a slim SOUL.
 
 ### Changed
 - **「待提交问题」 is now 「待提交工具」 (Tools to Submit), and tool submissions replace most issue reports (2026-12-10).** The list at the bottom left now holds three kinds of entry: a new tool whose current version passed in 3 different runs (registered by the host when a run ends), an agent's fix to a host script (`code/submit_tool.py fix`), and a text-only report for problems a tool cannot solve — the kernel, shared `modules/` code, or contradictory rules (`code/submit_tool.py report`; `code/report_issue.py` still works). A tool entry's body carries the manifest and full source, which does not fit in a pre-filled link: the link pre-fills only the title and labels (`agent-tool`, `agent-tool-fix`), and clicking 提交 copies the body to the clipboard to paste into the page. Each entry has 查看正文 (View body), and tool entries warn when the source contains a project name or long Chinese string literals.
-
-### Verified
-- New `tests/test_commit_gate.py` (18), `tests/test_agent_tools.py` (12) and `tests/test_soul_slim.py` (6). The full suite passes (2243), as do `apps/web/check.py` and `npm run test:web`. The three new panels were checked in headless Chromium in Chinese and English on an isolated instance. Not yet done: a real agent run through the gate, any run with an agent-built tool, and a real submission to GitHub from the clipboard flow.
 
 ## [1.0.47] - 2026-12-09
 
