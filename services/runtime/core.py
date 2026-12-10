@@ -1057,15 +1057,18 @@ DEFAULT_GENCONFIG = {
     #               model = 请求体 model(v3.1-20260211 等,modules/model3d.TRIPO_MODELS)
     #   fal       = Fal 托管 3D 端点,model 存模型前缀(按输入补 text-to-3d / image-to-3d),「自定义…」可填完整端点 ID
     #   rhapi     = RunningHub 标准模型 API 3D 端点(rh_models kind=model3d),t23d 文生 3D / i23d 图生 3D(含多视图)
+    #   tencent   = 腾讯云 TokenHub 混元生 3D(2026-12-10),site cn(tokenhub.tencentmaas.com)/ intl(tokenhub-intl.tencentcloudmaas.com)
+    #               两站 Key 分存;model = 请求体 model(hy-3d-3.6,modules/model3d.TENCENT_MODELS)
     #   hunyuan3d = 本机 / 局域网 Hunyuan3D-2 api_server(默认 http://127.0.0.1:8080;POST /generate、/send,GET /status/{uid});model 记录服务端
     #               加载的 DiT 版本(权重由服务端启动参数定),texture 须服务端带 --enable_tex
     # 生成:genmedia.py model3d(modules/model3d.generate;参考文件页「🧊 3D 模型」→「✨ 生成」,2026-11-25)
     "model3d": {
-        "provider": "tripo",   # tripo | fal | rhapi | hunyuan3d
+        "provider": "tripo",   # tripo | fal | rhapi | tencent | hunyuan3d
         "tripo": {"site": "ai", "api_key_ai": "", "api_key_cn": "", "model": "v3.1-20260211", "custom_model": ""},
         "fal": {"api_key": "", "model": "fal-ai/hunyuan-3d/v3.1/pro", "custom_model": ""},
         "rhapi": {"site": "ai", "api_key_ai": "", "api_key_cn": "",
                   "t23d": "hunyuan3d-v3.1/text-to-3d", "i23d": "hunyuan3d-v3.1/image-to-3d"},
+        "tencent": {"site": "cn", "api_key_cn": "", "api_key_intl": "", "model": "hy-3d-3.6", "custom_model": ""},
         "hunyuan3d": {"base_url": "http://127.0.0.1:8080", "model": "hunyuan3d-dit-v2-mini-turbo", "custom_model": "",
                       "texture": False},
     },
@@ -10553,6 +10556,19 @@ async def api_test_tripo(body: dict):
     return {"ok": True, "provider": "tripo", "site": site, **bal}
 
 
+async def api_test_tencent3d(body: dict):
+    """3D 模型 › 腾讯云「验证 Key」:拿不存在的任务号调 TokenHub /v1/api/3d/query(没有余额接口;Key 不对网关回 401),
+    按页面当前站点与 Key,未保存也可试。不建任务、不计费。"""
+    from modules import model3d
+    zh = (ui_lang_code() or "zh") == "zh"
+    site = model3d.tencent_site(body.get("site"))
+    try:
+        out = await asyncio.to_thread(model3d.tencent_check, site, str(body.get("api_key") or ""), 20, zh)
+    except model3d.Model3DError as e:
+        return {"ok": False, "provider": "tencent", "site": site, "error": str(e)[:240]}
+    return {"ok": True, "provider": "tencent", **out}
+
+
 async def api_test_hunyuan3d(body: dict):
     """3D 模型 › 本地 Hunyuan3D「验证」:读服务的 /openapi.json,核对 Hunyuan3D-2 api_server 的接口都在(不发生成请求)。"""
     from modules import model3d
@@ -15751,6 +15767,9 @@ async def api_genconfig_set(body: dict):
         pc = (cfg.get("model3d") or {}).get(prov)
         if isinstance(pc, dict) and pc.get("site") not in ("ai", "cn"):
             raise ServiceError(400, f"model3d.{prov}.site must be ai or cn")
+    tc = (cfg.get("model3d") or {}).get("tencent")   # 腾讯云:site 只认 cn(国内站)/ intl(国际站)
+    if isinstance(tc, dict) and tc.get("site") not in ("cn", "intl"):
+        raise ServiceError(400, "model3d.tencent.site must be cn or intl")
     h3d = (cfg.get("model3d") or {}).get("hunyuan3d")
     if isinstance(h3d, dict):
         h3d["texture"] = h3d.get("texture") is True

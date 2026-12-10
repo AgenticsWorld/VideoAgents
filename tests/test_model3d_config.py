@@ -39,8 +39,10 @@ def _save(body):
 def test_defaults_and_page_lists_agree():
     d = core.DEFAULT_GENCONFIG["model3d"]
     assert d["provider"] == "tripo"
-    assert set(d) - {"provider"} == {"tripo", "fal", "rhapi", "hunyuan3d"}
+    assert set(d) - {"provider"} == {"tripo", "fal", "rhapi", "tencent", "hunyuan3d"} == set(model3d.PROVIDERS)
     assert d["tripo"]["model"] == model3d.TRIPO_MODELS[0]
+    assert d["tencent"] == {"site": "cn", "api_key_cn": "", "api_key_intl": "", "model": model3d.TENCENT_MODELS[0],
+                            "custom_model": ""}
     assert d["hunyuan3d"]["model"] == model3d.HUNYUAN3D_MODELS[0]
     assert d["hunyuan3d"]["base_url"] == "http://127.0.0.1:8080"
     html = MODELS_HTML.read_text(encoding="utf-8")
@@ -54,6 +56,16 @@ def test_defaults_and_page_lists_agree():
     assert first_id("TRIPO_MODELS") == d["tripo"]["model"]
     assert first_id("FAL_3D_MODELS") == d["fal"]["model"]
     assert first_id("H3D_LOCAL_MODELS") == d["hunyuan3d"]["model"]
+    assert first_id("TENCENT_3D_MODELS") == d["tencent"]["model"]
+    page_tc = re.findall(r"^\s*\['([^']+)',", html.split("const TENCENT_3D_MODELS=")[1].split("];")[0], re.M)
+    assert tuple(page_tc) == model3d.TENCENT_MODELS
+    # 页面渠道表与后端同一批(chanInit 按 MODEL3D_PROVIDERS 建「生效渠道」下拉与标签页)
+    page_prov = re.findall(r"(\w+):'", html.split("const MODEL3D_PROVIDERS={")[1].split("};")[0])
+    assert page_prov == list(model3d.PROVIDERS)
+    for prov in model3d.PROVIDERS:
+        assert f'id="tab-model3d-{prov}"' in html and f'id="panel-model3d-{prov}"' in html
+    page_sites = re.findall(r"\['(\w+)','", html.split("const TENCENT_SITES=")[1].split("];")[0])
+    assert page_sites == list(model3d.TENCENT_SITES)
     page_tripo = re.findall(r"\['((?:v\d|P\d)[^']*)'", html.split("const TRIPO_MODELS=")[1].split("];")[0])
     assert tuple(page_tripo) == model3d.TRIPO_MODELS
     page_h3d = re.findall(r"\['(hunyuan3d-dit-[^']+)'", html.split("const H3D_LOCAL_MODELS=")[1].split("];")[0])
@@ -87,6 +99,14 @@ def test_save_validates_provider_site_and_texture(cfg_file):
         with pytest.raises(core.ServiceError) as ei:
             _save({"model3d": {prov: {"site": "us"}}})
         assert f"model3d.{prov}.site" in str(ei.value.detail)
+    # 腾讯云:站点只认 cn / intl,两站 Key 分存
+    m = _save({"model3d": {"provider": "tencent", "tencent": {"site": "intl", "api_key_intl": "ik"}}})["config"]["model3d"]
+    assert m["provider"] == "tencent" and m["tencent"]["site"] == "intl" and m["tencent"]["api_key_intl"] == "ik"
+    assert m["tencent"]["model"] == model3d.TENCENT_MODELS[0] and m["tencent"]["api_key_cn"] == ""
+    for bad in ("ai", "us", ""):
+        with pytest.raises(core.ServiceError) as ei:
+            _save({"model3d": {"tencent": {"site": bad}}})
+        assert "model3d.tencent.site" in str(ei.value.detail)
 
 
 # ---------------------------------------------------------------- 连接验证(本机临时 HTTP 服务)
@@ -159,6 +179,93 @@ def test_test_endpoints_return_ok_flag(monkeypatch):
     monkeypatch.setattr(model3d, "hunyuan3d_check", boom)
     r = asyncio.run(core.api_test_hunyuan3d({"base_url": "http://10.0.0.2:8080"}))
     assert r == {"ok": False, "provider": "hunyuan3d", "error": "连不上"}
+
+
+class _TokenHub(BaseHTTPRequestHandler):
+    """腾讯云 TokenHub 假网关:Key 不对回 401 + 401002(与 2026-12-10 实测线上报错同形);Key 对时按 mode 回。"""
+    mode = "unknown_id"
+    seen: list = []
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        _TokenHub.seen.append((self.path, self.headers.get("Authorization"), body))
+        if self.headers.get("Authorization") != "Bearer good":
+            status, out = 401, {"error": {"type": "authentication_error", "code": "401002",
+                                          "message": "The API Key does not exist or signature verification failed.",
+                                          "message_zh": "API Key 不存在或签名校验失败", "source": "gateway"}}
+        elif self.mode == "arrears":
+            status, out = 402, {"error": {"type": "gateway_error", "code": "403004", "message": "overdue", "message_zh": "账户欠费"}}
+        elif self.mode == "no_model":
+            status, out = 403, {"error": {"type": "gateway_error", "code": "403002", "message": "denied"}}
+        elif self.mode == "ok":
+            status, out = 200, {"id": body.get("id"), "status": "failed", "object": "3d_job"}
+        else:
+            status, out = 400, {"error": {"type": "invalid_request_error", "code": "400002", "message": "job not found"}}
+        data = json.dumps(out).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture
+def tokenhub(monkeypatch):
+    srv = HTTPServer(("127.0.0.1", 0), _TokenHub)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    for site in model3d.TENCENT_SITES:
+        monkeypatch.setitem(model3d.TENCENT_SITES, site, {**model3d.TENCENT_SITES[site], "base": base})
+    _TokenHub.mode, _TokenHub.seen = "unknown_id", []
+    yield _TokenHub
+    srv.shutdown()
+
+
+def test_tencent_check_key_states(tokenhub):
+    # Key 对:查一个不存在的任务号,网关过了鉴权才报任务错误 → 算有效;不建任务
+    out = model3d.tencent_check("intl", "good")
+    assert out["site"] == "intl" and out["label"] == "腾讯云国际站" and out["probe_status"] == 400
+    path, auth, body = tokenhub.seen[-1]
+    assert path == "/v1/api/3d/query" and auth == "Bearer good"
+    assert body == {"model": model3d.TENCENT_MODELS[0], "id": model3d.TENCENT_PROBE_ID}
+    tokenhub.mode = "ok"
+    assert model3d.tencent_check("cn", "good") == {"site": "cn", "label": "腾讯云国内站"}
+    with pytest.raises(model3d.Model3DError, match="API Key 无效.*401002.*API Key 不存在"):     # 中文用 message_zh
+        model3d.tencent_check("cn", "bad")
+    with pytest.raises(model3d.Model3DError, match="Invalid, expired or disabled.*does not exist"):
+        model3d.tencent_check("cn", "bad", zh=False)
+    tokenhub.mode = "arrears"
+    with pytest.raises(model3d.Model3DError, match="欠费"):
+        model3d.tencent_check("cn", "good")
+    tokenhub.mode = "no_model"
+    with pytest.raises(model3d.Model3DError, match="403002"):
+        model3d.tencent_check("cn", "good")
+    with pytest.raises(model3d.Model3DError, match="未填写"):
+        model3d.tencent_check("cn", " ")
+    assert model3d.tencent_site("intl") == "intl" and model3d.tencent_site("") == "cn"
+    assert model3d.tencent_site("https://tokenhub-intl.tencentcloudmaas.com") == "intl"
+
+
+def test_tencent_test_endpoint(monkeypatch):
+    monkeypatch.setattr(core, "ui_lang_code", lambda: "en")
+    seen = {}
+
+    def fake(site, key, timeout, zh):
+        seen.update(site=site, key=key, zh=zh)
+        return {"site": site, "label": "Tencent Cloud (International)"}
+    monkeypatch.setattr(model3d, "tencent_check", fake)
+    r = asyncio.run(core.api_test_tencent3d({"site": "intl", "api_key": "k"}))
+    assert r == {"ok": True, "provider": "tencent", "site": "intl", "label": "Tencent Cloud (International)"}
+    assert seen == {"site": "intl", "key": "k", "zh": False}
+
+    def boom(*a, **k):
+        raise model3d.Model3DError("Invalid key")
+    monkeypatch.setattr(model3d, "tencent_check", boom)
+    assert asyncio.run(core.api_test_tencent3d({"site": "xx", "api_key": "k"})) == {
+        "ok": False, "provider": "tencent", "site": "cn", "error": "Invalid key"}
 
 
 # ---------------------------------------------------------------- 模型目录

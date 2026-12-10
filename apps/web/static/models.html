@@ -278,13 +278,16 @@ button:disabled{opacity:.5;cursor:default}
       <div class="tab" id="tab-model3d-tripo">Tripo</div>
       <div class="tab" id="tab-model3d-fal">Fal</div>
       <div class="tab" id="tab-model3d-rhapi">RH</div>
+      <div class="tab" id="tab-model3d-tencent">腾讯云</div>
       <div class="tab" id="tab-model3d-hunyuan3d">本地 Hunyuan3D</div>
     </div>
-    <!-- 四个面板由 buildModel3dPanels() 生成(配置段 model3d,modules/model3d.py):Tripo 官方 API / Fal 托管 3D 端点 /
-         RH = RunningHub 模型 API 的 3D 端点(复用 buildRhApiPanel)/ 本地 = 局域网 Hunyuan3D-2 api_server -->
+    <!-- 五个面板由 buildModel3dPanels() 生成(配置段 model3d,modules/model3d.py):Tripo 官方 API / Fal 托管 3D 端点 /
+         RH = RunningHub 模型 API 的 3D 端点(复用 buildRhApiPanel)/ 腾讯云 TokenHub 混元生 3D(国内站 / 国际站)/
+         本地 = 局域网 Hunyuan3D-2 api_server -->
     <div class="panel" id="panel-model3d-tripo"></div>
     <div class="panel" id="panel-model3d-fal"></div>
     <div class="panel" id="panel-model3d-rhapi"></div>
+    <div class="panel" id="panel-model3d-tencent"></div>
     <div class="panel" id="panel-model3d-hunyuan3d"></div>
   </div>
   <div class="card" id="card-moderation">
@@ -1549,8 +1552,8 @@ async function testHunyuan(){
 }
 
 /* 3D 模型(2026-11-25,配置段 model3d;modules/model3d.py):Tripo 官方 API / Fal 托管 3D 端点 /
-   RH = RunningHub 模型 API 的 3D 端点 / 本地 = 局域网 Hunyuan3D-2 api_server。生成走 genmedia.py model3d(modules/model3d.py,参考文件页「🧊 3D 模型」→「✨ 生成」,2026-11-25) */
-const MODEL3D_PROVIDERS={tripo:'Tripo',fal:'Fal',rhapi:'RH',hunyuan3d:'本地 Hunyuan3D'};
+   RH = RunningHub 模型 API 的 3D 端点 / 腾讯云 = TokenHub 混元生 3D(2026-12-10)/ 本地 = 局域网 Hunyuan3D-2 api_server。生成走 genmedia.py model3d(modules/model3d.py,参考文件页「🧊 3D 模型」→「✨ 生成」,2026-11-25) */
+const MODEL3D_PROVIDERS={tripo:'Tripo',fal:'Fal',rhapi:'RH',tencent:'腾讯云',hunyuan3d:'本地 Hunyuan3D'};
 // Tripo 国际站 / 国内站同一套 /v3 接口,账号与 Key 不互通:两站 Key 分存(api_key_ai / api_key_cn)
 const TRIPO_SITES=[['ai','tripo3d.ai(国际站)'],['cn','tripo3d.com(国内站)']];
 const TRIPO_KEYS_URL={ai:'https://developers.tripo3d.ai/zh/keys',cn:'https://developers.tripo3d.com/zh/keys'};
@@ -1583,6 +1586,20 @@ const H3D_LOCAL_MODELS=[   // 服务端加载的 DiT 版本(tencent/Hunyuan3D-2*
   ['hunyuan3d-dit-v2-mv','Hunyuan3D-2mv(多视图输入)'],
 ];
 const H3D_DEFAULT_URL='http://127.0.0.1:8080';   // 本地 Hunyuan3D 默认服务地址(与 core.py DEFAULT_GENCONFIG 一致)
+// 腾讯云 TokenHub 混元生 3D:国内站 / 国际站同一套 3D 接口(submit / query,见 modules/model3d.TENCENT_SITES),账号与 Key 不互通:两站 Key 分存(api_key_cn / api_key_intl)
+const TENCENT_SITES=[['cn','腾讯云国内站'],['intl','腾讯云国际站']];
+const TENCENT_KEYS_URL={cn:'https://console.cloud.tencent.com/tokenhub/apikey',intl:'https://console.tencentcloud.com/tokenhub/apikey'};
+const TENCENT_DOCS_URL={cn:'https://cloud.tencent.com/document/product/1823/141364',intl:'https://www.tencentcloud.com/document/product/1300/86390'};
+const TENCENT_3D_MODELS=[   // 请求体 model 字段;首项 = 默认(与 core.py DEFAULT_GENCONFIG、modules/model3d.TENCENT_MODELS 一致)
+  ['hy-3d-3.6','Hy3D 3.6 · 混元生 3D 最新版(图生 / 多视图生 3D)'],
+];
+function tencentSite(){return $('#model3d-tc-site').value==='intl'?'intl':'cn'}
+function tencentSiteUI(){
+  const site=tencentSite();
+  TENCENT_SITES.forEach(([s])=>{$(`#model3d-tc-key-${s}-row`).style.display=s===site?'':'none'});
+  $('#model3d-tc-keylink').href=TENCENT_KEYS_URL[site];
+  $('#model3d-tc-doclink').href=TENCENT_DOCS_URL[site];
+}
 function tripoSite(){return $('#model3d-tripo-site').value==='cn'?'cn':'ai'}
 function tripoSiteUI(){
   const site=tripoSite();
@@ -1621,6 +1638,29 @@ function buildModel3dPanels(){
     +'<a href="https://fal.ai/dashboard/keys" target="_blank">fal.ai 控制台「API Keys」</a>'));
   // RH:与图像 / 视频的 RH 标签同构(站点 + 两站 Key + 模型下拉),分文生 3D / 图生 3D 两个端点
   buildRhApiPanel($('#panel-model3d-rhapi'),'model3d');
+  // 腾讯云:站点(国内站 / 国际站)+ 两站 Key(各带「验证 Key」)+ 模型
+  const cp=$('#panel-model3d-tencent');
+  const cr=el('div',{className:'row'});
+  cr.appendChild(el('label',{},'站点'));
+  const cs=el('select',{id:'model3d-tc-site'});
+  TENCENT_SITES.forEach(([v,l])=>cs.appendChild(el('option',{value:v,textContent:l})));
+  cs.onchange=tencentSiteUI;
+  cr.appendChild(cs);cp.appendChild(cr);
+  TENCENT_SITES.forEach(([s])=>{
+    const r=keyRow(`model3d-tc-key-${s}`,`TokenHub API Key (${s==='cn'?'tokenhub.tencentmaas.com':'tokenhub-intl.tencentcloudmaas.com'})`);
+    r.id=`model3d-tc-key-${s}-row`;
+    const b=el('button',{},'验证 Key');b.onclick=testTencent3d;
+    r.appendChild(b);cp.appendChild(r);
+  });
+  cp.appendChild(el('div',{className:'status',id:'model3d-tc-status'}));
+  cp.appendChild(modelRow('model3d-tc-model','model3d-tc-custom'));
+  const ch=el('div',{className:'hint'});
+  // 链接放在句末,各语言译文不用把动词拆到链接两边
+  ch.appendChild(el('span',{},'腾讯云大模型服务平台 TokenHub 的混元生 3D:单张图直接上传;多视图(左 / 后 / 右)只收图片地址,须先在「设置 → 存储与图库」配好对象存储,没配时只传正面。国内站与国际站账号不互通,「站点」须与 Key 来源一致;按腾讯云账户计费。API Key 获取:'));
+  ch.appendChild(el('a',{id:'model3d-tc-keylink',target:'_blank',textContent:'TokenHub 控制台「API Key」'}));
+  ch.appendChild(el('span',{},' · '));
+  ch.appendChild(el('a',{id:'model3d-tc-doclink',target:'_blank',textContent:'接口文档'}));
+  cp.appendChild(ch);
   // 本地:局域网 Hunyuan3D-2 api_server
   const lp=$('#panel-model3d-hunyuan3d');
   const ur=el('div',{className:'row'});
@@ -1650,6 +1690,14 @@ async function testTripo(){
   st.className='status '+(r.ok?'ok':'err');
   st.textContent=r.ok?I18N.f('✓ Key 有效 · 余额 {c} credits',{c:r.balance})+(r.frozen?' · '+I18N.f('冻结 {c}',{c:r.frozen}):'')
     :'✗ '+(r.error||t('验证失败'));
+}
+async function testTencent3d(){
+  const site=tencentSite(),st=$('#model3d-tc-status');
+  st.className='status';st.textContent=t('验证中…');
+  const r=await api('/api/v1/providers/tencent3d/test',{site,api_key:$(`#model3d-tc-key-${site}`).value.trim()})
+    .catch(e=>({ok:false,error:e.message}));
+  st.className='status '+(r.ok?'ok':'err');
+  st.textContent=r.ok?I18N.f('✓ Key 有效 · {site}',{site:t(TENCENT_SITES.find(x=>x[0]===site)[1])}):'✗ '+(r.error||t('验证失败'));
 }
 async function testHunyuan3d(){
   const st=$('#model3d-h3d-status');st.className='status';st.textContent=t('验证中…');
@@ -2172,7 +2220,7 @@ function loadIntoForm(){
   $('#world-hunyuan-fp8').checked=wh.fp8===true;
   chanSet('world',WORLD_PROVIDERS[(CFG.world||{}).provider]?(CFG.world||{}).provider:'marble');
   // 3D 模型:旧版实例返回的配置无 model3d 段时按默认填
-  const m3=CFG.model3d||{},m3t=m3.tripo||{},m3f=m3.fal||{},m3r=m3.rhapi||{},m3h=m3.hunyuan3d||{};
+  const m3=CFG.model3d||{},m3t=m3.tripo||{},m3f=m3.fal||{},m3r=m3.rhapi||{},m3c=m3.tencent||{},m3h=m3.hunyuan3d||{};
   $('#model3d-tripo-site').value=m3t.site==='cn'?'cn':'ai';
   TRIPO_SITES.forEach(([s])=>{$(`#model3d-tripo-key-${s}`).value=m3t[`api_key_${s}`]||''});
   tripoSiteUI();
@@ -2183,6 +2231,10 @@ function loadIntoForm(){
   RH_SITES.forEach(([s])=>{$(`#model3d-rh-key-${s}`).value=m3r[`api_key_${s}`]||''});
   rhSiteUI('model3d');
   RH_SIDES.model3d.forEach(([side])=>rhFillSelect('model3d',side,null,m3r[side]||''));
+  $('#model3d-tc-site').value=m3c.site==='intl'?'intl':'cn';
+  TENCENT_SITES.forEach(([s])=>{$(`#model3d-tc-key-${s}`).value=m3c[`api_key_${s}`]||''});
+  tencentSiteUI();
+  fillSelect($('#model3d-tc-model'),TENCENT_3D_MODELS,m3c.model,m3c.custom_model);
   $('#model3d-h3d-url').value=m3h.base_url||H3D_DEFAULT_URL;
   fillSelect($('#model3d-h3d-model'),H3D_LOCAL_MODELS,m3h.model,m3h.custom_model);
   $('#model3d-h3d-texture').checked=m3h.texture===true;
@@ -2340,6 +2392,8 @@ function collect(){
     fal:{api_key:$('#model3d-fal-key').value.trim(),...pickModel('#model3d-fal-model','#model3d-fal-custom')},
     rhapi:{site:rhSite('model3d'),api_key_ai:$('#model3d-rh-key-ai').value.trim(),api_key_cn:$('#model3d-rh-key-cn').value.trim(),
            t23d:$('#model3d-rh-t23d').value||'',i23d:$('#model3d-rh-i23d').value||''},
+    tencent:{site:tencentSite(),api_key_cn:$('#model3d-tc-key-cn').value.trim(),api_key_intl:$('#model3d-tc-key-intl').value.trim(),
+             ...pickModel('#model3d-tc-model','#model3d-tc-custom')},
     hunyuan3d:{base_url:$('#model3d-h3d-url').value.trim(),...pickModel('#model3d-h3d-model','#model3d-h3d-custom'),
                texture:$('#model3d-h3d-texture').checked}};
   // 生效渠道 = 标题栏「生效渠道」下拉(AgenticsLLM/本地模型/云端模型/OpenRouter)

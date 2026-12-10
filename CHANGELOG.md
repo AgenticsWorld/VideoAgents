@@ -2,6 +2,18 @@
 
 All notable public changes to VideoAgents are documented here.
 
+## [Unreleased]
+
+### Added
+- **Tencent Cloud channel for 3D models, with Hy3D 3.6 (2026-12-10).** The 🧊 3D 模型 card on the Generation Models page has a new 腾讯云 (Tencent Cloud) tab next to RH. It calls Hunyuan 3D through Tencent Cloud's TokenHub platform (`POST /v1/api/3d/submit` and `/v1/api/3d/query`, `Authorization: Bearer <API Key>`), configuration section `model3d.tencent`.
+  - **Two sites.** 站点 (Site) switches between 腾讯云国内站 (China site, `tokenhub.tencentmaas.com`) and 腾讯云国际站 (International site, `tokenhub-intl.tencentcloudmaas.com`). The two sites have separate accounts, so each keeps its own key (`api_key_cn` / `api_key_intl`); the key-console and API-doc links follow the selected site. `TENCENT_TOKENHUB_API_KEY` is used when the field is empty.
+  - **Model.** `hy-3d-3.6` (Hy3D 3.6) is built in; 自定义… (Custom…) accepts another model value. Textures off sends `generate_type: Geometry` (untextured mesh). Other parameters keep TokenHub's defaults; the 3.6 docs give 2,000,000 faces and 4k textures as the defaults.
+  - **Multiview.** A single front image is sent as `image_base64`, shrunk if needed to stay under the 6 MB limit. Hy3D 3.6 takes left / back / right views only as image URLs, so when object storage is set up under 设置 → 存储与图库 the views are uploaded there and sent as presigned URLs (`image_url` + `multi_view_images`). Without object storage only the front view is sent, and the job notes say so. The 生成 3D 模型 (Generate 3D model) window shows the side slots greyed out and explains why.
+  - **验证 Key (Verify Key).** TokenHub has no balance API, so the check queries a job id that does not exist. The gateway rejects a bad key with HTTP 401 (code 401002, confirmed against both sites); any task-level error means the key passed authentication. Overdue accounts, keys without model access and IP allowlists are reported as errors. No job is created.
+  - **New endpoint.** `POST /api/v1/providers/tencent3d/test` (`{site, api_key}`). `genmedia.py model3d --provider tencent`. Saving rejects a `model3d.tencent.site` other than `cn` / `intl`.
+  - **Translations.** All new interface text is in the 11 language dictionaries.
+  - **Verified.** New tests in `tests/test_model3d_config.py` and `tests/test_model3d_generate.py` cover defaults, saving, key checks against a local fake gateway, request bodies and a full single-view and multiview run against a local fake server. The settings tab and the generation window were checked in headless Chromium in Chinese and English on an isolated instance, and Verify Key was run against both real sites with a fake key. Not yet done: a real generation with a real key (billed).
+
 ## [1.0.48] - 2026-12-10
 
 ### Added

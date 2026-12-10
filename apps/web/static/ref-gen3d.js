@@ -15,7 +15,7 @@
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
   var VIEWS=['front','left','back','right'];                                   // 同 modules/model3d.VIEWS
   var VIEW_NAMES={front:'正面',left:'左侧',back:'背面',right:'右侧'};
-  var PROV_NAMES={tripo:'Tripo',fal:'Fal',rhapi:'RH',hunyuan3d:'本地 Hunyuan3D'};
+  var PROV_NAMES={tripo:'Tripo',fal:'Fal',rhapi:'RH',tencent:'腾讯云',hunyuan3d:'本地 Hunyuan3D'};
   var PREF_KEY='refgen3d_prefs';
   var POLL_MS=2000;
 
@@ -270,6 +270,9 @@
     if(!m)h=T('没有可用的 3D 模型:先到「🎨 生成模型」页 → 🧊 3D 模型 填 Key 或服务地址');
     else if(m.provider==='hunyuan3d')h=F('本地服务 {url};只收一张正面图;勾「生成纹理」时服务端须带 --enable_tex 启动',{url:m.prov.base_url||''});
     else if(m.provider==='rhapi')h=T('RH 按视角数自动换同系列的多视图端点;按 RunningHub 账户计费');
+    else if(m.provider==='tencent')h=m.prov.storage
+      ?T('腾讯云混元生 3D:多视图图片先传到「设置 → 存储与图库」的对象存储再提交;按腾讯云账户计费,生成通常要 1–5 分钟')
+      :T('腾讯云混元生 3D:多视图只收图片地址,「设置 → 存储与图库」配好对象存储后才能放左 / 后 / 右,现在只发正面;按腾讯云账户计费,生成通常要 1–5 分钟');
     else h=F('按 {prov} 账户计费,生成通常要 1–5 分钟',{prov:provName(m.provider)});
     $('.g3-mhint').textContent=h;
     $('.g3-go').disabled=!m||busy();

@@ -1134,6 +1134,12 @@ async def test_tripo(body: ProviderProbe) -> dict[str, Any]:
     return await core.api_test_tripo(body.model_dump())
 
 
+@api.post("/providers/tencent3d/test", tags=["providers"])
+async def test_tencent3d(body: ProviderProbe) -> dict[str, Any]:
+    """3D 模型 › 腾讯云:{site: cn|intl, api_key} → Key 能否通过 TokenHub 鉴权(不建任务)。"""
+    return await core.api_test_tencent3d(body.model_dump())
+
+
 @api.post("/providers/hunyuan3d/test", tags=["providers"])
 async def test_hunyuan3d(body: ProviderProbe) -> dict[str, Any]:
     """3D 模型 › 本地 Hunyuan3D:{base_url} → 核对 Hunyuan3D-2 api_server 接口。"""

@@ -8,6 +8,10 @@
               「自定义…」可填完整端点 ID。
 - rhapi     = RunningHub 标准模型 API 的 3D 端点(目录见 modules/rh_models.py,kind=model3d);t23d = 文生 3D、
               i23d = 图生 3D(含多视图)两个端点,两站 Key 分存。
+- tencent   = 腾讯云大模型服务平台 TokenHub 的混元生 3D(2026-12-10;model = 请求体 model,内置 hy-3d-3.6)。
+              国内站 tokenhub.tencentmaas.com、国际站 tokenhub-intl.tencentcloudmaas.com(同一套 /v1/api/3d/submit、
+              /v1/api/3d/query,Bearer API Key),两站 Key 分存 api_key_cn / api_key_intl;没有余额接口,「验证 Key」
+              拿不存在的任务号查一次(Key 不对网关先回 401)。
 - hunyuan3d = 局域网 Hunyuan3D-2 服务(仓库自带 api_server.py:POST /generate 同步回模型文件、POST /send 回 uid、
               GET /status/{uid});模型权重由服务端启动参数决定(api_server.py 默认 Hunyuan3D-2mini Turbo),
               这里的 model 只记录服务端加载的是哪一版(Turbo 版推理 5 步即可,其余版本要 30 步以上);
@@ -24,6 +28,8 @@
   Rodin 2.5(image_urls 不分视角)、Hi3D 3.0(multi-view-to-3d 具名槽位);Hunyuan 3.1 Rapid、Tripo P2、TRELLIS 2、Idol Max / Max Turbo 只收一张。
 - RH:hunyuan3d-v3.1/image-to-3d 自带 left/back/right 槽位;tripo-* 与 hitem3d-* 有同名 multiview / multi-image 端点
   (按端点名自动换);miora-3d 收 multiViewImages(不分视角);meshy6 只收一张。
+- 腾讯云 Hy3D 3.6:multi_view_images 具名视角(left / back / right 等),但只收图片 URL(正面放 image_url)——
+  「设置 → 存储与图库」配好对象存储时上传后传预签名地址,没配时只传正面(image_base64)并写进 notes。
 - 本地 Hunyuan3D-2 api_server.py:只收一张(params.image),多视图版 2mv 的权重 api_server 也调不了多视图。
 """
 from __future__ import annotations
@@ -54,6 +60,17 @@ TRIPO_MODELS = ("v3.1-20260211", "v3.0-20250812", "v2.5-20250123", "P2-20260801"
 HUNYUAN3D_MODELS = ("hunyuan3d-dit-v2-mini-turbo", "hunyuan3d-dit-v2-mini", "hunyuan3d-dit-v2-0-turbo",
                     "hunyuan3d-dit-v2-0-fast", "hunyuan3d-dit-v2-0", "hunyuan3d-dit-v2-mv-turbo", "hunyuan3d-dit-v2-mv")
 HUNYUAN3D_PATHS = ("/generate", "/send", "/status/{uid}")
+# 腾讯云大模型服务平台 TokenHub 的混元生 3D(2026-12-10;国内站 docs: cloud.tencent.com/document/product/1823/141364,
+# 国际站 docs: tencentcloud.com/document/product/1300/86390):两站同一套接口(POST /v1/api/3d/submit、/v1/api/3d/query,
+# Authorization: Bearer <API Key>),账号与 Key 不互通,Key 分存 api_key_cn / api_key_intl
+TENCENT_SITES = {
+    "cn": {"base": "https://tokenhub.tencentmaas.com", "label": "腾讯云国内站", "label_en": "Tencent Cloud (China)",
+           "keys_url": "https://console.cloud.tencent.com/tokenhub/apikey"},
+    "intl": {"base": "https://tokenhub-intl.tencentcloudmaas.com", "label": "腾讯云国际站",
+             "label_en": "Tencent Cloud (International)", "keys_url": "https://console.tencentcloud.com/tokenhub/apikey"},
+}
+# 请求体 model 取值;首项 = 默认。3.6 文档只列 hy-3d-3.6(3.1 / 3.0 是另一份文档、参数也不同,要用走「自定义…」)
+TENCENT_MODELS = ("hy-3d-3.6",)
 
 
 class Model3DError(RuntimeError):
@@ -63,6 +80,16 @@ class Model3DError(RuntimeError):
 def tripo_site(value) -> str:
     v = str(value or "").strip().lower()
     return "cn" if v == "cn" or "tripo3d.com" in v else "ai"
+
+
+def tencent_site(value) -> str:
+    v = str(value or "").strip().lower()
+    return "intl" if v in ("intl", "international") or "tencentcloudmaas" in v or "tencentcloud.com" in v else "cn"
+
+
+def tencent_site_label(site: str, zh: bool | None = None) -> str:
+    s = TENCENT_SITES[tencent_site(site)]
+    return _t(s["label"], s["label_en"], zh)
 
 
 def _is_private(host: str) -> bool:
@@ -141,11 +168,80 @@ def hunyuan3d_check(base_url: str, timeout: float = 10, zh: bool = True) -> dict
     return {"base_url": base, "paths": list(HUNYUAN3D_PATHS)}
 
 
+_TENCENT_AUTH_CODES = ("401001", "401002", "401003", "401004")
+_TENCENT_BILLING_CODES = ("403004", "401007", "401008")
+TENCENT_PROBE_ID = "videoagents-key-check"            # 验证 Key 时查的任务号(不存在;Key 通过网关鉴权后才会报任务相关错误)
+
+
+def _tencent_error(raw: bytes) -> dict:
+    """TokenHub 网关报错体 {"error": {code, message, message_zh, type, request_id}} → error 字典(解析不了回空)。"""
+    try:
+        d = json.loads(raw or b"{}")
+    except ValueError:
+        return {}
+    e = d.get("error") if isinstance(d, dict) else None
+    return e if isinstance(e, dict) else ({"message": e} if isinstance(e, str) else {})
+
+
+def _tencent_err(status: int, err: dict, zh: bool | None = None) -> str:
+    use_zh = _env_zh() if zh is None else zh
+    code = str(err.get("code") or "")
+    msg = str((err.get("message_zh") if use_zh else "") or err.get("message") or "").strip()
+    tail = f" · {msg}" if msg else ""
+    if status == 402 or code in _TENCENT_BILLING_CODES:
+        return _t(f"腾讯云账户欠费、余额不足或未开通后付费(HTTP {status} code {code}){tail}",
+                  f"Tencent Cloud account is overdue, out of balance or has no postpaid billing (HTTP {status} code {code}){tail}", use_zh)
+    if status == 401 or code in _TENCENT_AUTH_CODES:
+        return _t(f"腾讯云 API Key 无效、过期或已停用(HTTP {status} code {code}){tail}",
+                  f"Invalid, expired or disabled Tencent Cloud API key (HTTP {status} code {code}){tail}", use_zh)
+    if code == "403002":
+        return _t(f"这个 API Key 没有该模型的调用权限(code 403002){tail}",
+                  f"This API key has no access to the model (code 403002){tail}", use_zh)
+    if code == "403005":
+        return _t(f"本机 IP 不在 API Key 的白名单里(code 403005){tail}",
+                  f"This IP is not on the API key's allowlist (code 403005){tail}", use_zh)
+    if status == 429:
+        return _t(f"腾讯云限流 / 并发已满(默认同时 3 个任务),稍后再试(code {code}){tail}",
+                  f"Tencent Cloud rate / concurrency limit (3 tasks at a time by default); try again later (code {code}){tail}", use_zh)
+    return _t(f"腾讯云 HTTP {status} code={code}{tail}", f"Tencent Cloud HTTP {status} code={code}{tail}", use_zh)
+
+
+def tencent_check(site: str, api_key: str, timeout: float = 20, zh: bool = True) -> dict:
+    """腾讯云「验证 Key」:TokenHub 没有余额接口,拿一个不存在的任务号调 POST /v1/api/3d/query——
+    Key 不对时网关先回 401(code 40100x);过了鉴权才会报任务不存在等错误,说明 Key 可用。不建任务、不计费。
+    欠费 / 无模型权限 / IP 白名单这类「Key 对但用不了」的情况照实报错。"""
+    site = tencent_site(site)
+    label = tencent_site_label(site, zh)
+    key = str(api_key or "").strip()
+    if not key:
+        raise Model3DError(f"{label} API Key 未填写" if zh else f"{label} API key is empty")
+    req = urllib.request.Request(TENCENT_SITES[site]["base"] + "/v1/api/3d/query",
+                                 data=json.dumps({"model": TENCENT_MODELS[0], "id": TENCENT_PROBE_ID}).encode(),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                          "Accept": "application/json"}, method="POST")
+    try:
+        with _open(req, timeout) as r:
+            r.read()
+        return {"site": site, "label": label}
+    except urllib.error.HTTPError as e:
+        err = _tencent_error(e.read())
+        code = str(err.get("code") or "")
+        if (e.code in (401, 402, 403) or code in _TENCENT_AUTH_CODES + _TENCENT_BILLING_CODES
+                or code in ("403002", "403005") or e.code >= 500):
+            raise Model3DError(_tencent_err(e.code, err, zh)) from None
+        # 400 / 404 等:鉴权已过,只是任务号不存在;429 也说明 Key 被认了
+        return {"site": site, "label": label, "probe_status": e.code, "probe_code": code}
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        why = getattr(e, "reason", e)
+        raise Model3DError(f"连接 {label} 失败:{why}" if zh else f"Could not reach {label}: {why}") from None
+
+
 # ======================================================================
 # 图生 3D(2026-11-25):参考文件页「🧊 3D 模型」板块「✨ 生成」→ genmedia.py model3d → generate()
 # ======================================================================
-PROVIDERS = ("tripo", "fal", "rhapi", "hunyuan3d")
-PROVIDER_LABELS = {"tripo": "Tripo", "fal": "Fal", "rhapi": "RH", "hunyuan3d": "本地 Hunyuan3D"}
+PROVIDERS = ("tripo", "fal", "rhapi", "tencent", "hunyuan3d")
+PROVIDER_LABELS = {"tripo": "Tripo", "fal": "Fal", "rhapi": "RH", "tencent": "腾讯云", "hunyuan3d": "本地 Hunyuan3D"}
+PROVIDER_LABELS_EN = {**PROVIDER_LABELS, "tencent": "Tencent Cloud", "hunyuan3d": "Local Hunyuan3D"}
 VIEWS = ("front", "left", "back", "right")          # Tripo 规范顺序;正面必填
 VIEW_NAMES_ZH = {"front": "正面", "left": "左侧", "back": "背面", "right": "右侧"}
 H3D_DEFAULT_URL = "http://127.0.0.1:8080"            # 与 core DEFAULT_GENCONFIG、models.html H3D_DEFAULT_URL 一致
@@ -176,6 +272,10 @@ H3D_LABELS = {"hunyuan3d-dit-v2-mini-turbo": "Hunyuan3D-2mini Turbo", "hunyuan3d
               "hunyuan3d-dit-v2-0-turbo": "Hunyuan3D-2 Turbo", "hunyuan3d-dit-v2-0-fast": "Hunyuan3D-2 Fast",
               "hunyuan3d-dit-v2-0": "Hunyuan3D-2", "hunyuan3d-dit-v2-mv-turbo": "Hunyuan3D-2mv Turbo",
               "hunyuan3d-dit-v2-mv": "Hunyuan3D-2mv"}
+TENCENT_LABELS = {"hy-3d-3.6": "Hy3D 3.6"}
+# 腾讯云多视图 view_type(3.6 文档:back / left / right / top / bottom / left_front / right_front);这里只用得上前三个
+_TENCENT_VIEW_TYPES = {"left": "left", "back": "back", "right": "right"}
+TENCENT_B64_MAX = 6 * 1024 * 1024                    # image_base64 上限 6 MB(按编码后长度算,留足余量)
 # RH 端点参数表里的视角槽位
 _RH_VIEW_KEYS = {"left": "leftImageUrl", "back": "backImageUrl", "right": "rightImageUrl"}
 _RH_EXTRA_LIST = "multiViewImages"                   # miora-3d:正面之外的视角,不分方位
@@ -189,7 +289,13 @@ def model_label(provider: str, model: str) -> str:
         return next((lab for m, lab, _ in FAL_MODELS if m == model), model)
     if provider == "hunyuan3d":
         return H3D_LABELS.get(model, model)
+    if provider == "tencent":
+        return TENCENT_LABELS.get(model, model)
     return model
+
+
+def provider_label(provider: str, zh: bool | None = None) -> str:
+    return (PROVIDER_LABELS if (_env_zh() if zh is None else zh) else PROVIDER_LABELS_EN).get(provider, provider)
 
 
 def _env_zh() -> bool:
@@ -276,9 +382,31 @@ def resolve(allcfg: dict, provider: str = "", model: str = "", zh: bool | None =
         if not mid:
             raise Model3DError(_t(f"RH 没选图生 3D 模型({where} → RH)", f"No RH image-to-3D model selected ({where} → RH)", zh))
         return {"provider": prov, "site": site, "api_key": key, "model": mid}
+    if prov == "tencent":
+        site = tencent_site(pc.get("site"))
+        key = str(pc.get(f"api_key_{site}") or "").strip() or os.environ.get("TENCENT_TOKENHUB_API_KEY", "").strip()
+        if not key:
+            label = tencent_site_label(site, zh)
+            raise Model3DError(_t(f"腾讯云未填写{label}的 API Key({where} → 腾讯云)",
+                                  f"No API key for {label} ({where} → Tencent Cloud)", zh))
+        return {"provider": prov, "site": site, "api_key": key, "model": model or _model_of(pc, TENCENT_MODELS[0])}
     base = _h3d_base(pc.get("base_url") or H3D_DEFAULT_URL, _env_zh() if zh is None else zh)
     return {"provider": prov, "base_url": base, "model": model or _model_of(pc, HUNYUAN3D_MODELS[0]),
             "texture": pc.get("texture") is True}
+
+
+def storage_ready(allcfg: dict) -> bool:
+    """「设置 → 存储与图库」的对象存储是否配好(同 genmedia._storage_upload_url 的口径:生效渠道的 bucket + AK/SK,
+    AK/SK 可走环境变量)。腾讯云多视图只收图片 URL,要先传到对象存储拿预签名地址。"""
+    from modules.genmedia import STORAGE_ENV
+    st = allcfg.get("storage") if isinstance(allcfg.get("storage"), dict) else {}
+    prov = str(st.get("provider") or "tos")
+    if prov not in STORAGE_ENV:
+        return False
+    c = st.get(prov) if isinstance(st.get(prov), dict) else {}
+    ak_env, sk_env = STORAGE_ENV[prov]
+    return bool(str(c.get("bucket") or "").strip()
+                and (c.get("access_key") or os.environ.get(ak_env)) and (c.get("secret_key") or os.environ.get(sk_env)))
 
 
 # ---------------------------------------------------------------- 生成窗口的模型清单
@@ -370,6 +498,16 @@ def options(allcfg: dict, zh: bool = True) -> dict:
         ok, hint = False, _t("RH 的 3D 模型目录还没拉取:到「🎨 生成模型」页 → 🧊 3D 模型 → RH 标签页刷新模型列表",
                              "The RH 3D model catalog has not been fetched yet: refresh it on Generation Models page → 🧊 3D Models → RH", zh)
     rows.append({"provider": "rhapi", "label": "RH", "configured": ok, "hint": hint, "site": site, "models": models})
+    # 腾讯云:多视图要图片 URL,配好对象存储才收左 / 后 / 右(没配时只发正面,窗口里按单张模型显示)
+    cp = m3.get("tencent") if isinstance(m3.get("tencent"), dict) else {}
+    ok, hint = configured("tencent")
+    mv = storage_ready(allcfg)
+    models = [{"id": m, "label": TENCENT_LABELS.get(m, m), "multiview": mv} for m in TENCENT_MODELS]
+    cur = _model_of(cp, TENCENT_MODELS[0])
+    if cur not in TENCENT_MODELS:
+        models.append({"id": cur, "label": cur, "multiview": mv})
+    rows.append({"provider": "tencent", "label": PROVIDER_LABELS["tencent"], "configured": ok, "hint": hint,
+                 "site": tencent_site(cp.get("site")), "storage": mv, "models": models})
     # 本地:服务端加载哪个模型由启动参数定,只有一项;api_server.py 只收一张图
     hp = m3.get("hunyuan3d") if isinstance(m3.get("hunyuan3d"), dict) else {}
     ok, hint = configured("hunyuan3d")
@@ -380,7 +518,8 @@ def options(allcfg: dict, zh: bool = True) -> dict:
     prov = str(m3.get("provider") or "tripo")
     prov = prov if prov in PROVIDERS else "tripo"
     dmodel = {"tripo": _model_of(tp, TRIPO_MODELS[0]), "fal": _model_of(fp, FAL_MODELS[0][0]).strip("/"),
-              "rhapi": str(rp.get("i23d") or "").strip(), "hunyuan3d": cur}[prov]
+              "rhapi": str(rp.get("i23d") or "").strip(), "tencent": _model_of(cp, TENCENT_MODELS[0]),
+              "hunyuan3d": cur}[prov]
     return {"default": {"provider": prov, "model": dmodel}, "providers": rows, "views": list(VIEWS)}
 
 
@@ -804,6 +943,134 @@ def _rh_generate(cfg: dict, views: dict, texture: bool, notes: list) -> tuple[by
     return rh_models.download(_rh_glb_url(resp)), {"endpoint": entry["id"], "task_id": tid, "views": used}
 
 
+# ---------------------------------------------------------------- 腾讯云 TokenHub 混元生 3D
+def _tencent_call(cfg: dict, path: str, body: dict, *, query: bool, timeout: float = 60) -> dict:
+    """POST TokenHub 3D 接口。报错一律 HTTP 非 2xx + {"error": {...}}。
+    429 = 请求被拒、没建任务,建任务与查询都可重试;5xx / 断网时建任务的请求可能已成功,只重试查询(免得重复计费)。"""
+    url = TENCENT_SITES[cfg["site"]]["base"] + path
+    data = json.dumps(body).encode()
+    headers = {"Authorization": f"Bearer {cfg['api_key']}", "Content-Type": "application/json", "Accept": "application/json"}
+    label = tencent_site_label(cfg["site"])
+    for attempt in range(5):
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        try:
+            with _open(req, timeout) as r:
+                resp = json.loads(r.read() or b"{}")
+            break
+        except urllib.error.HTTPError as e:
+            err = _tencent_error(e.read())
+            if attempt < 4 and (e.code == 429 or (e.code >= 500 and query)):
+                try:
+                    wait = int(e.headers.get("Retry-After") or 0)
+                except (TypeError, ValueError):
+                    wait = 0
+                time.sleep(min(32, wait if wait > 0 else 2 ** (attempt + 1)))
+                continue
+            raise Model3DError(_tencent_err(e.code, err)) from None
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            if attempt < 4 and query:
+                time.sleep(min(32, 2 ** (attempt + 1)))
+                continue
+            why = getattr(e, "reason", e)
+            raise Model3DError(_t(f"连接 {label} 失败:{why}", f"Could not reach {label}: {why}")) from None
+    if not isinstance(resp, dict):
+        raise Model3DError(_t(f"{label} 返回格式不对:{str(resp)[:200]}", f"Unexpected response from {label}: {str(resp)[:200]}"))
+    if resp.get("error"):
+        raise Model3DError(_tencent_err(200, _tencent_error(json.dumps(resp).encode())))
+    return resp
+
+
+def _tencent_b64(path: Path, workdir: Path) -> str:
+    """单图走 image_base64(≤6 MB,按编码后长度算):超了就按比例缩小重存(有透明通道存 PNG,否则 JPEG)。"""
+    raw = path.read_bytes()
+    if (len(raw) + 2) // 3 * 4 <= TENCENT_B64_MAX:
+        return base64.b64encode(raw).decode()
+    from PIL import Image
+    im = Image.open(path)
+    im.load()
+    alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+    for scale in (1.0, 0.75, 0.5, 0.35):
+        cur = im if scale == 1.0 else im.resize((max(128, int(im.width * scale)), max(128, int(im.height * scale))), Image.LANCZOS)
+        out = workdir / f"tencent-front.{'png' if alpha else 'jpg'}"
+        if alpha:
+            cur.convert("RGBA").save(out, "PNG", optimize=True)
+        else:
+            cur.convert("RGB").save(out, "JPEG", quality=90)
+        raw = out.read_bytes()
+        if (len(raw) + 2) // 3 * 4 <= TENCENT_B64_MAX:
+            return base64.b64encode(raw).decode()
+    raise Model3DError(_t("正面参考图压缩后仍超过腾讯云 image_base64 的 6 MB 上限", "The front image is still over Tencent Cloud's 6 MB image_base64 limit after shrinking"))
+
+
+def _tencent_glb_url(task: dict) -> str:
+    items = [d for d in (task.get("data") or []) if isinstance(d, dict) and d.get("url")]
+    for d in items:
+        if str(d.get("type") or "").lower() == "glb" or str(d["url"]).split("?", 1)[0].lower().endswith(".glb"):
+            return str(d["url"])
+    kinds = ", ".join(sorted({str(d.get("type") or "?") for d in items})) or "-"
+    raise Model3DError(_t(f"腾讯云任务成功但没有 GLB 产物(产物类型:{kinds})",
+                          f"Tencent Cloud task succeeded without a GLB result (got: {kinds})"))
+
+
+def tencent_body(cfg: dict, texture: bool, front_b64: str = "", urls: dict | None = None) -> dict:
+    """提交体:单图 image_base64;多视图 image_url(正面)+ multi_view_images(其它视角,只收 URL)。
+    纹理关 = generate_type Geometry(白模);其余参数(面数 200 万、4k 贴图、PBR 关等)用服务端默认。"""
+    body: dict = {"model": cfg["model"], "generate_type": "Normal" if texture else "Geometry"}
+    if urls and len(urls) > 1:
+        body["image_url"] = urls["front"]
+        body["multi_view_images"] = [{"view_type": _TENCENT_VIEW_TYPES[v], "view_image_url": urls[v]}
+                                     for v in ("left", "back", "right") if v in urls]
+    else:
+        body["image_base64"] = front_b64
+    return body
+
+
+def _tencent_generate(cfg: dict, views: dict, texture: bool, notes: list, allcfg: dict, workdir: Path) -> tuple[bytes, dict]:
+    label = tencent_site_label(cfg["site"])
+    extra = [v for v in ("left", "back", "right") if v in views]
+    if extra and storage_ready(allcfg):
+        from modules import genmedia
+        try:
+            urls = {v: genmedia._storage_upload_url(str(views[v])) for v in ("front", *extra)}
+        except RuntimeError as e:
+            raise Model3DError(_t(f"多视图参考图上传对象存储失败:{e}", f"Could not upload the multiview images to object storage: {e}")) from None
+        body, used = tencent_body(cfg, texture, urls=urls), ["front", *extra]
+    else:
+        if extra:
+            notes.append(_t(f"腾讯云多视图只收图片 URL:到「设置 → 存储与图库」配好对象存储后才能传{_view_names(extra)},本次只传了正面",
+                            f"Tencent Cloud multiview only takes image URLs: set up object storage under Settings → Storage & Gallery "
+                            f"to send {_view_names(extra)}; only the front view was sent this time"))
+        body, used = tencent_body(cfg, texture, front_b64=_tencent_b64(views["front"], workdir)), ["front"]
+    resp = _tencent_call(cfg, "/v1/api/3d/submit", body, query=False)
+    jid = str(resp.get("id") or "")
+    if not jid:
+        raise Model3DError(_t(f"{label} 建任务失败(没返回 id):{json.dumps(resp, ensure_ascii=False)[:200]}",
+                              f"{label} did not return a job id: {json.dumps(resp)[:200]}"))
+    _log(f"腾讯云 3D 任务已创建 {jid}({cfg['model']} · {TENCENT_SITES[cfg['site']]['label']} · "
+         f"{'多视图' if len(used) > 1 else '单图'})")
+    t0, last = time.time(), ""
+    while True:
+        time.sleep(POLL_S)
+        task = _tencent_call(cfg, "/v1/api/3d/query", {"model": cfg["model"], "id": jid}, query=True)
+        st = str(task.get("status") or "")
+        if st != last:
+            _log(f"腾讯云 {jid} {st or '?'}(已等待 {int(time.time() - t0)}s)")
+            last = st
+        if st == "completed":
+            url = _tencent_glb_url(task)
+            credits = task.get("result_credit_consumed")
+            if credits is not None:
+                _log(f"腾讯云用量 {credits} 积分 {task.get('result_credit_details') or ''}".rstrip())
+            return _download(url, label), {"endpoint": "3d/submit", "task_id": jid, "credits": credits, "views": used}
+        if st == "failed":
+            why = next((str(task[k]) for k in ("error_message", "fail_reason", "message", "error") if task.get(k)), "")
+            raise Model3DError(_t(f"腾讯云任务 {jid} 失败{':' + why if why else ''}",
+                                  f"Tencent Cloud job {jid} failed{': ' + why if why else ''}"))
+        if time.time() - t0 > GEN_TIMEOUT:
+            raise Model3DError(_t(f"腾讯云任务 {jid} 等待超时({GEN_TIMEOUT // 60} 分钟;任务号 24 小时内有效)",
+                                  f"Tencent Cloud job {jid} timed out after {GEN_TIMEOUT // 60} minutes (the job id is valid for 24 hours)"))
+
+
 # ---------------------------------------------------------------- 本地 Hunyuan3D-2 api_server
 def _h3d_generate(cfg: dict, views: dict, texture: bool, notes: list) -> tuple[bytes, dict]:
     steps = 5 if "turbo" in cfg["model"].lower() else 30      # Turbo 是步数蒸馏版;服务端默认 5 步,其余版本 5 步出不了形
@@ -844,7 +1111,7 @@ def generate(allcfg: dict, views: dict, output: str, *, provider: str = "", mode
     cfg = resolve(allcfg, provider, model)
     prov = cfg["provider"]
     texture = (cfg.get("texture", False) if prov == "hunyuan3d" else True) if texture is None else bool(texture)
-    label = PROVIDER_LABELS[prov] if _env_zh() else ("Local Hunyuan3D" if prov == "hunyuan3d" else PROVIDER_LABELS[prov])
+    label = provider_label(prov)
     notes: list[str] = []
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="model3d-") as td:
@@ -856,6 +1123,8 @@ def generate(allcfg: dict, views: dict, output: str, *, provider: str = "", mode
             data, meta = _fal_generate(cfg, prepped, texture, notes, output)
         elif prov == "rhapi":
             data, meta = _rh_generate(cfg, prepped, texture, notes)
+        elif prov == "tencent":
+            data, meta = _tencent_generate(cfg, prepped, texture, notes, allcfg, Path(td))
         else:
             data, meta = _h3d_generate(cfg, prepped, texture, notes)
     check_glb(data, label)
