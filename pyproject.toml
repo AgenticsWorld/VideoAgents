@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "videoagents"
 version = "1.0.48"
-description = "A product-ready multi-client system for adapting fiction into episodic video"
+description = "An open-source AI filmmaking studio that turns novels and scripts into episodic videos using a multi-agent production team, with human creative control."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "GPL-3.0-only"}
 authors = [{name = "AgenticsWorld"}]
-keywords = ["agents", "video", "storytelling", "generative-ai", "workflow"]
+keywords = ["ai-filmmaking", "film-studio", "multi-agent", "novel-to-video", "agents", "video", "storytelling", "generative-ai", "workflow"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",

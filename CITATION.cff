@@ -1,6 +1,12 @@
 cff-version: 1.2.0
 message: "If you use or modify VideoAgents, please cite the original project."
 title: "VideoAgents"
+abstract: "VideoAgents is an open-source AI filmmaking studio that turns novels and scripts into episodic videos using a multi-agent production team, with human creative control."
+keywords:
+  - ai-filmmaking
+  - multi-agent
+  - novel-to-video
+  - generative-ai
 type: software
 authors:
   - name: "AgenticsWorld"

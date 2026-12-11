@@ -5,7 +5,11 @@
 <h1 align="center">VideoAgents</h1>
 
 <p align="center">
-  <strong>Video creation for everyone — a fully automated Agent Team that delivers finished video for about $3 per minute.</strong>
+  <strong>The open-source AI filmmaking studio.</strong>
+</p>
+
+<p align="center">
+  VideoAgents is an open-source AI filmmaking studio that turns novels and scripts into episodic videos using a multi-agent production team, with human creative control. Video creation for everyone: finished video for about $3 per minute.
 </p>
 
 <p align="center">
@@ -44,7 +48,7 @@
 
 # Turn a novel into episodic video, with an AI crew you direct
 
-VideoAgents is an open-source, file-based multi-agent production system for turning long-form fiction into episodic video.
+VideoAgents is an open-source AI filmmaking studio: a file-based multi-agent production system that adapts long-form fiction and scripts into episodic video.
 
 **If a video model is a _camera_, VideoAgents is the _studio_.**
 
@@ -336,5 +340,5 @@ Third-party product and provider names are used only to describe compatible inte
 ---
 
 <p align="center">
-  <sub>Open source under GPL-3.0. Built for people who would rather direct the film than babysit the models.</sub>
+  <sub>The open-source AI filmmaking studio, under GPL-3.0. Built for people who would rather direct the film than babysit the models.</sub>
 </p>

@@ -5,7 +5,11 @@
 <h1 align="center">VideoAgents</h1>
 
 <p align="center">
-  <strong>人人都能创作视频 —— 全自动智能体团队，成片成本仅约每分钟 3 美元。</strong>
+  <strong>开源 AI 制片厂。</strong>
+</p>
+
+<p align="center">
+  VideoAgents 是一个开源 AI 制片厂，通过多智能体协作，将小说和剧本制作成连续剧，并让创作者掌握关键创作决策。人人都能创作视频：成片成本仅约每分钟 3 美元。
 </p>
 
 <p align="center">
@@ -44,7 +48,7 @@
 
 # 把小说拍成分集长剧，AI 剧组干活，你来当导演
 
-VideoAgents 是一套开源、文件驱动的多 Agent 视频生产系统，用来把长篇小说改编成分集视频。
+VideoAgents 是一个开源 AI 制片厂：一套文件驱动的多 Agent 视频生产系统，把长篇小说和剧本改编成分集视频。
 
 **如果说视频模型是一台摄影机，VideoAgents 就是整个制片厂。**
 
@@ -338,5 +342,5 @@ v1.0.38 及更早的发布版本以 Apache License 2.0 发布，这些版本仍�
 ---
 
 <p align="center">
-  <sub>以 GPL-3.0 开源。给想当导演、不想整天盯着模型抽卡的人。</sub>
+  <sub>开源 AI 制片厂，采用 GPL-3.0 许可。给想当导演、不想整天盯着模型抽卡的人。</sub>
 </p>
