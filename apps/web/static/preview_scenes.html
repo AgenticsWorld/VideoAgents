@@ -114,7 +114,7 @@ ul.arr>li{margin:2px 0}
 .pano-map img{width:100%;display:block;-webkit-user-drag:none}
 .pano-zoom{position:absolute;top:6px;inset-inline-end:6px;display:flex;gap:4px;z-index:2}
 .wb-panel .pano-zoom button{padding:0;width:24px;height:24px;line-height:1;background:rgba(24,25,29,.8)}
-.pano-dot{position:absolute;transform:translate(-50%,-50%) scale(calc(1/var(--k)));min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--accent);color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.45);cursor:default}
+.pano-dot{position:absolute;transform:translate(-50%,-50%) scale(calc(1/var(--k)));min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--accent);color:var(--on-accent,#fff);font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.45);cursor:default}
 .pano-grid{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin:6px 0}
 .pano-anchor{width:320px;max-width:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:8px}
 .pano-title{font-size:13px}
@@ -176,7 +176,7 @@ ul.arr>li{margin:2px 0}
 .world-card figcaption{margin-top:6px;font-size:12px;line-height:1.5;text-align:start}
 .world-card figcaption .fn{display:block;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .world-card .world-meta{display:block;color:var(--dim)}
-.world-card .world-badge{position:absolute;z-index:1;left:14px;top:14px;font-size:11px;line-height:1;padding:3px 6px;border-radius:4px;background:var(--accent);color:#fff;pointer-events:none}
+.world-card .world-badge{position:absolute;z-index:1;left:14px;top:14px;font-size:11px;line-height:1;padding:3px 6px;border-radius:4px;background:var(--accent);color:var(--on-accent,#fff);pointer-events:none}
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:99;cursor:zoom-out}
 #lightbox img{max-width:96vw;max-height:96vh;border-radius:6px}
 /* ✂ 裁剪分镜背景图(2026-09-15):比例固定 16:9(2026-10-09 起不随项目画幅)的框选浮层,拖选框移动、拖四角缩放,确认后服务端裁切覆盖原图 */
@@ -205,10 +205,10 @@ ul.arr>li{margin:2px 0}
 #cropper .cr-h.se{right:-1px;bottom:-1px;cursor:nwse-resize}
 #cropper button:disabled{opacity:.5;cursor:default}
 </style>
-<link rel="stylesheet" href="/static/va-theme.css?v=20261209f">
+<link rel="stylesheet" href="/static/va-theme.css?v=20261211b">
 </head>
 <body>
-<header>
+<header class="va-stage" style="--tone:0.02">
   <a class="back" href="/" onclick="if(history.length>1){history.back();return false}" title="后退">&lt;</a>
   <a class="back" href="/">控制台</a>
   <h1>🏔 场景预览</h1>

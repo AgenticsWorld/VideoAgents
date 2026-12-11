@@ -303,10 +303,10 @@ table.tb input.f{width:100%}
 /* 动效短片(cv-mode,2026-10-20):画面由代码渲染——分镜剪辑与画面 / 包装类处方收起,只留「音效与声音」 */
 .cv-mode #cutsec,.cv-mode .acc[data-sec="fill"],.cv-mode .acc[data-sec="grade"],.cv-mode .acc[data-sec="vfx"],.cv-mode .acc[data-sec="pack"]{display:none!important}
 </style>
-<link rel="stylesheet" href="/static/va-theme.css?v=20261209f">
+<link rel="stylesheet" href="/static/va-theme.css?v=20261211b">
 </head>
 <body>
-<header>
+<header class="va-stage" style="--tone:0.83">
   <a class="back" href="/" onclick="if(history.length>1){history.back();return false}" title="后退">&lt;</a>
   <a class="back" href="/">控制台</a>
   <h1>🎚️ 后期处理</h1>
@@ -316,7 +316,7 @@ table.tb input.f{width:100%}
   <button id="reload">刷新</button>
 </header>
 <div id="eps"></div>
-<div id="cv-note" style="display:none;padding:8px 16px;font-size:12.5px;background:rgba(111,155,255,.10);border-bottom:1px solid var(--border);color:var(--text)"><span>动效短片的画面由代码逐帧渲染:改画面或时长请到「🖥️ 代码预览」页对时刻写注释,修改师改代码后只重渲改动段;本页只开放「音效与声音」处方,成片由宿主 codevideo.py master 出。</span> <a id="cv-note-link" href="/preview/code">打开代码预览 ↗</a></div>
+<div id="cv-note" style="display:none;padding:8px 16px;font-size:12.5px;background:rgba(255,255,255,.06);border-bottom:1px solid var(--border);color:var(--text)"><span>动效短片的画面由代码逐帧渲染:改画面或时长请到「🖥️ 代码预览」页对时刻写注释,修改师改代码后只重渲改动段;本页只开放「音效与声音」处方,成片由宿主 codevideo.py master 出。</span> <a id="cv-note-link" href="/preview/code">打开代码预览 ↗</a></div>
 <div id="work"><div class="empty" style="grid-column:1/-1">加载中…</div></div>
 <div id="foot"></div>
 

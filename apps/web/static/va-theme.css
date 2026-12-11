@@ -1,18 +1,21 @@
 /*
- * VideoAgents client theme — a dark, flat "instrument panel" look.
+ * VideoAgents client theme — a matte black instrument with keys you press.
  *
- * The design language follows pannote.app, turned dark and with its orange replaced by a blue close to
- * the videoagents.cc signal blue: flat colour blocks with no gradients or drop shadows, crisp 1px rules, 4px corners, Jura for titles, labels
- * and numbers, the selected tab or switch position shown as a solid inverted block, a dot grille on the page
- * background, and blue only for what is live or primary.
+ * The look follows a black aluminium sequencer: a matte black body, recessed wells, keycaps that sit in the body
+ * and travel when pressed, and one row of keys that steps from black to white. Three rules carry the design:
  *
- * The first :root block mirrors 15-videoagentscc/design/tokens.css (the website's design tokens); the client uses
- * its colours and fonts but not its keycap / well / LED surfaces. The rest of this file maps the client's legacy
- * variables (--bg, --panel, --accent, …) and styles the shared components.
+ *   1. Grey is the scale. The 16-step ramp from black to white stands for where the work is in production and how
+ *      far it has come: an early stage or an untouched task is dark, a late stage or a finished task is light.
+ *      Set --tone (0 … 1) on an element and use the .va-tone helpers, or use the --va-g1 … --va-g16 steps.
+ *   2. Blue is rare. It marks what is live or where to look now: a running task, the connection lamp, the row you
+ *      are on, the field you are typing in, a signature that waits for you. Nothing else is blue; the primary
+ *      action is the white key.
+ *   3. Controls are physical. Buttons are keycaps (lit from above, an edge underneath, they go down when pressed),
+ *      fields and logs are wells cut into the body, status dots are lamps, sliders have a knob.
  *
  * Every page links this file after its own inline <style>, so equal-specificity rules here win. Keep layout and
- * spacing to the pages; this file changes surfaces, colour and type. Fonts: Inter Tight / JetBrains Mono / Jura
- * (latin, variable, OFL 1.1, see fonts/OFL-*.txt); CJK and other scripts fall back to the system fonts.
+ * spacing to the pages; this file changes surfaces, colour and type. Fonts: Inter Tight / JetBrains Mono (latin,
+ * variable, OFL 1.1, see fonts/OFL-*.txt) and Noto Emoji; CJK and other scripts fall back to the system fonts.
  */
 @font-face {
   font-family: 'Inter Tight Variable';
@@ -32,17 +35,8 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
-@font-face {
-  font-family: 'Jura Variable';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 300 700;
-  src: url(fonts/jura-latin-wght-normal.woff2) format('woff2-variations'), url(fonts/jura-latin-wght-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
 /* Monochrome line emoji. Listed in the font stacks before the system fonts, so every emoji on a page (headings,
-   tabs, menus, chat text) is drawn as a one-colour outline in the text colour instead of the system's colour emoji. */
+   tabs, menus, chat text) is drawn as a one-colour legend in the text colour, like the pictograms printed on keys. */
 @font-face {
   font-family: 'Noto Emoji';
   font-style: normal;
@@ -51,96 +45,83 @@
   src: url(fonts/noto-emoji-400-normal.woff2) format('woff2');
 }
 
-/* ---- tokens: copy of 15-videoagentscc/design/tokens.css ---- */
+/* ---- tokens ---- */
 :root {
-  /* paper and panels (light) */
-  --va-paper: #e9eaec;          /* page */
-  --va-panel: #f3f3f4;          /* tiles, cards */
-  --va-panel-2: #fafafa;        /* raised highlight */
-  --va-white: #ffffff;
-  --va-line: #cdd0d5;           /* hairline */
-  --va-line-2: #b4b8bf;         /* stronger rule */
-  --va-mute: #767a83;           /* secondary text */
-  --va-mute-2: #9a9ea6;         /* tertiary text */
-  --va-ink: #0f1013;            /* text, rivets */
+  /* the body: neutral blacks, no colour cast */
+  --va-void: #060607;               /* wells: fields, logs, tab strips, the cut around a key */
+  --va-case: #0d0d0e;               /* page */
+  --va-plate: #161617;              /* panels, top bar */
+  --va-plate-2: #1f1f21;            /* raised: rows, cards on a panel */
+  --va-plate-3: #2a2a2c;            /* hover */
+  --va-rule: #2b2b2d;               /* hairline on a plate */
+  --va-rule-2: #3d3d40;             /* stronger rule */
+  --va-groove: #000;                /* the cut line around keys and plates */
 
-  /* device bodies (dark) */
-  --va-coal: #0b0c0e;           /* top bar, footer */
-  --va-graphite: #18191d;       /* device body */
-  --va-graphite-2: #222429;     /* raised dark */
-  --va-graphite-3: #2d3036;     /* dark keycap */
-  --va-steel: #3a3d44;          /* dark hairline */
-  --va-fog: #c9ccd2;            /* text on dark */
+  /* the ramp: 16 steps from black to white, even in perceived lightness */
+  --va-ramp-lo: #1b1b1d;
+  --va-ramp-hi: #f3f3f0;
+  --va-g1: #1b1b1d;  --va-g2: #262628;  --va-g3: #313133;  --va-g4: #3d3d3f;
+  --va-g5: #49494b;  --va-g6: #565658;  --va-g7: #636365;  --va-g8: #717173;
+  --va-g9: #7f7f81;  --va-g10: #8e8e8f; --va-g11: #9d9d9e; --va-g12: #adadad;
+  --va-g13: #bdbdbc; --va-g14: #cececc; --va-g15: #e0e0de; --va-g16: #f3f3f0;
+  --va-ramp: linear-gradient(90deg, var(--va-g3), var(--va-g6) 25%, var(--va-g10) 50%, var(--va-g13) 75%, var(--va-g16));
 
-  /* signal blue */
-  --va-blue: #1f4bff;
-  --va-blue-hi: #4a6dff;
-  --va-blue-deep: #0b2fd0;
-  --va-blue-ink: #0a1f8f;
-  --va-blue-tint: #e2e8ff;
-  --va-blue-glow: rgba(31, 75, 255, 0.55);
+  /* ink */
+  --va-ink: #f3f3f0;                /* legends on dark keys, emphasis */
+  --va-ink-2: #c6c6c4;              /* body text */
+  --va-ink-3: #8b8b8d;              /* secondary */
+  --va-ink-4: #5d5d60;              /* tertiary */
+  --va-on-lit: #0b0b0c;             /* legends on light keys */
 
-  /* LCD (blue backlight) */
-  --va-lcd: #050a1c;
-  --va-lcd-2: #0a1433;
-  --va-lcd-text: #9fb4ff;
-  --va-lcd-hot: #e6ecff;
+  /* the one signal colour */
+  --va-blue: #2463ff;               /* lamps, the selection bar, focus */
+  --va-blue-hi: #6c98ff;            /* blue as text or a thin line on black */
+  --va-blue-glow: rgba(36, 99, 255, 0.6);
+  --va-blue-deep: #2a2a2c;          /* legacy name used by pages for a selected switch position: now a grey */
+
+  /* names pages still read */
+  --va-fog: #b4b4b2;                /* log and code text */
+  --va-steel: #3a3a3d;
+  --va-lcd-text: #b8b8b6;
+  --va-msg-user: #2a2a2c;
+  --va-edge: var(--va-g16);
+  --va-on-edge: var(--va-on-lit);
+  --va-screen: var(--va-void);
 
   /* type */
-  --va-font: 'Inter Tight Variable', 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans', 'Microsoft YaHei', 'Apple SD Gothic Neo', 'Noto Sans', 'Noto Sans Arabic', sans-serif;
-  --va-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --va-dot: 'Doto Variable', 'Doto', var(--va-mono);
-
-  /* geometry */
-  --va-r-tile: 3px;
-  --va-r-key: 7px;
-  --va-r-device: 20px;
-  --va-max: 1240px;
-  --va-gutter: 24px;
-
-  /* physical surfaces */
-  --va-emboss: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(0, 0, 0, 0.05),
-    0 1px 1px rgba(0, 0, 0, 0.06), 0 10px 24px -14px rgba(0, 0, 0, 0.22);
-  --va-well: inset 0 2px 3px rgba(0, 0, 0, 0.12), inset 0 0 0 1px rgba(0, 0, 0, 0.07), 0 1px 0 rgba(255, 255, 255, 0.9);
-  --va-well-dark: inset 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.06);
-  --va-key-face: linear-gradient(180deg, #ffffff 0%, #f1f2f4 55%, #e6e7ea 100%);
-  --va-key-edge: 0 2px 0 #b9bdc4, 0 3px 0 #a3a7af, 0 6px 10px -4px rgba(0, 0, 0, 0.3), inset 0 1px 0 #fff;
-  --va-key-blue-face: linear-gradient(180deg, #4b6eff 0%, #2552ff 55%, #1c45f0 100%);
-  --va-key-blue-edge: 0 2px 0 #1235c4, 0 3px 0 #0b2699, 0 8px 14px -6px rgba(31, 75, 255, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  --va-key-dark-face: linear-gradient(180deg, #34373e 0%, #272a30 55%, #1f2126 100%);
-  --va-key-dark-edge: 0 2px 0 #0d0e10, 0 3px 0 #000, 0 6px 10px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --va-led-on: radial-gradient(circle at 40% 35%, #dfe6ff 0 18%, #5b7bff 40%, #1f4bff 70%);
-  --va-led-off: radial-gradient(circle at 40% 35%, #8b8f97 0 15%, #4b4e55 60%, #2d2f34 100%);
-
-  --va-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-/* ---- client palette: pannote's case / plate / ink / screen, turned dark ---- */
-:root {
-  --va-screen: #08090b;             /* recessed: fields, logs, tab strips */
-  --va-case: #0d0e11;               /* page: the dark screen the panels sit on */
-  --va-plate: #1b1c20;              /* panels, top bar */
-  --va-plate-2: #222429;            /* raised: buttons, rows */
-  --va-plate-3: #2c2e34;            /* hover */
-  --va-rule: #363940;               /* ordinary 1px rule */
-  --va-rule-2: #555962;             /* strong rule: frames, buttons, fields */
-  --va-edge: #e4e5e7;               /* pannote's ink, inverted: selected tab / switch block */
-  --va-on-edge: #101114;            /* text on --va-edge */
-  /* signal blue on dark: the website's #4a6dff reads violet and dim on this page, so text, lines and focus rings use
-     a lighter, less violet step (about 7:1 on the page); solid fills use the client's own --va-blue below */
-  --va-blue-hi: #6f9bff;
-  --va-blue: #2f66ff;               /* solid blocks: the website's #1f4bff shifted towards azure, less violet on dark */
-  --va-blue-hover: #4276ff;         /* hover of a solid blue block (white text stays readable) */
-  --va-r: 4px;                      /* one corner radius everywhere */
-  /* the website stacks, with the monochrome emoji font placed before the system fonts */
   --va-font: 'Inter Tight Variable', 'Inter Tight', 'Noto Emoji', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans', 'Microsoft YaHei', 'Apple SD Gothic Neo', 'Noto Sans', 'Noto Sans Arabic', sans-serif;
   --va-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Noto Emoji', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --va-num: 'Jura Variable', 'Jura', var(--va-font);   /* titles, labels, numbers */
-  --va-pop: 0 14px 36px rgba(0, 0, 0, 0.55);           /* floating menus and dialogs only */
-  --va-grille: radial-gradient(circle, #23252b 0 1px, transparent 1.5px);   /* dot grille, 14px pitch */
+  --va-num: var(--va-font);
+
+  /* geometry */
+  --va-r: 7px;                      /* keys, fields */
+  --va-r-plate: 10px;               /* panels, cards, dialogs */
+
+  /* physical surfaces */
+  --va-key-face: linear-gradient(180deg, #353537 0%, #2b2b2d 46%, #232325 100%);
+  --va-key-face-hi: linear-gradient(180deg, #414144 0%, #353537 46%, #2b2b2d 100%);
+  --va-key-face-down: linear-gradient(180deg, #1c1c1e 0%, #242426 100%);
+  --va-key-edge: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 2px 3px rgba(0, 0, 0, 0.5);
+  --va-key-edge-down: inset 0 2px 3px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 0 rgba(255, 255, 255, 0.035);
+  --va-key-lit-face: linear-gradient(180deg, #ffffff 0%, #eeeeeb 46%, #d7d7d4 100%);
+  --va-key-lit-face-hi: linear-gradient(180deg, #ffffff 0%, #f8f8f6 46%, #e6e6e3 100%);
+  --va-key-lit-face-down: linear-gradient(180deg, #c9c9c6 0%, #dcdcd9 100%);
+  --va-key-lit-edge: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 1px 0 rgba(255, 255, 255, 0.035), 0 2px 4px rgba(0, 0, 0, 0.55);
+  --va-key-lit-edge-down: inset 0 2px 3px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.035);
+  --va-well: inset 0 2px 4px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.06);
+  --va-plate-face: linear-gradient(180deg, #1a1a1c 0%, #151516 100%);
+  --va-plate-edge: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 rgba(255, 255, 255, 0.02);
+  --va-pop: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 44px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.6);
+  --va-lamp-off: radial-gradient(circle at 40% 32%, #4a4a4d 0 12%, #2c2c2e 55%, #1c1c1e 100%);
+  --va-lamp-lit: radial-gradient(circle at 40% 32%, #ffffff 0 22%, #dededb 55%, #a9a9a6 100%);
+  --va-lamp-blue: radial-gradient(circle at 40% 32%, #dbe6ff 0 16%, #5b8aff 42%, #2463ff 75%);
+  --va-lamp-red: radial-gradient(circle at 40% 32%, #ffd9d6 0 16%, #f0625b 42%, #d8362f 75%);
+  --va-lamp-sand: radial-gradient(circle at 40% 32%, #fff6dc 0 16%, #d9c796 46%, #a8976a 80%);
+  --va-grille: radial-gradient(circle, #19191b 0 1px, transparent 1.5px);   /* speaker grille, 12px pitch */
+
+  --va-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 /* ---- legacy variables used by every page and widget, remapped onto the palette ---- */
@@ -151,193 +132,684 @@
   --panel3: var(--va-plate-3);
   --border: var(--va-rule);
   --border2: var(--va-rule-2);
-  --text: #d8dadd;
-  --dim: #8f939b;
-  --faint: #5e626a;
-  --accent: var(--va-blue-hi);      /* signal blue, lifted for contrast on dark */
-  --link: #8db0ff;
-  --purple: var(--va-lcd-text);     /* the old purple becomes a pale blue */
-  --cyan: #67b0ff;
-  --orange: #d9925a;
-  /* state colours keep their meaning, a little desaturated so blue stays dominant */
-  --green: #5bbf8a;
-  --red: #e06c6c;
-  --yellow: #dcb553;
+  --text: var(--va-ink-2);
+  --dim: var(--va-ink-3);
+  --faint: var(--va-ink-4);
+  --muted: var(--va-ink-3);
+  /* the accent is the lit end of the ramp, not a colour: selected, hovered and emphasised things turn white */
+  --accent: var(--va-ink);
+  --on-accent: var(--va-on-lit);
+  --link: #d6d6d3;
+  --purple: #a3a3a5;
+  --cyan: #9a9a9c;
+  /* done and approved are lit; caution keeps a trace of warmth; failure is the only red */
+  --green: #ededea;
+  --yellow: #d3c294;
+  --orange: #cf8f62;
+  --red: #ea5a52;
+  /* progress states, dark to light; running is the blue lamp */
+  --st-idle: var(--va-g4);
+  --st-queued: var(--va-g8);
+  --st-part: var(--va-g12);
+  --st-done: var(--va-g16);
+  --st-live: var(--va-blue);
+  --st-sign: #a9c2ff;
+  --st-skip: var(--va-g2);
   /* preview_script line types */
-  --c-dlg: var(--yellow);
-  --c-narr: var(--va-lcd-text);
-  --c-silent: var(--va-rule-2);
-  /* preview_post lane colours: the old accent blue follows the accent */
-  --l-pic: var(--accent);
+  --c-dlg: #e3e3e0;
+  --c-narr: var(--va-g11);
+  --c-silent: var(--va-g5);
+  /* preview_post lane colours: the picture lane follows the ink */
+  --l-pic: var(--va-g15);
   --mono: var(--va-mono);
-  /* helpers for pages and widgets */
-  --on-accent: #fff;                /* text on signal blue */
-  --sel: #18224d;                   /* selected row: signal blue over the plate */
-  --well: var(--va-screen);
+  --sel: #2c2c2f;                   /* selected row: a raised grey; the blue bar beside it says "here" */
+  --well: var(--va-void);
+}
+
+/* ---- the ramp helpers: set --tone (0 = first stage, 1 = last) on the element ---- */
+.va-tone, header.va-stage, a.hdr-icon, #preview-btn, #proj-settings-btn, #settings-btn, #smart-cfg, .phase {
+  --va-tone-bg: color-mix(in oklab, var(--va-ramp-lo), var(--va-ramp-hi) calc(var(--tone, 0) * 100%));
+  --va-tone-ink: color-mix(in srgb, #f3f3f0, #0b0b0c clamp(0%, calc((var(--tone, 0) - 0.46) * 100000%), 100%));
 }
 
 /* ---- base ---- */
-html { scrollbar-color: var(--va-rule-2) transparent; }
+html { scrollbar-color: #3a3a3d transparent; }
 * { scrollbar-width: thin; }
 body {
   font-family: var(--va-font);
-  font-feature-settings: 'cv11', 'ss01';
+  font-feature-settings: 'cv11', 'ss01', 'tnum';
   -webkit-font-smoothing: antialiased;
+  background-color: var(--va-case);
   background-image: var(--va-grille);
-  background-size: 14px 14px;
+  background-size: 12px 12px;
 }
-::selection { background: rgba(31, 75, 255, 0.5); color: #fff; }
+::selection { background: rgba(255, 255, 255, 0.24); color: #fff; }
+a { text-decoration-color: rgba(214, 214, 211, 0.35); text-underline-offset: 2px; }
+a:hover { color: #fff; }
 button, input, select, textarea { font-family: inherit; }
-input, select, textarea { color-scheme: dark; accent-color: var(--va-blue); }
+input, select, textarea, audio, video { color-scheme: dark; accent-color: #d7d7d4; }
 code, pre, kbd, samp, .mono, .toolchip, #soul-view, .eng-cmd, .eng-log, #joblog, .log { font-family: var(--va-mono); }
-:focus-visible { outline: 2px solid var(--va-blue-hi); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--va-blue); outline-offset: 2px; }
 
-/* ---- top bar: a flat plate under a strong rule ---- */
-header { background: var(--va-plate); border-bottom-color: var(--va-rule-2); }
-header h1 { font-family: var(--va-num); font-weight: 600; font-size: 16px; letter-spacing: 0.01em; color: #f1f2f3; white-space: nowrap; }
-header h1 svg { color: var(--va-blue-hi); }
+/* ---- top bar: the top plate of the body ---- */
+header {
+  background: var(--va-plate-face);
+  border-bottom-color: var(--va-groove);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 rgba(255, 255, 255, 0.03);
+  position: relative;
+  z-index: 5;
+}
+header h1 { font-family: var(--va-font); font-weight: 500; font-size: 16px; letter-spacing: 0.015em; color: var(--va-ink); white-space: nowrap; }
+header h1 svg { color: var(--va-ink); }
 header label { white-space: nowrap; font-size: 11px !important; }
-header label, header .lbl, header a.back, a.back, #agent-list .cat, #right h2, #app-foot {
-  font-family: var(--va-num);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+header label, header .lbl, #agent-list .cat, #right h2, #app-foot {
+  font-family: var(--va-font);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: lowercase;
 }
-header a.back, a.back { font-size: 11px; background: transparent; border-color: var(--va-rule-2); border-radius: var(--va-r); }
-header a.back:hover, a.back:hover { color: var(--va-on-edge); border-color: var(--va-edge); background: var(--va-edge); }
-#agent-list .cat { font-size: 11px; color: var(--dim); }
-#right h2 { font-size: 11px; color: var(--va-blue-hi); }
-.card > h2, .modal .bh, .box > h2, .box > h3 { font-family: var(--va-num); font-weight: 600; letter-spacing: 0.01em; }
+#agent-list .cat { font-size: 12px; color: var(--dim); letter-spacing: 0.02em; }
+#right h2 { font-size: 11px; color: var(--dim); }
+.card > h2, .modal .bh, .box > h2, .box > h3, .modal h3 { font-family: var(--va-font); font-weight: 500; letter-spacing: 0.01em; color: var(--va-ink); }
 
-/* ---- buttons: flat, outlined; primary actions are the solid blue block ---- */
-button {
-  background: var(--va-plate-2);
-  color: var(--text);
-  border: 1px solid var(--va-rule-2);
+/* ---- keys ---- */
+button, a.back, header a.back, .editbtn, .cropbtn, .pcopybtn, .doc.wbreel .wbreelbtn, .signbtn, #eps .pgate .signbtn,
+a.wb-director, .wb-heading a.wb-director, .wb-panel button, .style-chip, .sty-chip {
+  background: var(--va-key-face);
+  border: 1px solid var(--va-groove);
   border-radius: var(--va-r);
+  box-shadow: var(--va-key-edge);
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.55);
+  transition: translate 0.06s var(--va-ease), box-shadow 0.06s var(--va-ease), color 0.12s;
 }
-button:hover:where(:not(:disabled)) { background: var(--va-plate-3); border-color: var(--va-edge); color: #fff; }
-.wb-panel button { background: var(--va-plate-2); border-color: var(--va-rule-2); border-radius: var(--va-r); }
-.wb-panel button:hover { background: var(--va-plate-3); }
-/* top-bar page icons are neutral; blue is kept for what is live or primary */
-a.hdr-icon, #preview-btn { color: var(--dim); }
-a.hdr-icon { background: var(--va-plate-2); border-color: var(--va-rule-2); border-radius: var(--va-r); }
-a.hdr-icon:hover { background: var(--va-plate-3); border-color: var(--va-edge); color: #fff; }
-
-button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
-#edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri {
-  background: var(--va-blue);
-  border-color: var(--va-blue);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-button.primary:hover, button.pri:hover, .signbtn.pri:hover, button.pub:hover, #eps #ep-submit:hover:not(:disabled), #submit:hover,
-#gn-ok:hover, #gs-ok:hover, #ar-ok:hover, #pw-ok:hover, #pw-peers-ok:hover,
-#edit-popup button.ep-send:hover, .fa-pop button.fa-ok:hover, #npcsw-pop button.pri:hover {
-  background: var(--va-blue-hover);
-  border-color: var(--va-blue-hover);
+button { color: var(--text); }
+button:hover:where(:not(:disabled)), a.back:hover, header a.back:hover, .editbtn:hover, .cropbtn:hover, .pcopybtn:hover,
+.doc.wbreel .wbreelbtn:hover, .signbtn:hover, #eps .pgate .signbtn:hover, a.wb-director:hover, .wb-panel button:hover,
+.style-chip:hover, .sty-chip:hover {
+  background: var(--va-key-face-hi);
+  border-color: var(--va-groove);
   color: #fff;
 }
-button.primary:disabled, button.pri:disabled, .signbtn.pri:disabled, #eps #ep-submit:disabled { color: rgba(255, 255, 255, 0.75); }
+button:active:where(:not(:disabled)), a.back:active, .editbtn:active, .cropbtn:active, .pcopybtn:active,
+.doc.wbreel .wbreelbtn:active, .signbtn:active, a.wb-director:active, .wb-panel button:active, .style-chip:active, .sty-chip:active {
+  background: var(--va-key-face-down);
+  box-shadow: var(--va-key-edge-down);
+  translate: 0 1px;
+}
+button:disabled { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); text-shadow: none; }
+header a.back, a.back { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; color: var(--dim); }
 
-/* selected keys in a row: solid blue */
+/* the white key: primary actions */
+/* wrapped in :is() so the rule takes the list's highest specificity and wins over page rules such as
+   .ch .act button.pub or #np button.pri that set their own background */
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri) {
+  background: var(--va-key-lit-face);
+  border-color: var(--va-groove);
+  box-shadow: var(--va-key-lit-edge);
+  color: var(--va-on-lit);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  font-weight: 600;
+}
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri):hover:not(:disabled) {
+  background: var(--va-key-lit-face-hi);
+  border-color: var(--va-groove);
+  color: #000;
+}
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri):active:not(:disabled) {
+  background: var(--va-key-lit-face-down);
+  box-shadow: var(--va-key-lit-edge-down);
+}
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri):disabled {
+  background: linear-gradient(180deg, #a9a9a7 0%, #9a9a98 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  opacity: 1;
+}
+/* the send key carries the one blue lamp of the console, as a record key carries its dot */
+#send { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+#send::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--va-lamp-blue);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 6px var(--va-blue-glow);
+  flex: none;
+}
+
+/* keys held down in a row (episode, style, tool, page): the lit key */
 #eps button.on, .style-chip.on, .sty-chip.on, #tools button.on, .rg-cat.on, .gv-bar button.on, table.ml td.play button.on,
 #ar-modal .cats button.on, #pm-pager button.on, .sg-presets button.active {
-  background: var(--va-blue);
-  border-color: var(--va-blue);
-  color: var(--on-accent);
+  background: var(--va-key-lit-face);
+  border-color: var(--va-groove);
+  box-shadow: var(--va-key-lit-edge);
+  color: var(--va-on-lit);
+  text-shadow: none;
+  font-weight: 600;
 }
-.style-chip, .sty-chip { border-radius: var(--va-r); }
 
-/* buttons that carry no block of their own (inside switches, menus, list rows) */
-.pm-seg button:not(.on), .tabs button:not(.on):not(.active), #tabs button:not(.on):not(.active), #pillmenu button { background: transparent; }
+/* buttons that carry no key of their own (inside switches, menus, list rows) */
+.pm-seg button:not(.on), .tabs button:not(.on):not(.active), #tabs button:not(.on):not(.active), #pillmenu button,
+#nav .nv, #detail .close, .cpid, .np-more, .modal .info-btn, #autoBox .infobtn {
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+}
 .cpid:hover, .np-more:hover { background: transparent; }
 
-/* ---- form fields: dark screens with a strong rule; focus draws a second blue line ---- */
-:is(input:is([type=text], [type=password], [type=number], [type=search], [type=email], [type=url], [type=tel], :not([type])), select, textarea),
-header select, #search, #input, #voice-model, #style-search, .wb-panel select {
-  background-color: var(--va-screen);
-  color: var(--text);
-  border: 1px solid var(--va-rule-2);
-  border-radius: var(--va-r);
+/* ---- round keys in square cells: the top-bar page keys ---- */
+a.hdr-icon, #preview-btn, #proj-settings-btn, #settings-btn, #smart-cfg {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  color: var(--va-tone-ink);
+  --panel2: var(--va-tone-bg);      /* the cut-outs inside the pictograms take the key colour */
+  background: linear-gradient(180deg, #1c1c1e 0%, #141415 100%);
+  border: 1px solid var(--va-groove);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  text-shadow: none;
+  translate: none;
 }
-:is(input:is([type=text], [type=password], [type=number], [type=search], [type=email], [type=url], [type=tel], :not([type])), select, textarea):focus,
-header select:focus, #search:focus, #input:focus, #voice-model:focus, #style-search:focus {
+a.hdr-icon::before, #preview-btn::before, #proj-settings-btn::before, #settings-btn::before, #smart-cfg::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 28%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%),
+    radial-gradient(circle at 50% 120%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 60%),
+    var(--va-tone-bg);
+  box-shadow: 0 0 0 1.5px #050506, 0 1.5px 0 1.5px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.35), 0 2px 3px rgba(0, 0, 0, 0.6);
+  transition: translate 0.06s var(--va-ease), box-shadow 0.06s var(--va-ease), filter 0.12s;
+}
+a.hdr-icon:hover, #preview-btn:hover, #proj-settings-btn:hover, #settings-btn:hover, #smart-cfg:hover,
+#settings-menu:hover #settings-btn, #proj-settings-menu:hover #proj-settings-btn, #preview-menu:hover #preview-btn {
+  background: linear-gradient(180deg, #1c1c1e 0%, #141415 100%);
+  border-color: var(--va-groove);
+  color: var(--va-tone-ink);
+}
+a.hdr-icon:hover::before, #preview-btn:hover::before, #proj-settings-btn:hover::before, #settings-btn:hover::before, #smart-cfg:hover::before,
+#settings-menu:hover #settings-btn::before, #proj-settings-menu:hover #proj-settings-btn::before, #preview-menu:hover #preview-btn::before {
+  filter: brightness(1.18);
+}
+a.hdr-icon:active, #preview-btn:active, #proj-settings-btn:active, #settings-btn:active, #smart-cfg:active {
+  background: linear-gradient(180deg, #1c1c1e 0%, #141415 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  translate: none;
+}
+a.hdr-icon:active::before, #preview-btn:active::before, #proj-settings-btn:active::before, #settings-btn:active::before, #smart-cfg:active::before {
+  translate: 0 1px;
+  filter: brightness(0.9);
+  box-shadow: 0 0 0 1.5px #050506, 0 1.5px 0 1.5px rgba(255, 255, 255, 0.07), inset 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+#smart-cfg.on::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--va-lamp-blue);
+  box-shadow: 0 0 5px var(--va-blue-glow);
+}
+/* the console's step row: one cell per workflow phase. The key's grey is the phase's place on the ramp, the lit
+   sector is how much of the phase is done, a blue lamp marks the phase that is running or waits for a signature */
+#stage-row i {
+  --va-tone-bg: color-mix(in oklab, var(--va-ramp-lo), var(--va-ramp-hi) calc(var(--tone, 0) * 100%));
+  background: linear-gradient(180deg, #1c1c1e 0%, #141415 100%);
+  border: 1px solid var(--va-groove);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-sizing: content-box;
+  margin-inline-start: -1px;
+}
+#stage-row i:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; margin-inline-start: 0; }
+#stage-row i:last-of-type { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+#stage-row i::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 22%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%),
+    conic-gradient(var(--va-tone-bg) calc(var(--p, 0) * 1%), #0a0a0b 0);
+  box-shadow: 0 0 0 1px #050506, 0 1px 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+#stage-row i.live::after, #stage-row i.fail::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: var(--va-lamp-blue);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 6px var(--va-blue-glow);
+}
+#stage-row i.live::after { animation: va-lamp 1.6s ease-in-out infinite; }
+#stage-row i.fail::after { background: var(--va-lamp-red); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 5px rgba(234, 90, 82, 0.6); }
+#stage-row:hover i::before { filter: brightness(1.15); }
+#stage-row .pct { font-weight: 500; color: var(--va-ink-3); }
+#stage-row:hover .pct { color: var(--va-ink); }
+@keyframes va-lamp { 50% { opacity: 0.35; } }
+
+/* a page that belongs to a stage shows that stage's key beside its title */
+header.va-stage h1::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 10px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 60%),
+    var(--va-tone-bg);
+  box-shadow: 0 0 0 1.5px #050506, 0 1.5px 0 1.5px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+/* the production row: one key per stage, stepping from black to white in the order the work moves */
+#preview-btn { --tone: 0.02; }
+a.hdr-icon[href="/preview/script"] { --tone: 0.18; }
+a.hdr-icon[href="/preview/board"] { --tone: 0.34; }
+a.hdr-icon[href="/preview/storyboard"] { --tone: 0.5; }
+a.hdr-icon[href="/preview/code"] { --tone: 0.5; }
+a.hdr-icon[href="/preview/director"] { --tone: 0.66; }
+a.hdr-icon[href="/preview/post"] { --tone: 0.83; }
+a.hdr-icon[href="/preview/videos"] { --tone: 1; }
+/* the keys of a row share their cut lines */
+#preview-menu + a.hdr-icon, a.hdr-icon + a.hdr-icon, #proj-settings-menu, #settings-menu { margin-inline-start: -13px; }
+#preview-menu + a.hdr-icon, a.hdr-icon + a.hdr-icon { border-start-start-radius: 0; border-end-start-radius: 0; }
+a.hdr-icon:has(+ a.hdr-icon), #preview-btn { border-start-end-radius: 0; border-end-end-radius: 0; }
+a.hdr-icon#open-dir { margin-inline-start: 0; border-radius: 8px 0 0 8px; }
+#proj-settings-btn { border-radius: 0; }
+#settings-btn { border-radius: 0 8px 8px 0; }
+[dir="rtl"] a.hdr-icon#open-dir { border-radius: 0 8px 8px 0; }
+[dir="rtl"] #settings-btn { border-radius: 8px 0 0 8px; }
+
+/* ---- fields: wells cut into the body; the one you type in shows a blue line ---- */
+:is(input:is([type=text], [type=password], [type=number], [type=search], [type=email], [type=url], [type=tel], :not([type])), textarea),
+#search, #input, #style-search {
+  background-color: var(--va-void);
+  color: var(--va-ink-2);
+  border: 1px solid var(--va-groove);
+  border-radius: var(--va-r);
+  box-shadow: var(--va-well);
+}
+:is(input:is([type=text], [type=password], [type=number], [type=search], [type=email], [type=url], [type=tel], :not([type])), textarea):focus,
+#search:focus, #input:focus, #style-search:focus {
   outline: none;
-  border-color: var(--va-blue-hi);
-  box-shadow: 0 0 0 1px var(--va-blue-hi);
+  border-color: var(--va-blue);
+  box-shadow: var(--va-well), 0 0 0 1px var(--va-blue);
 }
-header select:hover { border-color: var(--va-edge); background-color: var(--va-screen); }
-::placeholder { color: #666a72; }
-
-/* ---- panels, cards, menus, modals: flat plates, one radius; only floating layers cast a shadow ---- */
-.card, .doc, .notes, .np-type-desc, .run, .msg, .box, .dropdown-box, .confirm-box, #pillmenu, #toast, .pill { border-radius: var(--va-r); }
-.box, .dropdown-box, .confirm-box, #pillmenu, #toast { box-shadow: var(--va-pop); }
-:is(.modal, [id$="-modal"], #np, #sd, #ui-tpl, #ui-confirm, #modal) .box {
-  box-shadow: var(--va-pop);
-  border-color: var(--va-rule-2);
+::placeholder { color: #5d5d60; }
+/* selects are keys: you press them to choose */
+select, header select, #voice-model, .wb-panel select {
+  background-color: #2b2b2d;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 46%, rgba(0, 0, 0, 0.16) 100%);
+  color: var(--va-ink-2);
+  border: 1px solid var(--va-groove);
   border-radius: var(--va-r);
+  box-shadow: var(--va-key-edge);
 }
-.modal { background: rgba(6, 7, 9, 0.72); }
-.dropdown-box a:hover, .dd-sub:hover > a { background: var(--va-edge); color: var(--va-on-edge); }
-/* a card that is hovered as a whole link, or picked: second blue line, as on pannote */
-.card.on, .card.active, .card.sel { border-color: var(--va-blue-hi); box-shadow: 0 0 0 1px var(--va-blue-hi); }
+select:hover, header select:hover { background-color: #353537; border-color: var(--va-groove); color: #fff; }
+select:focus, header select:focus, #voice-model:focus { outline: none; border-color: var(--va-blue); box-shadow: var(--va-key-edge), 0 0 0 1px var(--va-blue); }
+select:disabled { opacity: 0.5; box-shadow: none; }
 
-/* the main regions: side panels are plates on the darker page, divided from it by the strong rule */
-#sidebar, #right, #list, #nav, #side, aside { background-color: var(--va-plate); border-color: var(--va-rule-2); }
+/* latching keys: a check box is a small well; checked, the key in it is lit */
+input[type=checkbox], input[type=radio] {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  flex: none;
+  margin: 0 1px;
+  vertical-align: -3px;
+  border: 1px solid #4b4b4e;
+  border-radius: 4px;
+  background: var(--va-void);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+}
+input[type=radio] { border-radius: 50%; }
+input[type=checkbox]::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border: solid var(--va-on-lit);
+  border-width: 0 0 2px 2px;
+  rotate: -45deg;
+  opacity: 0;
+}
+input[type=radio]::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--va-on-lit); opacity: 0; }
+input[type=checkbox]:checked, input[type=radio]:checked {
+  border-color: var(--va-groove);
+  background: var(--va-key-lit-face);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+input[type=checkbox]:checked::after, input[type=radio]:checked::after { opacity: 1; }
+input[type=checkbox]:disabled, input[type=radio]:disabled { opacity: 0.45; cursor: default; }
+input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline: 2px solid var(--va-blue); outline-offset: 1px; }
+
+/* sliders: a slot and a knob */
+input[type=range] { appearance: none; -webkit-appearance: none; background: transparent; height: 18px; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #040405;
+  box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  border: 1px solid #000;
+  background: radial-gradient(circle at 50% 30%, #ffffff 0 20%, #dcdcd9 60%, #b0b0ad 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 3px rgba(0, 0, 0, 0.7);
+}
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #040405; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 255, 255, 0.09); }
+input[type=range]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid #000;
+  background: radial-gradient(circle at 50% 30%, #ffffff 0 20%, #dcdcd9 60%, #b0b0ad 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 3px rgba(0, 0, 0, 0.7);
+}
+input[type=range]:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- plates: panels, cards, menus, dialogs ---- */
+.card, .doc, .notes, .np-type-desc, .run, .box, .dropdown-box, .confirm-box, #pillmenu, #toast, .phase {
+  border-radius: var(--va-r-plate);
+  border-color: var(--va-groove);
+}
+.card, .doc, .phase { background-image: var(--va-plate-face); box-shadow: var(--va-plate-edge); }
+.msg, .pill { border-radius: var(--va-r); }
+.box, .dropdown-box, .confirm-box, #pillmenu, #toast { box-shadow: var(--va-pop); border-color: var(--va-groove); }
+:is(.modal, [id$="-modal"], #np, #sd, #ui-tpl, #ui-confirm, #modal) .box {
+  background-color: #1c1c1e;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0) 120px);
+  box-shadow: var(--va-pop);
+  border-color: var(--va-groove);
+  border-radius: 12px;
+}
+.modal { background: rgba(0, 0, 0, 0.72); }
+.dropdown-box { background: #1e1e20; padding: 4px; }
+.dropdown-box a { border-radius: 5px !important; color: var(--va-ink-2); }
+.dropdown-box a:hover, .dd-sub:hover > a { background: #303033; color: #fff; }
+.dd-sub-menu a.on { color: #fff; font-weight: 600; }
+.dd-sub-menu a.on::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-start: 8px; border-radius: 50%; background: var(--va-lamp-blue); box-shadow: 0 0 5px var(--va-blue-glow); vertical-align: 1px; }
+/* a card that is picked: the lit outline */
+.card.on, .card.active, .card.sel { border-color: var(--va-g14); box-shadow: 0 0 0 1px var(--va-g14); }
+
+/* the main regions: side panels are plates, the middle is the display */
+#sidebar, #right, #list, #nav, #side, aside, #detail { background-color: var(--va-plate); border-color: var(--va-groove); }
+#sidebar, #right { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03); }
 #chat-head, #app-foot { background-color: var(--va-plate); }
-#chat-head { border-bottom-color: var(--va-rule-2); }
+#chat-head { border-bottom-color: var(--va-groove); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03); }
+#app-foot, #composer, #resources { border-top-color: var(--va-groove); }
+#composer { background: var(--va-plate); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+#messages { background: #09090a; }
 
-/* list selection */
-.agent.active, .item.active { background: var(--sel); border-left-color: var(--va-blue-hi); }
+/* ---- the console's left column: one group per production stage ---- */
+#agent-list .cat { background: var(--va-plate); padding-top: 6px; padding-bottom: 6px; gap: 8px; }
+#agent-list .cat:hover { color: var(--va-ink); }
+#agent-list .cat .tri { color: var(--va-ink-4); }
+#agent-list .cat .cnt { font-variant-numeric: tabular-nums; color: var(--va-ink-4); }
+/* the stage key: its grey is the stage's place between black (first) and white (last) */
+.stg {
+  --va-tone-bg: color-mix(in oklab, var(--va-ramp-lo), var(--va-ramp-hi) calc(var(--tone, 0) * 100%));
+  --va-tone-ink: color-mix(in srgb, #f3f3f0, #0b0b0c clamp(0%, calc((var(--tone, 0) - 0.46) * 100000%), 100%));
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--va-groove);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.14) 100%),
+    var(--va-tone-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.6);
+  color: var(--va-tone-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+}
+.stg.idle { background: var(--va-void); box-shadow: var(--va-well); color: var(--va-ink-4); }
+.agent { border-left-width: 3px; }
+.agent.active, .item.active { background: var(--sel); border-left-color: var(--va-blue); }
 .agent:hover, .item:hover { background: var(--va-plate-2); }
 .agent.active:hover, .item.active:hover { background: var(--sel); }
+.agent.active .nm { color: #fff; }
 
-/* chat bubbles */
-.msg.user { background: var(--va-plate-2); border: 1px solid var(--border); border-inline-start: 3px solid var(--va-blue); color: var(--text); }
-.msg.user .meta { color: var(--va-blue-hi); }
+/* chat */
+.msg.assistant { background: #19191b; border-color: var(--va-groove); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+.msg.user { background: #2b2b2d; border: 1px solid var(--va-groove); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: var(--va-ink); }
+.msg.user .meta { color: var(--va-ink-3); }
+.msg.assistant.streaming { border-color: var(--va-blue); }
+.msg .meta .liveprog, .run .prog { color: var(--va-blue-hi); }
+/* talking to the producer: the field carries the blue line and breathes; any other agent: a plain well */
+@keyframes va-breathe { 0%, 100% { box-shadow: var(--va-well), 0 0 0 0 rgba(36, 99, 255, 0.45); } 60% { box-shadow: var(--va-well), 0 0 0 6px rgba(36, 99, 255, 0); } }
+#composer.dispatcher #input { border-color: var(--va-blue); animation: va-breathe 2.4s ease-out infinite; }
+#composer.member #input { background: var(--va-void); border-color: var(--va-groove); }
+#composer.member #input:focus { border-color: var(--va-g10); box-shadow: var(--va-well), 0 0 0 1px var(--va-g10); }
+#composer.member #input::placeholder { color: #5d5d60; }
 
-/* ---- tabs: a strip of flat cells; the open one is the solid inverted block ---- */
-.tabs { background: var(--va-screen); border-bottom: 1px solid var(--va-rule-2); padding: 0; gap: 0; }
-.tab { border-radius: 0; border-bottom: 0; font-family: var(--va-font); }
-.tab + .tab { border-inline-start: 1px solid var(--va-rule); }
-.tab:hover { background: var(--va-plate-2); }
-.tab.active, .tab.active:hover { background: var(--va-edge); color: var(--va-on-edge); font-weight: 600; }
-
-/* .seg is a switch on the director / post pages; storyboard transition chips and live badges reuse the name */
-.seg:not(.trchain .seg, .player .seg), .pm-seg {
-  background: var(--va-screen);
-  border: 1px solid var(--va-rule-2);
-  border-radius: var(--va-r);
-  padding: 0;
-  gap: 0;
+/* runs and prompts in the right column */
+.run { background: #1b1b1d; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+.run:hover { background: #222224; }
+.run .eng, .run .skill { border-color: var(--va-rule-2); color: var(--va-ink-3); }
+.confirm-box { background: #1e1e20; border-color: var(--va-groove); }
+.confirm-box.sign { border-color: var(--va-groove); box-shadow: var(--va-pop), inset 0 2px 0 var(--va-blue); }
+.confirm-box.sign .cd { color: var(--va-blue-hi); }
+#btn-watchdog.on { color: var(--va-ink); border-color: var(--va-groove); }
+#btn-watchdog.off { color: var(--va-ink-3); border-color: var(--va-groove); }
+#btn-watchdog.on::before, #btn-watchdog.off::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--va-lamp-off);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
-.seg:not(.trchain .seg) span, .pm-seg button { border-radius: 0; }
-.seg span.on, .mon-edit .seg span.on, .pm-seg button.on { background: var(--va-edge); color: var(--va-on-edge); font-weight: 600; }
-.pm-seg button { border: 0; }
-.pm-seg button + button { border-inline-start: 1px solid var(--va-rule); }
-.seg span.now { background: none; }
+#btn-watchdog.on::before { background: var(--va-lamp-blue); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 5px var(--va-blue-glow); }
 
-/* ---- status dots: flat signal colours ---- */
-.agent .dot { background: var(--va-rule-2); }
-.agent .dot.busy, .run .st.running, #conn.ok, .dot.b, .pm-bkbtn .dot { background: var(--va-blue-hi); }
-.run .st.queued, .dot { background: var(--va-rule-2); }
-.run .st.done, .dot.g { background: var(--green); }
-.run .st.error, #conn, .dot.r { background: var(--red); }
-.dot.y { background: var(--yellow); }
+/* ---- switches: a strip cut into the body; the chosen position is the lit key ---- */
+.tabs { background: var(--va-void); border: 1px solid var(--va-groove); border-radius: 9px; box-shadow: var(--va-well); padding: 3px; gap: 3px; }
+.tab { border-radius: 6px; border-bottom: 0; font-family: var(--va-font); }
+.tab:hover { background: #1f1f21; }
+.tab.active, .tab.active:hover {
+  background: var(--va-key-lit-face);
+  box-shadow: var(--va-key-lit-edge);
+  color: var(--va-on-lit);
+  font-weight: 600;
+}
+.tabs button.on, #tabs button.on { border-bottom-color: var(--va-g16); color: var(--va-ink); }
+.seg:not(.trchain .seg, .player .seg), .pm-seg {
+  background: var(--va-void);
+  border: 1px solid var(--va-groove);
+  border-radius: var(--va-r);
+  box-shadow: var(--va-well);
+  padding: 2px;
+  gap: 2px;
+}
+.seg:not(.trchain .seg, .player .seg) span, .pm-seg button { border-radius: 5px; }
+.seg:not(.trchain .seg, .player .seg) span.on, .mon-edit .seg span.on, .pm-seg button.on {
+  background: var(--va-key-lit-face);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.6);
+  color: var(--va-on-lit);
+  font-weight: 600;
+}
+.pm-seg button { border: 0; }
+.pm-seg button + button { border-inline-start: 0; }
+.seg span.now { background: none; box-shadow: none; }
+
+/* ---- lamps ---- */
+.agent .dot, .run .st, #conn, .dot.g, .dot.b, .dot.r, .dot.y, .pm-bkbtn .dot { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); }
+.agent .dot { background: var(--va-lamp-off); }
+.agent .dot.busy, .run .st.running, #conn.ok, .dot.b { background: var(--va-lamp-blue); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 6px var(--va-blue-glow); }
+.run .st.queued { background: var(--va-lamp-off); }
+.run .st.done, .dot.g, .pm-bkbtn .dot { background: var(--va-lamp-lit); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 4px rgba(255, 255, 255, 0.3); }
+.run .st.error, #conn, .dot.r { background: var(--va-lamp-red); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 5px rgba(234, 90, 82, 0.5); }
+.dot.y { background: var(--va-lamp-sand); }
+#conn.ok { background: var(--va-lamp-blue); }
 /* the post page's lane dots are colour keys, not status */
 .dot.pic { background: var(--l-pic); }
 .dot.pack { background: var(--l-pack); }
 .dot.snd { background: var(--l-snd); }
 
-/* ---- small parts ---- */
-.badge { border-radius: 3px; }
-#foot-issues-n.hot { color: var(--on-accent); }
-.res-bar { background: var(--va-screen); border-radius: 0; }
-.num, .res-line .pct, .res-bal .amt, #res-updated, .run .tm, #app-ver, #pm-table .num {
-  font-family: var(--va-num);
+/* ---- meters: the fill uncovers the ramp, so the further along, the lighter ---- */
+.res-bar, #summary .bar, .ib, #voice-prog .vbar, .progress, .gauge, .pbar, .phase > h3 .pbar {
+  container-type: inline-size;
+  background: var(--va-void);
+  border: 0;
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.res-bar i, #summary .bar > i, .ib > i, #voice-prog .vbar i, .progress > i, .gauge > i, .pbar > i, .phase > h3 .pbar > i {
+  background-color: transparent;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 calc(6.25cqw - 1px), #060607 calc(6.25cqw - 1px) 6.25cqw),
+    var(--va-ramp);
+  background-size: 100cqw 100%;
+  background-repeat: no-repeat;
+  border-radius: 0;
+}
+.res-bar i.warn, .gauge > i.warn, .ib > i.mid { background-image: repeating-linear-gradient(90deg, transparent 0 calc(6.25cqw - 1px), #060607 calc(6.25cqw - 1px) 6.25cqw), linear-gradient(90deg, var(--va-g6), var(--yellow)); }
+.res-bar i.hot, .gauge > i.hot { background-image: repeating-linear-gradient(90deg, transparent 0 calc(6.25cqw - 1px), #060607 calc(6.25cqw - 1px) 6.25cqw), linear-gradient(90deg, var(--va-g6), var(--red)); }
+.pbar { display: inline-block; width: 96px; height: 6px; vertical-align: middle; overflow: hidden; }
+.pbar > i { display: block; height: 100%; }
+
+/* ---- workflow page: one plate per phase, its key on the ramp; tasks light up as they finish ---- */
+.phase > h3 .pid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--va-groove);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.14) 100%),
+    var(--va-tone-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.6);
+  color: var(--va-tone-ink);
   font-weight: 600;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-table th { letter-spacing: 0.02em; }
-#lightbox { background: rgba(6, 7, 9, 0.92); }
+.phase.idle > h3 .pid { background: var(--va-void); box-shadow: var(--va-well); color: var(--va-ink-4); }
+.phase > h3 { color: var(--va-ink); font-weight: 500; }
+.nodechip { background: var(--va-key-face); border-color: var(--va-groove); border-radius: 8px; box-shadow: var(--va-key-edge); }
+.nodechip:hover { background: var(--va-key-face-hi); border-color: var(--va-groove); }
+.nodechip.sel { outline: 2px solid var(--va-g16); outline-offset: 1px; }
+.nodechip .mini { background: var(--va-void); box-shadow: inset 0 1px 1px #000; }
+.s-done { border-left-color: var(--st-done); }
+.s-done .nm { color: var(--va-ink); }
+.s-running { border-left-color: var(--st-live); animation: va-run 1.6s ease-in-out infinite; }
+.s-dispatched { border-left-color: var(--st-queued); }
+.s-pending { border-left-color: var(--st-idle); }
+.s-pending .nm, .s-template .nm { color: var(--va-ink-3); }
+.s-partial { border-left-color: var(--st-part); }
+.s-template { border-left-color: var(--st-idle); }
+.s-skipped { border-left-color: var(--st-skip); }
+.s-failed { border-color: var(--va-groove); border-left-color: var(--red); }
+.s-waitsign { border-left-color: var(--st-sign); animation: va-run 1.8s ease-in-out infinite; }
+@keyframes va-run { 0%, 100% { box-shadow: var(--va-key-edge), 0 0 0 0 rgba(36, 99, 255, 0.5); } 50% { box-shadow: var(--va-key-edge), 0 0 0 6px rgba(36, 99, 255, 0); } }
+#summary .sig { color: var(--va-ink); border-color: var(--va-blue); border-radius: 5px; }
+#autoBox.on label { color: var(--va-ink); }
+#legend .dot { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); }
+
+/* ---- small parts ---- */
+.badge { border-radius: 4px; }
+#foot-issues-n { background: var(--va-void); border-color: var(--va-groove); box-shadow: var(--va-well); }
+#foot-issues-n.hot { background: var(--va-g16); border-color: var(--va-groove); color: var(--va-on-lit); box-shadow: none; }
+.num, .res-line .pct, .res-bal .amt, #res-updated, .run .tm, #app-ver, #pm-table .num {
+  font-family: var(--va-font);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.res-bal .amt { color: var(--va-ink); }
+.res-eng .nm, .res-bal .nm { font-weight: 500; color: var(--va-ink); }
+table th { letter-spacing: 0.02em; font-weight: 500; }
+#pm-table tr.cur td:first-child { box-shadow: inset 3px 0 var(--va-blue); }
+[dir="rtl"] #pm-table tr.cur td:first-child { box-shadow: inset -3px 0 var(--va-blue); }
+#lightbox { background: rgba(0, 0, 0, 0.94); }
+.empty { color: var(--va-ink-4); }
+.np-type { background: var(--va-key-face); border-color: var(--va-groove); box-shadow: var(--va-key-edge); border-radius: 10px; }
+.np-type:hover { background: var(--va-key-face-hi); border-color: var(--va-groove); }
+.np-type.active { background: var(--va-key-lit-face); box-shadow: var(--va-key-lit-edge); border-color: var(--va-groove); color: var(--va-on-lit); }
+.np-more.active { border-color: var(--va-g14); }
+.cs-card.on, .style-card.on { border-color: var(--va-g16); }
+.cs-card .light { background: rgba(243, 243, 240, 0.9); color: var(--va-on-lit); }
+
+/* ---- ink on lit surfaces ----
+   A white key always carries dark legends. Pages set text colours on their own buttons (.editbtn.pri, hover rules,
+   dim or accent spans inside a button), so the lit surfaces force their own ink and hand dark values of the page
+   variables to their children (not to themselves: a page rule may paint the key with var(--accent)). Keep this list in step with the rules above that use --va-key-lit-face. */
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri,
+    #eps button.on, .style-chip.on, .sty-chip.on, #tools button.on, .rg-cat.on, .gv-bar button.on, table.ml td.play button.on,
+    #ar-modal .cats button.on, #pm-pager button.on, .sg-presets button.active,
+    .tab.active, .seg:not(.trchain .seg, .player .seg) span.on, .mon-edit .seg span.on, .pm-seg button.on,
+    .np-type.active, #foot-issues-n.hot, .cs-card .light) {
+  color: var(--va-on-lit) !important;
+  text-shadow: none;
+}
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri,
+    #eps button.on, .style-chip.on, .sty-chip.on, #tools button.on, .rg-cat.on, .gv-bar button.on, table.ml td.play button.on,
+    #ar-modal .cats button.on, #pm-pager button.on, .sg-presets button.active,
+    .tab.active, .seg:not(.trchain .seg, .player .seg) span.on, .mon-edit .seg span.on, .pm-seg button.on,
+    .np-type.active, #foot-issues-n.hot, .cs-card .light) * {
+  --text: #0b0b0c;
+  --dim: #47474a;
+  --faint: #6a6a6d;
+  --muted: #47474a;
+  --accent: #0b0b0c;
+  --on-accent: #f3f3f0;
+  --link: #0b0b0c;
+  --green: #1c1c1e;
+  --yellow: #5c4a10;
+  --orange: #8a4513;
+  --red: #b3261e;
+  --purple: #47474a;
+  --cyan: #47474a;
+  --border: rgba(0, 0, 0, 0.28);
+  --border2: rgba(0, 0, 0, 0.4);
+  --va-blue-hi: #1b4fd6;
+}
+:is(button.primary, button.pri, .signbtn.pri, button.pub, #eps #ep-submit, #submit, #gn-ok, #gs-ok, #ar-ok, #pw-ok, #pw-peers-ok,
+    #edit-popup button.ep-send, .fa-pop button.fa-ok, #npcsw-pop button.pri, #eps button.on, #tools button.on, .gv-bar button.on,
+    table.ml td.play button.on, #ar-modal .cats button.on, #pm-pager button.on, .sg-presets button.active, .pm-seg button.on):disabled {
+  color: rgba(11, 11, 12, 0.62) !important;
+}

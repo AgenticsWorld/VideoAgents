@@ -72,6 +72,8 @@ main{flex:1;display:flex;min-height:0}
 .phase>h3 .pid{color:var(--accent);font-weight:700}
 .phase>h3 .prog{color:var(--dim);font-weight:400;font-size:12px}
 .phase>h3 .est{margin-left:auto;color:var(--dim);font-weight:400;font-size:12px}
+.phase>h3 .pbar{display:inline-block;width:96px;height:6px;border-radius:3px;background:var(--bg);overflow:hidden}
+.phase>h3 .pbar>i{display:block;height:100%;background:var(--green)}
 .ph-body{padding:8px 14px 14px;position:relative}
 .lvl{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 26px;position:relative}
 .lvl:last-child{margin-bottom:2px}
@@ -122,10 +124,10 @@ dl.kv>dd{min-width:0;word-break:break-all}
 .deps{font-size:11.5px;color:var(--dim);word-break:break-all}
 .deps a{color:var(--link);cursor:pointer;text-decoration:none}
 </style>
-<link rel="stylesheet" href="/static/va-theme.css?v=20261209f">
+<link rel="stylesheet" href="/static/va-theme.css?v=20261211b">
 </head>
 <body>
-<header>
+<header class="va-stage" style="--tone:0.02">
   <a class="back" href="/" onclick="if(history.length>1){history.back();return false}" title="后退">&lt;</a>
   <a class="back" href="/">控制台</a>
   <h1>🧭 工作流预览</h1>
@@ -171,9 +173,10 @@ const DONE=new Set(['done','passed','passed_human_override']);
 const SKIP=new Set(['skipped','cancelled','waived']);
 const STRUCT=new Set(['expanded','template']);   // 结构节点:已扇出的模板,本身不执行
 
-const SCOLOR={done:'var(--green)',running:'var(--accent)',dispatched:'var(--cyan)',
-  pending:'#4b4e55',failed:'var(--red)',blocked:'var(--orange)',skipped:'var(--va-steel,#3a4152)',
-  partial:'var(--yellow)',template:'var(--purple)',waitsign:'var(--yellow)'};
+// 状态色走主题的 --st-* 变量(va-theme.css):进度从暗到亮(待执行 → 已派单 → 部分完成 → 已通过),执行中是蓝灯;括号里是没有主题时的旧色
+const SCOLOR={done:'var(--st-done,var(--green))',running:'var(--st-live,var(--accent))',dispatched:'var(--st-queued,var(--cyan))',
+  pending:'var(--st-idle,#4b4e55)',failed:'var(--red)',blocked:'var(--orange)',skipped:'var(--st-skip,#3a4152)',
+  partial:'var(--st-part,var(--yellow))',template:'var(--st-idle,var(--purple))',waitsign:'var(--st-sign,var(--yellow))'};
 const SLABEL={done:'已通过',running:'执行中',dispatched:'已派单',pending:'待执行',
   failed:'失败',blocked:'受阻',skipped:'跳过/取消',partial:'部分完成',
   template:'待扇出模板',waitsign:'等待签字'};
@@ -280,7 +283,7 @@ function chipHtml(u){
   if(multi){
     const seg=(cnt,color)=>cnt?`<i style="width:${cnt/n*100}%;background:${color}"></i>`:'';
     const c={};u.exec.forEach(m=>c[m._st]=(c[m._st]||0)+1);
-    mini=`<div class="mini">${seg(c.done,'var(--green)')}${seg(c.skipped,'var(--va-steel,#3a4152)')}${seg((c.running||0)+(c.dispatched||0),'var(--accent)')}${seg(c.failed,'var(--red)')}${seg(c.blocked,'var(--orange)')}${seg(c.waitsign,'var(--yellow)')}</div>`;
+    mini=`<div class="mini">${seg(c.done,SCOLOR.done)}${seg(c.skipped,SCOLOR.skipped)}${seg((c.running||0)+(c.dispatched||0),SCOLOR.running)}${seg(c.failed,SCOLOR.failed)}${seg(c.blocked,SCOLOR.blocked)}${seg(c.waitsign,SCOLOR.waitsign)}</div>`;
   }
   const tc=[];
   if(u.actDur)tc.push(`<span title="${esc(t('已发生的实际耗时'))}">✔ ${fmtDur(u.actDur)}</span>`);
@@ -312,7 +315,9 @@ function render(){
   const closed=new Set([...document.querySelectorAll('.phase.closed')].map(x=>x.dataset.ph));
   const first=!document.querySelector('.phase');
   let h='';
+  const staged=order.filter(ph=>/^(p|av|mx|dh|cv)\d/.test(ph));   // 灰阶只排真正的阶段;「加派任务」等不占位
   for(const ph of order){
+    const pi=staged.indexOf(ph);
     const units=phases.get(ph);
     const exec=units.flatMap(u=>u.exec);
     const done=exec.filter(m=>m._st==='done'||m._st==='skipped').length;
@@ -324,9 +329,12 @@ function render(){
     const est=[actD?`✔ ${fmtDur(actD)}`:'',
                estD?`≈ ${t('剩余')} ${fmtDur(estD)}`:''].filter(Boolean).join(' · ');
     const rows=levelize(units);
-    h+=`<div class="phase${isClosed?' closed':''}" data-ph="${esc(ph)}">
+    // 阶段键的灰度 = 该阶段在流水线里的先后(--tone 0…1,黑 → 白);一个任务都没完成的阶段,键是暗的(.idle);进度条露出同一条灰阶
+    const tone=pi<0?0:staged.length>1?0.1+0.9*pi/(staged.length-1):1, started=exec.some(m=>m._st!=='pending'&&m._st!=='template');
+    h+=`<div class="phase${isClosed?' closed':''}${started?'':' idle'}" data-ph="${esc(ph)}" style="--tone:${tone.toFixed(3)}">
       <h3 onclick="this.parentNode.classList.toggle('closed');drawEdges()">
         <span class="pid">${esc(ph)}</span> ${esc(t(PHASE_NAMES[ph]||''))}
+        <span class="pbar"><i style="width:${exec.length?Math.round(done/exec.length*100):0}%"></i></span>
         <span class="prog">${done}/${exec.length}</span><span class="est">${esc(est)}</span></h3>
       <div class="ph-body">${rows.map(r=>`<div class="lvl">${r.map(chipHtml).join('')}</div>`).join('')}</div></div>`;
   }
@@ -386,7 +394,7 @@ function drawEdges(){
       const sel=SEL===u.key||SEL===d;
       const my=(y1+y2)/2;
       h+=`<path d="M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}" fill="none" `
-        +`stroke="${sel?'var(--accent)':'rgba(111,155,255,.22)'}" stroke-width="${sel?2:1.2}"/>`;
+        +`stroke="${sel?'var(--accent)':'var(--va-rule-2,rgba(111,155,255,.22))'}" stroke-width="${sel?2:1.2}"/>`;
     }
   }
   svg.innerHTML=h;
