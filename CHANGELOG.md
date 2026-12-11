@@ -2,7 +2,7 @@
 
 All notable public changes to VideoAgents are documented here.
 
-## [Unreleased]
+## [1.0.49] - 2026-12-11
 
 ### Added
 - **Tencent Cloud channel for 3D models, with Hy3D 3.6 (2026-12-10).** The 🧊 3D 模型 card on the Generation Models page has a new 腾讯云 (Tencent Cloud) tab next to RH. It calls Hunyuan 3D through Tencent Cloud's TokenHub platform (`POST /v1/api/3d/submit` and `/v1/api/3d/query`, `Authorization: Bearer <API Key>`), configuration section `model3d.tencent`.
@@ -23,6 +23,7 @@ All notable public changes to VideoAgents are documented here.
   - **Type.** Titles and numbers use Inter Tight; small labels are lower-case. The Jura font is no longer used by the theme (the file stays in `static/fonts`).
   - **Desktop.** The sign-in window, the download progress window and the window background colours follow the new look.
   - **Verified.** 24 pages and the console's menus and dialogs were checked in headless Chrome on an isolated instance in Chinese and English, at 1600 and 1280 px width; a scan of computed text and background colours on 20 pages and their dialogs (including each white key while hovered) finds no unreadable text; the full test suite, `npm run test:web`, `apps/web/check.py` and the desktop type check pass. Not checked: right-to-left layout, Firefox and Safari, the packaged desktop app, and dialogs that only open during a live run.
+- **The READMEs describe VideoAgents as the open-source AI filmmaking studio (2026-12-11).** `README.md` and `README.zh-CN.md` open with one sentence: VideoAgents is an open-source AI filmmaking studio that turns novels and scripts into episodic videos using a multi-agent production team, with human creative control. The tagline, the first paragraph and the footer use the same wording. `pyproject.toml` and `CITATION.cff` carry the sentence as the package description and abstract, with matching keywords.
 
 ## [1.0.48] - 2026-12-10
 
