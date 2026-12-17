@@ -847,6 +847,10 @@ def is_dispatcher_agent(agent_id: str) -> bool:
 # ---------------- 生成模型配置(图像/视频) ----------------
 GENCONFIG_PATH = RUNTIME_DIR / "genconfig.json"
 
+# 语言模型 Agentics 渠道的默认模型。换默认时改这一个值:没改过模型的存量配置经 _migrate_genconfig 跟着换(见 default_seen)
+AGENTICS_TEXT_MODEL = "deepseek/deepseek-v4.1-flash-1214"
+AGENTICS_TEXT_LEGACY_DEFAULT = "deepseek/deepseek-v4.1-flash-1017"   # 2026-10-20–12-17 的默认,那时存盘不记 default_seen
+
 DEFAULT_GENCONFIG = {
     "image": {
         # 首次安装默认渠道一律 Agentics(2026-09-18):桌面端登录账号即开箱可用,
@@ -1079,7 +1083,8 @@ DEFAULT_GENCONFIG = {
     # vision:本地 / 云端模型能否看图(页面「图片输入」勾选,默认勾);agentics / openrouter 按 OpenRouter 目录判(agentics_vision)
     "deepagents": {
         "provider": "agentics",   # agentics | local | cloud | openrouter
-        "agentics": {"model": "deepseek/deepseek-v4.1-flash-1017", "custom_model": ""},
+        # default_seen = 存盘时的默认模型(迁移判「没改过模型」用,界面不显示)
+        "agentics": {"model": AGENTICS_TEXT_MODEL, "custom_model": "", "default_seen": AGENTICS_TEXT_MODEL},
         "local": {"base_url": "http://127.0.0.1:1234/v1",
                   "api_key": "lm-studio", "model": "", "vision": True},
         "cloud": {"base_url": "",
@@ -1542,10 +1547,16 @@ def _migrate_genconfig(config: dict) -> None:
         ma.pop("profile_code", None)
     da = config.get("deepagents")
     if isinstance(da, dict) and isinstance(da.get("agentics"), dict):
-        # Agentics 渠道模型为空 = 从未选过 → 去掉空值让 DEFAULT_GENCONFIG 的默认模型生效
+        # Agentics 渠道模型为空 = 从未选过 → 去掉空值让 DEFAULT_GENCONFIG 的默认模型生效。页面保存时整份落盘,
+        # 没改过模型的也存下了当时的默认:模型仍等于存盘时的默认(default_seen;没有这个键的是 12-17 前存的,
+        # 那时默认 deepseek-v4.1-flash-1017)且没手填自定义 = 没改过,同样跟新默认走。迁移后 default_seen 记新默认
+        # (随下次保存落盘),此后用户手动选回旧模型就按所选,不再改
         aa = da["agentics"]
-        if not str(aa.get("model") or "").strip() and not str(aa.get("custom_model") or "").strip():
+        model = str(aa.get("model") or "").strip()
+        if not str(aa.get("custom_model") or "").strip() and (
+                not model or model == (aa.get("default_seen") or AGENTICS_TEXT_LEGACY_DEFAULT)):
             aa.pop("model", None)
+        aa["default_seen"] = AGENTICS_TEXT_MODEL
     dc = da.get("cloud") if isinstance(da, dict) else None
     if isinstance(dc, dict) and not str(dc.get("api_key") or "").strip():
         # 云端渠道 2026-10-26 前默认 DeepSeek 官方端点 + deepseek-v4-flash,页面保存时整份落盘;没填过 Key 的

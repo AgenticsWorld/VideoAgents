@@ -88,3 +88,29 @@ def test_cloud_channel_has_no_default_endpoint_or_model(cfg_file):
              "custom_model": "deepseek-v4-pro"}                                        # 手填(自定义)的模型不算旧默认
     cfg_file.write_text(json.dumps({"deepagents": {"provider": "cloud", "cloud": typed}}))
     assert core.load_genconfig()["deepagents"]["cloud"] == {**typed, "vision": True}
+
+
+def test_agentics_text_model_follows_new_default_unless_changed(cfg_file):
+    """Agentics 渠道默认模型 2026-12-17 换成 v4.1-flash-1214:之前存下的旧默认 -1017(没手填自定义)跟新默认走,
+    选过别的 / 手填自定义的不动;迁移后再手动选回 -1017 按所选,不再改。"""
+    new, old = core.AGENTICS_TEXT_MODEL, core.AGENTICS_TEXT_LEGACY_DEFAULT
+    assert (new, old) == ("deepseek/deepseek-v4.1-flash-1214", "deepseek/deepseek-v4.1-flash-1017")
+
+    def stored(agentics):
+        cfg_file.write_text(json.dumps({"deepagents": {"provider": "agentics", "agentics": agentics}}))
+        return core.load_genconfig()["deepagents"]["agentics"]["model"]
+
+    assert stored({"model": old, "custom_model": ""}) == new                    # 12-17 前存下的旧默认
+    assert stored({"model": "", "custom_model": ""}) == new                     # 从未选过
+    assert stored({"model": "anthropic/claude-sonnet-5", "custom_model": ""}) == "anthropic/claude-sonnet-5"
+    assert stored({"model": old, "custom_model": old}) == old                   # 手填自定义的不算旧默认
+
+    stored({"model": old, "custom_model": ""})
+    assert _save({"ui_language": "en"})["ok"]                                   # 任意保存把迁移结果整份落盘
+    assert json.loads(cfg_file.read_text())["deepagents"]["agentics"] == {
+        "model": new, "custom_model": "", "default_seen": new}
+    assert _save({"deepagents": {"agentics": {"model": old, "custom_model": ""}}})["ok"]   # 手动选回旧模型
+    assert core.load_genconfig()["deepagents"]["agentics"]["model"] == old
+    # 以后再换默认:模型仍等于存盘时的默认(default_seen)才跟着换
+    assert stored({"model": "x/a", "custom_model": "", "default_seen": "x/a"}) == new
+    assert stored({"model": old, "custom_model": "", "default_seen": "x/a"}) == old

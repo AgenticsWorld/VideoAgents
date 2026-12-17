@@ -683,7 +683,7 @@ def test_genconfig_migrates_legacy_agentics_image_profile_and_empty_defaults():
     core._migrate_genconfig(empty)
     merged = core._merge(core.DEFAULT_GENCONFIG, empty)
     assert merged["image"]["agentics"] == {"t2i": "minimax-h3-image-t2i", "i2i": "minimax-h3-image-i2i"}
-    assert merged["deepagents"]["agentics"]["model"] == "deepseek/deepseek-v4.1-flash-1017"
+    assert merged["deepagents"]["agentics"]["model"] == "deepseek/deepseek-v4.1-flash-1214"
 
 
 def test_agentics_tts_config_splits_voice_design_and_voice_clone(monkeypatch, tmp_path):
