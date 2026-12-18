@@ -276,7 +276,7 @@ render({json.dumps(d3, ensure_ascii=False)});console.log(JSON.stringify([a,conte
 def test_dictionaries_and_specs():
     page = (ROOT / "apps" / "web" / "static" / "preview_videos.html").read_text(encoding="utf-8")
     keys = ["设为默认", "✓ 默认", "取消默认",
-            "发布时用这条标题:写入 seo.json 本条目的 picked,发布执行 Agent 逐字使用",
+            "发布时用这条标题:写入 seo.json 本条目的 picked,主创逐字使用",
             "取消这条默认标题(清空 seo.json 本条目的 picked)",
             "发布时用这张封面:记在 publish/defaults.json,派单时优先于发布包里的封面",
             "取消默认封面,发布时按发布包封面与技能文档的查找顺序",

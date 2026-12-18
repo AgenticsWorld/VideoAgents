@@ -138,7 +138,7 @@ function renderList(){
 
 function renderDetail(s){
   const box=$('#detail');
-  let h=`<h2 class="title">${icon(s)} ${esc(label(s))}<span class="id">${esc(s.file)}</span><button class="editbtn" data-file="${esc(s.file)}" title="${esc(t('对该设定文件提修改意见,发给修改师处理'))}">✏️ ${esc(t('修改'))}</button></h2>`;
+  let h=`<h2 class="title">${icon(s)} ${esc(label(s))}<span class="id">${esc(s.file)}</span><button class="editbtn" data-file="${esc(s.file)}" title="${esc(t('对该设定文件提修改意见,发给主创处理'))}">✏️ ${esc(t('修改'))}</button></h2>`;
   h+=`<div class="meta-line">${esc((s.size/1024).toFixed(1))} KB · ${t('更新于:')}${esc(new Date(s.mtime*1000).toLocaleString())}</div>`;
   if(s.text!==undefined){
     h+=`<pre class="md">${esc(s.text)}</pre>`;
@@ -162,7 +162,7 @@ function renderDetail(s){
   box.innerHTML=h;box.scrollTop=0;
 }
 
-// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把该设定文件路径预填进输入框,写完直接发给修改师(直接写 bible/ 并追加 changelog)
+// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把该设定文件路径预填进输入框,写完直接发给主创(直接写 bible/ 并追加 changelog)
 document.addEventListener('click',e=>{
   const b=e.target.closest('.editbtn');if(!b)return;
   const proj=$('#project').value.trim()||'demo';

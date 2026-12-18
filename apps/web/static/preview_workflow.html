@@ -94,6 +94,7 @@ main{flex:1;display:flex;min-height:0}
 /* 状态着色 */
 .s-done{border-left:4px solid var(--green)}
 .s-running{border-left:4px solid var(--accent);animation:pulse 1.6s ease-in-out infinite}
+.s-review{border-left:4px solid var(--orange)}
 .s-dispatched{border-left:4px solid var(--cyan)}
 .s-pending{border-left:4px solid #4b4e55}
 .s-failed{border-left:4px solid var(--red);border-color:var(--red)}
@@ -147,7 +148,7 @@ dl.kv>dd{min-width:0;word-break:break-all}
       <p>原本要你裁决或选择的地方,由 Agent 按「保证出片」的标准自行决定:优先沿用已定稿的设定和素材,选最稳妥、返工最少的方案,并在汇报里写明选了什么、为什么。</p>
       <p>质量检查照常进行:签字前的系统检查没通过时(如缺视频提示词、白模阻断项未清、后期机检不通过),由 Agent 修好后再自动签字;重跑次数仍按「Agent 高级设置 → 重跑次数」,用完仍不过就择优采用已有版本继续,内容安全和版权问题不会被自动放行。</p>
       <p>不会替你改设置、开启额外收费的选项、赛马或换引擎;只能由你亲手完成的操作(如手工截取背景图)仍会如实上报。</p>
-      <p>勾选时会立即处理正在等你的签字和确认,并唤醒总制片继续推进;空闲时自动续跑请同时打开运行面板的 🤖 自动运行。取消勾选后恢复人工签字,已代签的不撤回。</p>
+      <p>勾选时会立即处理正在等你的签字和确认,并唤醒主创继续推进;空闲时自动续跑请同时打开运行面板的 🤖 自动运行。取消勾选后恢复人工签字,已代签的不撤回。</p>
     </div>
   </span>
 </div>
@@ -174,10 +175,10 @@ const SKIP=new Set(['skipped','cancelled','waived']);
 const STRUCT=new Set(['expanded','template']);   // 结构节点:已扇出的模板,本身不执行
 
 // 状态色走主题的 --st-* 变量(va-theme.css):进度从暗到亮(待执行 → 已派单 → 部分完成 → 已通过),执行中是蓝灯;括号里是没有主题时的旧色
-const SCOLOR={done:'var(--st-done,var(--green))',running:'var(--st-live,var(--accent))',dispatched:'var(--st-queued,var(--cyan))',
+const SCOLOR={review:'var(--orange)',done:'var(--st-done,var(--green))',running:'var(--st-live,var(--accent))',dispatched:'var(--st-queued,var(--cyan))',
   pending:'var(--st-idle,#4b4e55)',failed:'var(--red)',blocked:'var(--orange)',skipped:'var(--st-skip,#3a4152)',
   partial:'var(--st-part,var(--yellow))',template:'var(--st-idle,var(--purple))',waitsign:'var(--st-sign,var(--yellow))'};
-const SLABEL={done:'已通过',running:'执行中',dispatched:'已派单',pending:'待执行',
+const SLABEL={review:I18N.lang==='zh'?'待核对':'Needs review',done:'已通过',running:'执行中',dispatched:'已派单',pending:'待执行',
   failed:'失败',blocked:'受阻',skipped:'跳过/取消',partial:'部分完成',
   template:'待扇出模板',waitsign:'等待签字'};
 
@@ -196,11 +197,12 @@ function nodeState(n,doneSet){
   if(DONE.has(n.state))return 'done';
   if(SKIP.has(n.state))return 'skipped';
   if(STRUCT.has(n.state))return 'template';
+  if(n.needs_review)return 'review';
   if(n.state==='running')return 'running';
   if(n.state==='dispatched')return 'dispatched';
   if(n.state==='failed')return 'failed';
-  if(n.human&&(n.deps_ready??(n.depends_on||[]).every(d=>doneSet.has(d))))return 'waitsign';
   if(n.state==='blocked')return 'blocked';
+  if(n.human&&n.state==='pending'&&(DATA.frontier?.human_waiting?.includes(n.id)??n.deps_ready??(n.depends_on||[]).every(d=>doneSet.has(d))))return 'waitsign';
   return 'pending';
 }
 
@@ -235,7 +237,7 @@ function buildUnits(){
     const has=x=>st.includes(x);
     u.state=!st.length?'template'
       :has('running')?'running':has('failed')?'failed':has('waitsign')?'waitsign'
-      :has('dispatched')?'dispatched':has('blocked')?'blocked'
+      :has('review')?'review':has('dispatched')?'dispatched':has('blocked')?'blocked'
       :st.every(x=>x==='done'||x==='skipped')?(st.some(x=>x==='done')?'done':'skipped')
       :has('done')?'partial':'pending';
     // 时间:实际 Σ + 剩余估 Σ
@@ -283,7 +285,7 @@ function chipHtml(u){
   if(multi){
     const seg=(cnt,color)=>cnt?`<i style="width:${cnt/n*100}%;background:${color}"></i>`:'';
     const c={};u.exec.forEach(m=>c[m._st]=(c[m._st]||0)+1);
-    mini=`<div class="mini">${seg(c.done,SCOLOR.done)}${seg(c.skipped,SCOLOR.skipped)}${seg((c.running||0)+(c.dispatched||0),SCOLOR.running)}${seg(c.failed,SCOLOR.failed)}${seg(c.blocked,SCOLOR.blocked)}${seg(c.waitsign,SCOLOR.waitsign)}</div>`;
+    mini=`<div class="mini">${seg(c.done,SCOLOR.done)}${seg(c.skipped,SCOLOR.skipped)}${seg((c.running||0)+(c.dispatched||0),SCOLOR.running)}${seg(c.review,SCOLOR.review)}${seg(c.failed,SCOLOR.failed)}${seg(c.blocked,SCOLOR.blocked)}${seg(c.waitsign,SCOLOR.waitsign)}</div>`;
   }
   const tc=[];
   if(u.actDur)tc.push(`<span title="${esc(t('已发生的实际耗时'))}">✔ ${fmtDur(u.actDur)}</span>`);
@@ -338,7 +340,7 @@ function render(){
         <span class="prog">${done}/${exec.length}</span><span class="est">${esc(est)}</span></h3>
       <div class="ph-body">${rows.map(r=>`<div class="lvl">${r.map(chipHtml).join('')}</div>`).join('')}</div></div>`;
   }
-  $('#legend').innerHTML=['done','running','dispatched','waitsign','pending','partial','failed','blocked','skipped','template']
+  $('#legend').innerHTML=['done','running','dispatched','review','waitsign','pending','partial','failed','blocked','skipped','template']
     .map(s=>`<span><span class="dot" style="background:${SCOLOR[s]}"></span>${t(SLABEL[s])}</span>`).join('')
     +`<span>✍️=${t('需签字')} · ✔=${t('实际')} · ≈=${t('预估')}</span>`;
   $('#canvas').innerHTML=`<svg id="edges"></svg>`+h
@@ -360,16 +362,17 @@ function renderSummary(){
     `<span class="bar" title="${done}/${total}"><i style="width:${pct}%"></i></span>`
     +`<span class="st"><b>${pct}%</b> (${done}/${total})</span>`
     +(running?`<span class="st" style="color:var(--accent)">▶ <b>${running}</b> ${t('执行中')}</span>`:'')
+    +(cnt('review')?'<span class="st" style="color:var(--orange)"><b>'+cnt('review')+'</b> '+SLABEL.review+'</span>':'')
     +(failed?`<span class="st" style="color:var(--red)">✖ <b>${failed}</b> ${t('失败')}</span>`:'')
     +(blocked?`<span class="st" style="color:var(--orange)">⛔ <b>${blocked}</b> ${t('受阻')}</span>`:'')
     +signs.map(m=>`<span class="sig" data-key="${esc(m.family)}" title="${esc(m.id)}">✍️ ${esc(m.checkpoint||m.id)}</span>`).join('')
-    +`<span class="st" title="${esc(t('全部运行时段合并,并行重叠只算一次(含总制片、重跑与出错结束的运行)'))}">${t('已花费:')}<b>${fmtDur(s.spent_duration_s)||'—'}</b></span>`
+    +`<span class="st" title="${esc(t('全部运行时段合并,并行重叠只算一次(含主创、重跑与出错结束的运行)'))}">${t('已花费:')}<b>${fmtDur(s.spent_duration_s)||'—'}</b></span>`
     +`<span class="st" title="${esc(t('按历史均值预估'))}">${t('剩余预估:')}<b>${fmtDur(s.remaining_est_duration_s)||'—'}</b> (${s.remaining_count} ${t('个任务')})</span>`
     +`<span class="st" title="${esc(t('剩余任务沿依赖链的最长估时(并行推进下的理论最短完成时间)'))}">${t('关键路径:')}<b>${fmtDur(s.critical_path_s)||'—'}</b></span>`
     +`<span class="st" title="${esc(t('全部 Agent 会话输入+输出累计(含缓存读写)'))}">${t('消耗语言tokens')} <b>${fmtM(s.llm_tokens)}</b></span>`
     +`<span class="st" title="${esc(t('项目累计,含重roll/探针/候选'))}">${t('消耗视频tokens')} <b>${fmtM(s.video_tokens)}</b></span>`
     +`<span class="st" title="${esc(t('项目累计,含重roll/探针/候选'))}">${t('消耗图片tokens')} <b>${fmtM(s.image_tokens)}</b></span>`
-    +`<button class="editbtn" id="wfEdit" title="${esc(t('对整个工作流提修改意见,发消息给总制片(由其编辑 runs/dag.json)'))}">✏️ ${esc(t('修改'))}</button>`;
+    +`<button class="editbtn" id="wfEdit" title="${esc(t('对整个工作流提修改意见,发消息给主创(由其编辑 runs/dag.json)'))}">✏️ ${esc(t('修改'))}</button>`;
 }
 
 /* 依赖连线:同屏可见的单元间画贝塞尔;选中单元的连线高亮 */
@@ -406,7 +409,7 @@ function renderDetail(){
   if(!u){box.className='';box.innerHTML='';return}
   box.className='open';
   const kv=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'';
-  const editBtn=id=>`<button class="editbtn" data-task="${esc(id)}" title="${esc(t('对该任务提修改意见,发消息给总制片'))}">✏️ ${esc(t('修改'))}</button>`;
+  const editBtn=id=>`<button class="editbtn" data-task="${esc(id)}" title="${esc(t('对该任务提修改意见,发消息给主创'))}">✏️ ${esc(t('修改'))}</button>`;
   const members=u.exec.length>1||!u.base?u.exec:[];
   box.innerHTML=`<h2><span class="dot" style="background:${SCOLOR[u.state]}"></span>${esc(u.key)} ${editBtn(u.key)}<button class="close" title="${esc(t('关闭'))}">✕</button></h2>
     <dl class="kv">
@@ -435,7 +438,7 @@ function select(key){
   renderDetail();drawEdges();
 }
 
-/* 全自动模式(按项目;POST /projects/<p>/full-auto,勾选时服务端当场代签正在等的签字卡并唤醒总制片) */
+/* 全自动模式(按项目;POST /projects/<p>/full-auto,勾选时服务端当场代签正在等的签字卡并唤醒主创) */
 let AUTO_BUSY=false, AUTO_MSG_T=0;
 function syncAuto(on){
   if(AUTO_BUSY)return;
@@ -462,7 +465,7 @@ $('#fullAuto').onchange=async()=>{
     AUTO_BUSY=false;syncAuto(j.enabled);
     const n=(j.answered||[]).length, b=(j.blocked||[]).length;
     autoMsg([n?I18N.f(t('已代签 / 代答 {n} 张待处理的签字或确认卡'),{n}):'',
-             b?I18N.f(t('{n} 张签字卡被签字前置检查拦下,已交总制片处理'),{n:b}):''].filter(Boolean).join(';'));
+             b?I18N.f(t('{n} 张签字卡被签字前置检查拦下,已交主创处理'),{n:b}):''].filter(Boolean).join(';'));
   }catch(e){
     AUTO_BUSY=false;syncAuto(!on);autoMsg(t('保存失败:')+e.message,true);
   }finally{AUTO_BUSY=false;cb.disabled=false}
@@ -474,13 +477,13 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#autoTip'))autoTip(false);
   if(e.target.closest('#wfEdit')){
     const proj=$('#project').value.trim()||'demo';
-    EditPopup.open({project:proj,dispatcher:true,compose:t('调整整个工作流(编辑 runs/dag.json):')+'\n'+t('修改意见:')});   // 改 DAG 只有总制片能做
+    EditPopup.open({project:proj,compose:t('调整整个工作流(编辑 runs/dag.json):')+'\n'+t('修改意见:')});   // 改 DAG 只有主创能做
     return;
   }
   const eb=e.target.closest('.editbtn');
   if(eb){
     const proj=$('#project').value.trim()||'demo';
-    EditPopup.open({project:proj,dispatcher:true,compose:t('调整工作流任务:')+eb.dataset.task+'\n'+t('修改意见:')});
+    EditPopup.open({project:proj,compose:t('调整工作流任务:')+eb.dataset.task+'\n'+t('修改意见:')});
     return;
   }
   if(e.target.closest('#detail .close')){select(SEL);return}

@@ -1,12 +1,14 @@
 """修改师(00-orchestration/reviser)纯函数与提示词装配的离线测试。"""
 import json
-import os
-import tempfile
+import pytest
 
-_TMP = tempfile.mkdtemp(prefix="va-reviser-")
-os.environ.setdefault("VIDEOAGENTS_DATA_DIR", _TMP)
+from services.runtime import core
 
-from services.runtime import core  # noqa: E402
+
+@pytest.fixture(autouse=True)
+def isolated_projects(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "PROJECTS_DIR", tmp_path)
+
 
 PROJ = "revtest"
 
@@ -76,7 +78,8 @@ def test_header_history_and_pending_note():
 def test_role_prompt_attaches_delegate_souls():
     core.ensure_project(PROJ)
     p = core.build_role_prompt(core.REVISER_ID, PROJ, {"kind": "scene", "id": "SCN-0001"})
-    assert "你是修改师" in p and "不要代劳" not in p
-    assert "### 代行:05-scenes/scene" in p and "### 代行:06-art/environment-concept" in p
+    assert "唯一主创" in p and "你是修改师" not in p and "## 变更记录" in p
+    assert "### 修改对象专业规范 05-scenes/scene" in p and "### 修改对象专业规范 06-art/environment-concept" in p
+    assert core.build_role_prompt(core.ORCHESTRATOR_AGENT, PROJ, {"kind": "scene", "id": "SCN-0001"}) == p
     q = core.build_role_prompt("06-art/prop", PROJ)
     assert "不要代劳" in q and "代行工位" not in q

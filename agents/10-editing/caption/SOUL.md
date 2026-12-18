@@ -15,9 +15,9 @@
 
 ## 职责
 
-> **动笔前必读 `skills/caption-styling/SKILL.md`(本目录下)**:第 0 步同步远端素材库
+> **仅当项目启用花字样式技能时**，动笔前先读本目录下的 `skills/caption-styling/SKILL.md`，再同步远端素材库
 > (`python3 code/render_captions.py assets-sync`),再按影片题材选风格包(题材→字体/
-> 动画/音效族/密度的映射表在 skill 里,冲突时以本 SOUL 为准)。
+> 动画/音效族/密度的映射表在 skill 里,冲突时以本 SOUL 为准)。未启用时跳过技能及其自动同步，沿用项目样式。
 
 ### 设计(captions.json schema v3 + 项目风格系统)
 

@@ -43,7 +43,7 @@ def test_dictionaries_all_map_sign_and_hold():
 
 
 def _run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return asyncio.run(coro)
 
 
 def test_create_normalizes_translated_options_and_answer_hold_is_not_sign(monkeypatch):

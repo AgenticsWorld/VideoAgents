@@ -212,7 +212,7 @@ def _members(t: dict, agent_ids) -> list[str]:
                   if a.split("/")[0] in t["categories"] or a in t["agents"])
 
 
-def orchestrator_section(block: dict, proj_rel: str, agent_ids) -> str:
+def orchestrator_section(block: dict, proj_rel: str, agent_ids, *, single=False) -> str:
     """总制片提示词:非影视剧项目的流程权威与调度纪律(原「已启用插件」段的项目级版本)。"""
     tid = normalize((block or {}).get("type"))
     if tid == DEFAULT:
@@ -273,8 +273,9 @@ def orchestrator_section(block: dict, proj_rel: str, agent_ids) -> str:
         + "(派单方式与内置成员完全相同);其余工位按 DAG 节点写的 agent 复用内置团队,"
         "工单 instruction 写明该节点在本流程里的口径(DAG 节点注释里的机检替换、零重编码等),不能指望被复用的成员自己知道",
         f"- 第一个节点 {t['first_node']} 负责宿主工具链自检;自检失败就停在该节点上报用户,不得绕过",
-        "- orchestrator 只拆单、派单、等待和验收,**禁止直接执行本类型成员的生产命令**,也禁止通过改写 "
-        "VIDEOAGENTS_AGENT 冒充成员绕过职责边界;耗时命令必须留在被派发的成员任务内前台完成",
+        ("- 唯一主创按节点的专业规范亲自执行宿主命令。不得派发子任务或更改执行身份。" if single else
+         "- orchestrator 只拆单、派单、等待和验收,**禁止直接执行本类型成员的生产命令**,也禁止通过改写 "
+         "VIDEOAGENTS_AGENT 冒充成员绕过职责边界;耗时命令必须留在被派发的成员任务内前台完成"),
         "- 工具/命令仍为 in_progress 时对应节点只能保持 running;不得结束任务后声称“后台继续”。外部异步渠道"
         "必须按 DAG 的最小生成单元派单并保留可恢复回执,等待真实产物与 validation 通过后才能标 done",
         f"- 人工签字点:{t['gates']}(有签字点的一律 `--sign`,与 H1–H5 同规格);随 skip 清单挂起的主流程闸门"

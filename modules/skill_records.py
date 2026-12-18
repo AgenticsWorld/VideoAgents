@@ -14,18 +14,31 @@ TERMINAL = STATUSES - {"pending", "running"}
 
 def scope_from_message(message: str) -> tuple[str, str]:
     # Infer only an unambiguous scope; never cross-product episodes and groups.
-    eps = set(re.findall(r"\bep\d+\b", message, re.I))
-    groups = set(re.findall(r"\bgrp\d+\b", message, re.I))
+    eps = set(re.findall(r"(?<![a-z0-9])ep\d+(?![a-z0-9])", message, re.I))
+    groups = set(re.findall(r"(?<![a-z0-9])grp\d+(?![a-z0-9])", message, re.I))
     ep = next(iter(eps)).lower() if len(eps) == 1 else ""
     group = next(iter(groups)).lower() if ep and len(groups) == 1 else ""
     return ep, group
 
 
+def run_scope(run: dict) -> tuple[str, str]:
+    ep, group = run.get("_workflow_scope") or scope_from_message(run.get("message") or "")
+    target = run.get("target") or {}
+    if re.fullmatch(r"ep\d+", str(target.get("ep") or "")):
+        if target["ep"] != ep:
+            group = ""
+        ep = target["ep"]
+    if ep and re.fullmatch(r"grp\d+", str(target.get("id") or "")):
+        group = target["id"]
+    return ep, group
+
+
 def seed(run: dict, skills: list[dict], root: Path) -> list[dict]:
-    ep, group = scope_from_message(run.get("message") or "")
+    ep, group = run_scope(run)
     records = []
+    scoped = {s["id"] for s in run.get("_studio_skills", []) if s["selected"]}
     for skill in skills:
-        if skill["agent_id"] != run["agent"] or not skill["selected"]:
+        if not skill["selected"] or (skill["id"] not in scoped and skill["agent_id"] != run["agent"]):
             continue
         try:
             version = hashlib.sha256((root / skill["path"]).read_bytes()).hexdigest()
@@ -33,7 +46,7 @@ def seed(run: dict, skills: list[dict], root: Path) -> list[dict]:
             version = ""
         records.append({
             "id": uuid.uuid4().hex, "run_id": run["id"], "project": run["project"],
-            "agent_id": run["agent"], "agent_name": run["agent_name"],
+            "agent_id": skill["agent_id"], "agent_name": skill.get("agent_name") or run["agent_name"],
             "skill_id": skill["id"], "skill_name": skill["name"], "version": version,
             "created": run["created"], "started": None, "ended": None,
             "episode": ep, "group": group, "status": "pending",

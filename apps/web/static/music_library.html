@@ -235,7 +235,8 @@ function render(d){
     e.stopPropagation();
     const x=SHOWN[+b.dataset.i];if(!x)return;
     const name=x.title||x.mood||'';
-    EditPopup.open({project:PROJ,agent:MUSIC_AGENT,
+    EditPopup.open({project:PROJ,taskRole:MUSIC_AGENT,
+      target:{kind:'bgm',id:x.track_id,files:x.path?[x.path]:[],label:name},
       compose:t('修改 ')+x.track_id+(name?' ('+name+')':'')+(x.path?'\n'+t('库内文件')+': '+x.path:'')+'\n'+t('修改意见:')});
   });
   document.querySelectorAll('button.pl').forEach(b=>b.onclick=e=>{

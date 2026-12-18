@@ -129,7 +129,7 @@ textarea{width:100%;background:var(--panel2);color:var(--text);border:1px solid 
       <button id="nadd">在当前时刻加注释</button>
       <button id="nsubmit" class="primary">📨 提交注释</button>
     </div>
-    <div class="hint">提交 = 全部注释一张修改单发给修改师:它改代码、同步时间轴、只重渲改动段;提交后注释清空。</div>
+    <div class="hint">提交 = 全部注释一张修改单发给主创:它改代码、同步时间轴、只重渲改动段;提交后注释清空。</div>
     <div id="notes"></div>
     <h3>成片</h3>
     <div id="final" class="kv"></div>
@@ -325,7 +325,7 @@ $('#nadd').onclick=async()=>{
   catch(e){toast(t('保存失败:')+e.message)}
 };
 $('#nsubmit').onclick=async()=>{
-  try{const r=await api(`/api/v1/projects/${encodeURIComponent(proj())}/codevideo/notes/submit`,{});toast(I18N.f('已提交 {n} 条注释给修改师',{n:r.count}));await load()}
+  try{const r=await api(`/api/v1/projects/${encodeURIComponent(proj())}/codevideo/notes/submit`,{});toast(I18N.f('已提交 {n} 条注释给主创',{n:r.count}));await load()}
   catch(e){toast(t('提交失败:')+e.message)}
 };
 

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""小说→视频多 Agent 执行核心。
-
-- 每个 Agent 一个对话入口:对话触发 `claude -p`(注入该 Agent 的 SOUL.md 作为身份),
-  工作产物写入 data/projects/<project>/。
-- Director(调度型 Agent)可通过 services/runtime/dispatch.py 把任务派给其他 Agent,形成父子运行链。
-- 全部运行状态 / 工具活动由 API 服务对外发布。
-"""
+"""VideoAgents 主创运行时。项目共享一个创作会话，工位 ID 仅选取任务规范。"""
 import asyncio
 import gzip
 import hashlib
@@ -57,7 +51,7 @@ from services.runtime import run_steer
 from services.runtime import dagcheck
 from services.runtime import delete_guard
 from services.runtime import project_snapshot
-from services.runtime import commit_gate
+from services.runtime import commit_gate, studio
 from modules import agent_tools
 
 # ---------------- 配置 ----------------
@@ -238,7 +232,7 @@ STATELESS_PREFIXES = ("11-qa/", "08-video-gen/", "05-scenes/",
 AGENT_CONCURRENCY_DEFAULT = 5
 # Agent 对话记忆额度缺省值(KB;设置菜单「高级→Agent 高级设置」滑块 0..AGENT_MEMORY_KB_MAX
 # 可调,存 state.json 的 agent_memory_kb,兼容旧布尔键 agent_memory):
-# >0=有状态 agent 按 engine::agent::project 恢复上次会话,单会话历史(chats/<agent>.jsonl)
+# >0=有状态 agent 按 engine::agent::project 恢复上次会话,单主创按当前会话消息字节数统计
 # 超过该额度自动新开会话防膨胀——resume 每轮重发全史,越大越慢越贵(实测 codex 单 run
 # 累计 input 曾达 1400 万 token;2026-07-23 曾由 512KB 压至 128KB,2026-08-20 改滑块并降默认 16KB);
 # 0=关闭:所有 agent 每次运行全新会话,跨工单记忆只靠落盘产物。
@@ -305,7 +299,7 @@ def net_error_text(n: int, err: str | None) -> str:
     if (ui_lang_code() or "zh") == "zh":
         return f"{NET_ERROR_MSG}(CLI 报 api_retry 第 {n} 次,错误 {err or 'unknown'})"
     return f"{NET_ERROR_MSG_EN} (CLI api_retry #{n}, error: {err or 'unknown'})"
-ORCHESTRATOR_AGENT = "00-orchestration/workflow-orchestrator"
+ORCHESTRATOR_AGENT = studio.CHAT
 IDLE_CHECK_INTERVAL = 300                # 空转看门狗巡检间隔缺省值(秒);
                                          # 实际间隔由 STATE.watchdog_idle_minutes 控制(设置弹窗可调)
 # 生成类 Agent 所在类别(系统提示词里会附加 genmedia 模块用法)
@@ -322,13 +316,7 @@ CATEGORY_NAMES = {
     "18-code-video": "动效短片",      # 2026-10-20 新增项目类型(不用视频模型,语言模型写网页逐帧渲染)
 }
 
-# ---------------- 修改师(00-orchestration/reviser):预览页「✏️ 修改」的默认收件人 ----------------
-# 无状态、可并发、非 dispatcher;一单一进程,自己改产物/跑机检/登记版本,不派单不等人。
-# 归入调度层分组但**不是**调度层:genmedia._forbid_dispatch_layer 与 .claude/hooks/orchestrator_guard.py
-# 对本 id 放行(修改师要亲手重出图/视频/音频)。
-# 修改单头由宿主拼(见 _revision_header),按对象类型附代行工位 SOUL(见 build_role_prompt),
-# 关单时宿主解析回执末尾「## 变更记录」写 runs/revisions/<run_id>.json 交总制片
-# (rerun_downstream=是 → 立即投递总制片;否 → 留给自动运行状态检查消息附带)。
+# Preview revisions are structured studio requests. Accept the old recipient as a wire alias.
 REVISER_ID = "00-orchestration/reviser"
 REVISION_KIND_AGENTS: dict[str, list[str]] = {
     "character":       ["03-characters/appearance", "06-art/character-concept"],
@@ -340,6 +328,8 @@ REVISION_KIND_AGENTS: dict[str, list[str]] = {
     "worldview":       ["02-worldbuilding/world"],
     "script":          ["01-story/screenplay", "01-story/dialogue-rewrite"],
     "storyboard":      ["07-directing/storyboard"],
+    "sketch":          ["07-directing/storyboard-sketch"],
+    "director":        ["07-directing/director"],
     "shot":            ["07-directing/shot-planning", "08-video-gen/prompt"],
     "group":           ["08-video-gen/prompt", "08-video-gen/video-generation"],
     "group_media":     ["08-video-gen/video-generation", "08-video-gen/image-generation"],
@@ -357,7 +347,6 @@ REVISION_KIND_AGENTS: dict[str, list[str]] = {
     # 动效短片「代码预览」页 📨 提交注释(2026-10-20):画面是 codevideo/ 下的网页代码,改完由宿主 codevideo.py 按段重渲
     "codevideo":       ["18-code-video/scene-coder", "18-code-video/film-director"],
 }
-REVISION_SOUL_MAX_CHARS = 60_000      # 单个代行工位 SOUL 附入提示词的截断上限
 REVISION_HISTORY_MAX = 3              # 修改单头里列出的同对象历史修改记录条数
 
 RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
@@ -1330,7 +1319,7 @@ PACKAGING_AGENTS = {"10-editing/title", "10-editing/edit", "01-story/hook"} | DI
 # 花字设定的详细纪律注入对象:设计与烧录(caption)、花字版封装(edit)、发布物料(platform-adapter)
 # + 调度(排产 condition 判定与工单撰写);其余 Agent 只收一行开关状态(WORKFLOW.md §9A)
 CAPTION_AGENTS = {"10-editing/caption", "10-editing/edit",
-                  "12-publishing/platform-adapter"} | DISPATCHERS | {REVISER_ID}   # 修改师代行时同样要看全量设定
+                  "12-publishing/platform-adapter"} | DISPATCHERS | {REVISER_ID}   # 主创代行时同样要看全量设定
 
 # 输出画幅预设:preset -> (比例, 名称);custom 走 aspect_custom(格式 宽:高)
 # 发布渠道:key -> (名称, 默认画幅);2026-10-07 起在「🎞️ 成片发布」页勾选(output.platforms,原「输出设置」发布平台多选已移走),
@@ -1626,7 +1615,7 @@ def active_video_model(cfg: dict | None = None) -> str:
 
 
 VIDEO_AGENT_ID = "08-video-gen/video-generation"     # 实际提交视频生成请求的工位
-PROMPT_AGENT_ID = "08-video-gen/prompt"
+PROMPT_AGENT_ID = studio.PROMPT
 
 
 def effective_video_model(cfg: dict | None = None) -> str:
@@ -1932,7 +1921,7 @@ def scan_agent_skills(refresh: bool = False) -> list[dict]:
 
 def skills_disabled_setting() -> set[str]:
     v = STATE.get("skills_disabled")
-    return {str(x) for x in v} if isinstance(v, list) else set()
+    return {canon_skill_id(x) for x in v} if isinstance(v, list) else set()
 
 
 def skill_enabled(skill_id: str) -> bool:
@@ -1945,7 +1934,7 @@ def list_agent_skills(refresh: bool = False) -> list[dict]:
     return [dict(s, enabled=s["id"] not in off) for s in scan_agent_skills(refresh)]
 
 
-PERFORMANCE_SKILL_ID = "08-video-gen/prompt/performance-direction"
+PERFORMANCE_SKILL_ID = studio.PERFORMANCE
 
 
 def project_skill_enabled(skill_id: str, project: str, *, default: bool | None = None) -> bool:
@@ -1991,12 +1980,124 @@ def list_project_skills(project: str, refresh: bool = False) -> list[dict]:
     return out
 
 
-def agent_skill_prompt(agent_id: str, project: str) -> str:
+def _node_scope(node):
+    """The workflow may encode its scope in for_each, not in the node id."""
+    ep, group = skill_records.scope_from_message(node.get("id") or "")
+    instance_ep, instance_group = dagcheck.instance_scope(node)
+    return skill_records.scope_from_message(f"{instance_ep or ep} {instance_group or group}")
+
+
+def _missing_roles(ids):
+    """Unknown or disabled disciplines must not silently turn into general tasks."""
+    missing = {aid: "" for aid in dict.fromkeys(ids) if aid and not agent_dir(aid)}
+    if missing:
+        for plugin in list_plugins():
+            for role in plugin["agents"]:
+                if role["id"] in missing:
+                    missing[role["id"]] = plugin["name"]
+    return missing
+
+
+def _frontier_roles(nodes, runnable):
+    ready = set(runnable)
+    return {n["id"]: studio.canonical_role(n.get("agent")) for n in nodes
+            if n.get("id") in ready and not n.get("human")}
+
+
+def _studio_roles(run):
+    """Resolve at start as a queued turn may see a different workflow frontier."""
+    run.pop("_workflow_scope", None)
+    run.pop("missing_roles", None)
+    task = studio.role(run)
+    if task != ORCHESTRATOR_AGENT:
+        return [task]
+    if run.get("target") is not None:
+        return revision_agents_for(run["target"])
+    nodes = _dag_load_nodes(PROJECTS_DIR / run["project"] / "runs" / "dag.json")
+    front = dagcheck.frontier(nodes, episode_parallel_setting())["runnable"] if nodes else []
+    tasks = studio.requested_tasks(run.get("message") or "", nodes, front, run.get("source"), agent_dir)
+    ids = dict.fromkeys(aid for aid, _ in tasks if aid not in (REVISER_ID, ORCHESTRATOR_AGENT))
+    missing = _missing_roles(ids)
+    if missing:
+        run["missing_roles"] = missing
+    roles = [aid for aid in ids if aid and aid not in missing][:studio.INLINE_ROLES]
+    scopes = {_node_scope(node) for aid, node in tasks if node and aid in roles}
+    if len(scopes) == 1:
+        ep, group = scopes.pop()
+        if ep:
+            run["_workflow_scope"] = (ep, group)
+    return roles
+
+
+def _task_video_contract(project, run):
+    """Use the same effective model, channel and skill as the episode/group controls."""
+    default = resolve_prompt_skill(project)
+    ep, group = skill_records.run_scope(run)
+    if not ep:
+        return default, active_video_provider(), is_runninghub_video_active()
+    if group:
+        result = resolve_group_settings(project, ep, group, proj_skill=default)
+    else:
+        result = resolve_episode_settings(project, ep, proj_skill=default)
+    model, provider = result["video_model"], result["provider"]
+    runninghub = provider == "comfyui" and (model in RH_BASES if model in COMFY_MODES else is_runninghub_video_active())
+    contract = dict(default, skill_id=result["skill_id"], dir=result["skill_dir"], path=result["skill_path"],
+                    reason=result["reason"], mode=result["skill_mode"], warning=result["warning"],
+                    resolved_from=model, scope="/".join(filter(None, (ep, group))))
+    return contract, provider, runninghub
+
+
+def _studio_skill_scope(run, roles):
+    project = run["project"]
+    skills = [s for s in list_project_skills(project) if studio.belongs(s, roles)]
+    if PROMPT_AGENT_ID in roles or VIDEO_AGENT_ID in roles:
+        effective, provider, runninghub = _task_video_contract(project, run)
+        if PROMPT_AGENT_ID in roles:
+            run["_prompt_contract"] = effective
+        engine_skills = {s["id"] for s in prompt_skill_candidates()}
+        for s in skills:
+            if s["id"] in engine_skills and s["id"] != effective["skill_id"]:
+                s["selected"] = False
+            if s["id"] == VIDEO_AGENT_ID + "/runninghub-cloud-workflow" and not runninghub:
+                s["selected"] = False
+            if s["id"] == VIDEO_AGENT_ID + "/agentics-media-generation" and provider != "agentics":
+                s["selected"] = False
+    # A dependency can supply scripts, but never owns a separate activation or receipt.
+    skills = [s for s in skills if s.get("kind") != "library"]
+    # A publish button names exactly one channel in the order header.
+    channel_skills = set(PUBLISH_PLATFORM_SKILLS.values())
+    header = (run.get("message") or "").partition("\n")[0]
+    requested = {d for d in channel_skills if f"agents/{PUBLISHER_ID}/skills/{d}/SKILL.md" in header}
+    for s in skills:
+        if s["agent_id"] == PUBLISHER_ID and requested and s["dir"] in channel_skills - requested:
+            s["selected"] = False
+    return skills
+
+
+def _studio_skill_material(skills):
+    """Include the actual installed version. Loading is not a completion report."""
+    parts = []
+    for skill in skills:
+        if not skill["selected"] or not skill.get("installed", True) or skill.get("kind") == "library":
+            continue
+        path = ROOT / skill["path"]
+        content = path.read_bytes()
+        if not content.strip():
+            raise ValueError(f"技能文件为空: {path}")
+        digest = hashlib.sha256(content).hexdigest()
+        condition = skill.get("condition") or skill.get("description") or "仅在与本轮目标相符时使用"
+        parts.append(f"\n\n### 技能原文 {skill['id']} · {skill['path']} · sha256={digest}"
+                     f"\n适用条件：{condition}\n{content.decode('utf-8')}\n### 技能原文结束 {skill['id']}")
+    return "".join(parts)
+
+
+def agent_skill_prompt(agent_id: str, project: str, *, scoped=None, active=None) -> str:
     """每轮注入当前项目的技能契约,包括 SOUL 中的旧自动触发规则覆盖。"""
-    skills = list_project_skills(project)
-    missing = [s["id"] for s in skills if s["agent_id"] == agent_id and not s.get("installed", True)]
-    skills = [s for s in skills if s.get("installed", True)]
-    mine = [s for s in skills if s["agent_id"] == agent_id]
+    skills = list_project_skills(project) if scoped is None else scoped
+    mine = [s for s in skills if scoped is not None or studio.belongs(s, [agent_id])
+            or (agent_id == ORCHESTRATOR_AGENT and s["selected"] and s.get("installed", True))]
+    missing = [s["id"] for s in mine if s["selected"] and not s.get("installed", True)]
+    mine = [s for s in mine if s.get("installed", True)]
     p = "\n\n## 项目技能自动激活契约(本轮最新设置,优先于历史会话与 SOUL.md 的自动触发规则)\n"
     p += ("仅自动激活当前项目勾选的技能;安装技能不等于允许自动执行。"
           "先按技能介绍、任务输入与触发条件判断适用性。适用时必须在相关工作之前完整读取 SKILL.md,"
@@ -2031,22 +2132,20 @@ def agent_skill_prompt(agent_id: str, project: str) -> str:
         p += ("\n项目启用的技能 " + "、".join(f"`{x}`" for x in missing) +
               " 未安装(找不到 SKILL.md):本单不找它的 SKILL.md、不调用 skill_report 登记,"
               "按无该技能执行,并在回执里注明。")
-    if agent_id == PROMPT_AGENT_ID:
-        active = resolve_prompt_skill(project)
+    if active is not None or agent_id == PROMPT_AGENT_ID:
+        active = active or resolve_prompt_skill(project)
         p += (f"\n本轮提示词主技能: {active['skill_id'] or '无'};文件: {active['path'] or '无'}。"
               f"主设定回执 skill_applied.id={json.dumps(active['skill_id'] or None)},"
               f"不套用原因={active['reason'] or '无'}。此处覆盖历史会话里的技能 id 与选择;"
               "逐组以最新 group_settings effective 快照为准,组级技能同样必须通过项目勾选。")
-    performance = next((s["selected"] for s in skills if s["id"] == PERFORMANCE_SKILL_ID), False)
+    performance = (next((s["selected"] for s in skills if s["id"] == PERFORMANCE_SKILL_ID and s.get("installed", True)), False)
+                   if scoped is None else any(s["id"] == PERFORMANCE_SKILL_ID and s["selected"]
+                                              and s.get("installed", True) for s in list_project_skills(project)))
     p += ("\n表演控制:项目已勾选。对白/情绪峰值任务按表演控制技能执行;blocking 准备 performance 意图层,"
           "prompt 生成证据层,video-generation/QA 复核 performance_bound。" if performance else
           "\n表演控制:项目未勾选(默认关闭)。所有工位不自动触发表演控制:"
           "blocking 不要求补写 performance 意图层,prompt 不要求表演证据层/performance[] 回执,"
           "不因缺少这些字段返工;performance_present/performance_bound 检查跳过,保留普通动作与对白写法。")
-    if agent_id in DISPATCHERS:
-        p += "\n派单时将以下项目已勾选技能安排到所属工位的适用任务中(其他技能不得自动派活):"
-        p += "".join(f"\n- {s['agent_name']} ({s['agent_id']}): {s['id']} — {s['description']}"
-                     for s in skills if s["selected"])
     return p
 
 
@@ -2057,8 +2156,19 @@ def skill_resume_message(message: str, contract: str, resumed: bool) -> str:
 
 def init_skill_records(run: dict):
     """Bind installed skill versions to the run, refreshing queued selections at launch."""
-    skills = list_project_skills(run["project"])
-    fresh = skill_records.seed(run, [s for s in skills if s.get("installed", True)], ROOT)
+    task = studio.role(run)
+    if run.get("execution_mode") == "single":
+        roles = _studio_roles(run)
+        run["_skill_roles"] = list(dict.fromkeys([task, *roles]))
+        if run.get("target") is not None:
+            run["_skill_roles"].append(REVISER_ID)
+        run["loaded_roles"] = roles
+        run.pop("_prompt_contract", None)
+        skills = _studio_skill_scope(run, run["_skill_roles"])
+        run["_studio_skills"] = skills
+    else:
+        skills = list_project_skills(run["project"])
+    fresh = skill_records.seed(dict(run, agent=task), [s for s in skills if s.get("installed", True)], ROOT)
     old = run.get("_skill_records", [])
     selected = {r["skill_id"] for r in fresh}
     for r in fresh:
@@ -2066,13 +2176,13 @@ def init_skill_records(run: dict):
         if previous:
             r["id"] = previous["id"]
     removed = [dict(r, status="skipped", ended=time.time(),
-                    reason="排队期间项目取消勾选，本次未自动激活")
+                    reason="排队期间任务范围或技能设置已变更，本次未自动激活")
                for r in old if r["skill_id"] not in selected]
     run["_skill_records"] = fresh + removed
     run["_skill_bound_ids"] = sorted(selected)
     # 项目勾着但未安装的技能:不绑定、不建记录;登记时据此回「未安装」而不是「未勾选」
     run["_skill_missing_ids"] = sorted(s["id"] for s in skills if not s.get("installed", True)
-                                       and s["agent_id"] == run["agent"] and s["selected"])
+                                       and ("_skill_roles" in run or s["agent_id"] == task) and s["selected"])
     run.pop("_skill_records_phase", None)
 
 
@@ -2087,6 +2197,56 @@ async def api_project_skill_records(project: str, offset: int = 0, limit: int = 
         raise ServiceError(400, "offset must be >= 0; limit must be between 1 and 100")
     return {"project": project, **skill_records.history(
         PROJECTS_DIR / project, project, RUNS, offset=offset, limit=limit)}
+
+
+async def api_task_context(run_id: str, body: dict):
+    """Resolve a later workflow step inside the running creator, without creating a task."""
+    run = RUNS.get(run_id)
+    if not run or run.get("execution_mode") != "single" or run.get("status") != "running":
+        raise ServiceError(409, "需要正在运行的项目主创会话")
+    node, aid = body.get("node"), body.get("role")
+    if bool(node) == bool(aid) or not isinstance(node or aid, str):
+        raise ServiceError(400, "指定一个工作流节点或一个专业规范 ID")
+    project = run["project"]
+    if node:
+        nodes = _dag_load_nodes(PROJECTS_DIR / project / "runs" / "dag.json")
+        entry = next((n for n in nodes if n.get("id") == node), None)
+        if not entry or entry.get("human") or not entry.get("agent"):
+            raise ServiceError(404, "找不到生产节点或该节点需要人工确认")
+        aid = entry["agent"]
+    aid = studio.canonical_role(aid)
+    if not isinstance(aid, str) or not agent_dir(aid):
+        raise ServiceError(404, "当前项目找不到该专业规范")
+    if aid in (ORCHESTRATOR_AGENT, REVISER_ID):
+        # The creator replaces these two personas, including legacy p0-init.
+        return {"role": ORCHESTRATOR_AGENT, "text": studio.context_instruction() +
+                (_revision_role_suffix() if aid == REVISER_ID else "按当前主创规则和项目工作流核对输入、版本和已有交付，不恢复旧派单。")}
+    ep, group = _node_scope(entry) if node else ("", "")
+    ep, group = body.get("ep") or ep, body.get("group") or group
+    if (not isinstance(ep, str) or not isinstance(group, str) or (ep and not re.fullmatch(r"ep\d+", ep))
+            or (group and (not ep or not re.fullmatch(r"grp\d+", group)))):
+        raise ServiceError(400, "集和组应为 epNN / grpNNN")
+    # Do not overwrite run history, in-progress reports or the primary task role.
+    context = {"id": run_id, "agent": ORCHESTRATOR_AGENT, "agent_name": "主创", "task_role": aid,
+               "project": project, "message": f"{ep} {group}", "created": run["created"], "execution_mode": "single"}
+    init_skill_records(context)
+    text = build_role_prompt(aid, project, run=context, supplement=True)
+    bound = set(run.get("_skill_bound_ids", []))
+    existing = [r for r in run.get("_skill_records", [])
+                if r["skill_id"] in bound or r["skill_id"] not in context["_skill_bound_ids"]]
+    for item in context["_skill_records"]:
+        previous = next((r for r in existing if r["skill_id"] == item["skill_id"]), None)
+        if previous and previous["version"] != item["version"]:
+            raise ServiceError(409, f"本轮加载后技能版本已改变，请下一轮重新加载 {item['skill_id']}")
+    existing.extend(r for r in context["_skill_records"] if r["skill_id"] not in bound)
+    run["_skill_records"] = existing
+    run["_skill_bound_ids"] = sorted(bound.union(context["_skill_bound_ids"]))
+    run["_skill_missing_ids"] = sorted(set(run.get("_skill_missing_ids", [])).union(context["_skill_missing_ids"]))
+    if aid not in run.setdefault("loaded_roles", []):
+        run["loaded_roles"].append(aid)
+    persist_skill_records(run)
+    publish_run(run)
+    return {"role": aid, "text": text}
 
 
 async def api_skill_report(run_id: str, body: dict):
@@ -2946,9 +3106,11 @@ def global_model_pref() -> dict:
 
 
 def agent_effective_model(agent_id: str) -> dict:
-    """服务端自发对话的生效引擎/模型:Agent 级配置(UI 覆盖或智能策略)优先;
+    """服务端自发对话按任务档位取模型，忽略历史工位覆盖。
     global 模式(engine 为空=跟随全局)回退顶栏全局的服务端副本;仍取不到才回退 claude。"""
-    am = agent_model_config(agent_id)
+    cfg = load_genconfig()
+    tier = "low" if agent_id in studio.ROUTINE else "high"
+    am = smart_tier_models(cfg.get("agentmodel_mode"), cfg).get(tier, {})
     if am.get("engine"):
         return {"engine": am["engine"], "model": am.get("model") or ""}
     gp = global_model_pref()
@@ -3453,6 +3615,13 @@ def _gate_scope(agent_id: str) -> dict:
     scope = commit_gate.write_scope(agent_id, agent_dir(agent_id),
                                     outputs_ns=str((plug or {}).get("outputs_ns") or ""))
     scope["dispatch"] = scope["dispatch"] or (is_dispatcher_agent(agent_id) and agent_id != REVISER_ID)
+    if agent_id == ORCHESTRATOR_AGENT:
+        # Cross-discipline production is limited to registered output namespaces.
+        paths = set(scope["own"])
+        for a in list_agents():
+            if a["id"] != agent_id:
+                paths.update(_gate_scope(a["id"])["own"])
+        scope["own"] = sorted(paths)
     return scope
 
 
@@ -3566,7 +3735,7 @@ async def commit_gate_begin(run: dict) -> None:
         info = await asyncio.to_thread(partial(commit_gate.begin, run["id"], pdir, runtime_dir=RUNTIME_DIR))
         latest = info["latest"]
         _GATE_RUNS[run["id"]] = {"project": project, "mode": gm, "snapshot": "",
-                                 "scope": _gate_scope(run["agent"])}
+                                 "scope": _gate_scope(studio.role(run))}
     except Exception as exc:  # noqa: BLE001
         print(f"[commit-gate] {run['id']} 建索引失败:{exc}", flush=True)
     snap = await snapshot_project_before_run(project, newer_than=latest)
@@ -4052,11 +4221,17 @@ def _clear_agent_sessions(agent_id: str, project: str) -> list[str]:
     """清掉该 Agent 在项目下全部引擎的会话记录,返回清掉的引擎列表。
     引擎侧的历史会话文件留在原处,仅解除续接;下一条消息即开全新会话。
     (用途:/clear 命令、签字过门后的自动瘦身——防会话随项目推进无限膨胀。)"""
-    cleared = [eng for eng in ENGINES
-               if STATE["sessions"].pop(f"{eng}::{agent_id}::{project}", None)]
+    keys = [agent_id, studio.IDENTITY] if agent_id == ORCHESTRATOR_AGENT else [agent_id]
+    cleared = set()
+    for key in keys:
+        for eng in ENGINES:
+            sid = f"{eng}::{key}::{project}"
+            STATE.get("studio_memory_bytes", {}).pop(sid, None)
+            if STATE.get("sessions", {}).pop(sid, None):
+                cleared.add(eng)
     if cleared:
         save_state(STATE)
-    return cleared
+    return sorted(cleared)
 
 
 def append_chat(agent_id: str, project: str, entry: dict):
@@ -4088,9 +4263,39 @@ def project_prompt_path(project: str) -> str:
     return (PROJECTS_DIR / safe_slug(project)).resolve().as_posix()
 
 
+def _role_material(aid, revision):
+    directory = agent_dir(aid)
+    if directory is None:
+        raise ValueError(f"找不到专业规范 {aid}")
+    path = directory / (SOUL_SLIM_NAME if soul_slim_on(aid) else "SOUL.md")
+    text = load_soul(aid)
+    if not text.strip():
+        raise ValueError(f"专业规范为空: {path}")
+    title = "修改对象专业规范" if revision else "专业规范"
+    return (f"\n\n### {title} {aid}\n来源 {path.as_posix()}，相对路径以该目录为准。"
+            "\n仅遵循本任务的产物、质量和检查要求。技能与权限按本轮宿主设置执行。\n"
+            f"{text}\n### 专业规范结束 {aid}")
+
+
 def build_role_prompt(agent_id: str, project: str,
-                      target: dict | None = None) -> str:
-    soul = load_soul(agent_id)
+                      target: dict | None = None, *, run: dict | None = None, supplement=False) -> str:
+    if agent_id == REVISER_ID:
+        agent_id, target = ORCHESTRATOR_AGENT, target or {}
+    lead = agent_id == ORCHESTRATOR_AGENT
+    if run is None or "_studio_skills" not in run:
+        run = {"project": project, "agent": agent_id, "target": target}
+        run["loaded_roles"] = _studio_roles(run)
+        owners = [agent_id, *run["loaded_roles"]]
+        if target is not None:
+            owners.append(REVISER_ID)
+        run["_studio_skills"] = _studio_skill_scope(run, owners)
+    roles = run["loaded_roles"]
+    scoped = run["_studio_skills"]
+    active_skills = {s["id"] for s in scoped if s["selected"] and s.get("installed", True)}
+    soul = "按项目阶段直接完成制作，基于工作流的依赖、验收和签字逐步推进。" if lead else ""
+    for aid in roles:
+        soul += _role_material(aid, target is not None)
+    soul += _studio_skill_material(scoped)
     # Dispatched agents run with ROOT as their cwd so they can access bundled
     # code and workflow files. A relative data/projects path would therefore
     # write into the installation directory instead of VIDEOAGENTS_DATA_DIR.
@@ -4332,8 +4537,8 @@ def build_role_prompt(agent_id: str, project: str,
     own_review = "\n".join(
         f"- **你就是「{label}」的负责 QA,本项目该维度力度:{int(rv.get(key, 0))},"
         f"按下方换算规则执行,而非 SOUL.md 固定阈值**"
-        for key, (label, qa_agent) in REVIEW_DIMENSIONS.items() if qa_agent == agent_id)
-    if agent_id == "00-orchestration/evaluation" and ev:
+        for key, (label, qa_agent) in REVIEW_DIMENSIONS.items() if qa_agent in roles)
+    if "00-orchestration/evaluation" in roles and ev:
         own_review += (f"\n- **你就是质量评委,本项目「必须照着改」合格线:{ev} 分,"
                        f"以此替代 SOUL.md 固定的 80 分**")
     if own_review:
@@ -4377,13 +4582,9 @@ def build_role_prompt(agent_id: str, project: str,
         "如已有 continuity_ref,运行 sync_continuity_refs.py --write 清理;仅由明确的连戏文字承接。"
         "--return-last-frame 照常保存供预览/转场,无续接依赖的组可并行。")
 
-    scope_line = (
-        "- 你是修改师:在本修改单指定的对象范围内可代行任何专业工位的职责(产物格式/路径/红线按该工位 SOUL),"
-        "但不改 runs/dag.json、不派单、不判闸门;修改单之外的需求说明应由哪个 Agent 负责,不要顺手扩大范围"
-        if agent_id == REVISER_ID else
-        "- 只做你 SOUL.md 职责内的事;越界的需求要说明应由哪个 Agent 负责,不要代劳")
-    p = f"""你是「小说→视频」多 Agent 制作团队的成员,编号:{agent_id}。
-以下 SOUL.md 是你的职责与边界的权威定义,必须严格遵守:
+    scope_line = ("- 按当前项目工作流跨专业工作，保留各节点的文件契约、工具与签字要求。" if lead else
+                  "- 只执行本轮指定的专业任务，超出范围的需求先说明，不要代劳。")
+    p = f"""你是本项目唯一主创。任务规范 {agent_id}。下文只提供专业要求，所有工作亲自执行。
 
 {soul}
 
@@ -4448,14 +4649,18 @@ def build_role_prompt(agent_id: str, project: str,
           + ("(即不自动重跑:首次不过就升级用户裁决,不得自行重做;自检不过时保留当前产物,缺陷逐条写进回执交用户裁决,不得自行重新生成)" if max_retries == 0 else
              f",第 {max_retries} 次仍不过升级用户裁决(--confirm),不得超额自行重试")
           + ";文档中所有写死的重跑/重 roll 次数一律以本值为准(publisher 特例仍按其 SOUL 取 min(本值, 2))")
-    if soul_slim_on(agent_id) or commit_gate_mode() == "enforce":
-        p += agent_contract_section(agent_id)
-    p += agent_tools_prompt_section(agent_id)   # 自研工具与提交(取代原「Issue 反馈」一节;条件式写法)
+    if supplement:
+        # The engine already has the project, brief, workflow and global limits.
+        p = f"当前专业规范 {agent_id}。仍由同一主创执行。\n{soul}{own_review}"
+    for aid in roles:
+        if soul_slim_on(aid) or commit_gate_mode() == "enforce":
+            p += agent_contract_section(aid)
+    p += agent_tools_prompt_section(studio.IDENTITY)   # 自研工具与提交(取代原「Issue 反馈」一节;条件式写法)
     p += nsfw_prompt_section(project)     # NSFW 模式(仅开关开启时注入,条件式)
     if not is_dispatcher_agent(agent_id):
         p += full_auto_prompt_section(project)   # 全自动模式(仅该项目开启时注入;调度型 Agent 的版本在调度权一节之后)
     p += id_scheme.prompt_section(load_project_settings(project)["numbering"]["step"])   # 编号制(仅预留插入位制项目注入)
-    if agent_id == WHITEBOX_REEL_AGENT:
+    if WHITEBOX_REEL_AGENT in roles:
         p += ("\n\n## 白模自检设定(Web 客户端「设置→高级→Agent 高级设置」全局设置,实时生效)\n"
               + ("- 白模自检:**开启** —— 白模调度/修改类工单在 `--compile-only` 通过后,**仅对本单新建或改动过的组**运行 "
                  "`python code/render_whitebox.py --project <slug> --ep <ep> --stills <组号…>`(宿主无头渲染,本地、无生成成本,"
@@ -4464,19 +4669,19 @@ def build_role_prompt(agent_id: str, project: str,
                  if whitebox_selfcheck_setting() else
                  "- 白模自检:**关闭** —— 不运行 `render_whitebox.py --stills`、不自行开浏览器截图验证白模,只做数值自检与宿主机检;"
                  "回执 `stills_checked` 写 `\"disabled\"`"))
-    if not is_dispatcher_agent(agent_id):
-        p += project_types.member_section(ps["project"], agent_id, proj_rel)
-    plug = plugin_of_agent(agent_id)
-    if plug:
-        plug_path = plugin_prompt_path(plug)
-        wf_list = "、".join(f"{plug_path}/{w}" for w in plug["workflows"]) \
-            or "(无独立 workflow,并入主流程)"
-        ns_line = (f"\n- 产物命名空间:{proj_rel}/{plug['outputs_ns']}/ —— 除非工单显式指定其他路径,"
-                   f"你的落盘产物一律写入该命名空间(runs/、qa/defects/ 等通用运行记录不受此限)"
-                   if plug["outputs_ns"] else "")
-        p += f"""
+    for aid in roles:
+        p += project_types.member_section(ps["project"], aid, proj_rel)
+        plug = plugin_of_agent(aid)
+        if plug:
+            plug_path = plugin_prompt_path(plug)
+            wf_list = "、".join(f"{plug_path}/{w}" for w in plug["workflows"]) \
+                or "(无独立 workflow,并入主流程)"
+            ns_line = (f"\n- 产物命名空间:{proj_rel}/{plug['outputs_ns']}/ —— 除非工单显式指定其他路径,"
+                       f"你的落盘产物一律写入该命名空间(runs/、qa/defects/ 等通用运行记录不受此限)"
+                       if plug["outputs_ns"] else "")
+            p += f"""
 
-## 你来自插件「{plug['name']}」{('—— ' + plug['description']) if plug['description'] else ''}
+## 本任务的插件「{plug['name']}」{('—— ' + plug['description']) if plug['description'] else ''}
 - 本插件目录:{plug_path}/;插件流程权威文件:{wf_list}(需要时自行阅读){ns_line}
 - 团队通用纪律对插件成员同等生效:工单格式(WORKFLOW.md §6)、运行记录三件套(§6.1)、质量三道闸与缺陷单(§7)、文件名 ASCII 红线(§1 原则 9)、Bible 冲突只上报不擅改"""
     if agent_id in PACKAGING_AGENTS:
@@ -4504,7 +4709,7 @@ def build_role_prompt(agent_id: str, project: str,
 - 用户要求与 style.json 风格冲突时上报 art-director 裁决,不擅自取舍;涉及剧名的以 story/episode_plan.json 为权威,显示用标题按本设定呈现
 - 调度派单时须把本设定原文写入 title/edit 相关工单的 instruction
 - **片头启用 ⇒ 时间轴平移是硬工序(WORKFLOW.md §9B)**:正片 0 秒基准的声轨 assets/audio/final/epNN.wav 与字幕 subtitles.srt 接入片头后都要整体后移一个片头实测时长。edit 总装只准走 `python3 code/finalize_episode.py assemble --project <slug> --ep epNN`(声轨随正片段拼接、偏移天然产生,自动产 subtitles_final.srt 并机检),禁止自写 concat 后再 -itsoffset/adelay 手算;成片由其它路径产出时至少 `shift` + `check`;机检 intro_offset_ok(`finalize_episode.py check`)FAIL 即不交付/不发布。调度开总装工单时 instruction 必须写明该 CLI 命令与 acceptance `intro_offset_ok`;片头禁用时同样跑 check(偏移 0,字幕原样拷贝)"""
-    if agent_id == "09-audio/audio-transcription" and project_skill_enabled("09-audio/audio-transcription/audio-transcription", project):
+    if "09-audio/audio-transcription/audio-transcription" in active_skills:
         p += f"""
 
 ## 音频转文字 Skill（本工位强制）
@@ -4533,14 +4738,17 @@ def build_role_prompt(agent_id: str, project: str,
     # 视频提示词技能:按项目 prompt_skill 设定解析(auto=生效视频模型;manual=用户指定;off=跳过),
     # 而非只看全局渠道;解析结果同步快照进 settings.json(机检基准)
     psk = None
-    if agent_id == PROMPT_AGENT_ID:
+    if PROMPT_AGENT_ID in roles:
         sync_prompt_skill_effective(project)
-        psk = resolve_prompt_skill(project)
+        p += "\n\n以下视频提示词技能与验收条款只在实际编写或优化视频提示词时适用，其他阶段跳过。"
+        psk = run["_prompt_contract"]
     psk_id = (psk or {}).get("skill_id") or ""
     psk_how = ""
     if psk:
         psk_how = (f"用户在项目设置中指定(manual)" if psk["mode"] == "manual"
                    else f"按生效视频模型 {psk['resolved_from']} 自动解析(auto)")
+    if psk and psk.get("scope"):
+        psk_how = "本轮集或组的生效设置 " + psk["scope"]
     if psk_id == PROMPT_SKILL_SD25:
         p += f"""
 
@@ -4604,7 +4812,7 @@ def build_role_prompt(agent_id: str, project: str,
 - **优先级边界(冲突时以本团队规范为准)**:结构锚点(`Overall visual style:`/`Shot N:`/`Global constraints:`/`[Image N]`/`[Audio N]` 引用)、SOUL.md 机检清单、上游逐字拼入片段与冻结版台词一律保持不动——skill 只用于提升散文表达、模板化组织与素材职责说明"""
     if psk is not None:
         if psk_id:
-            contract = f"""- 本项目生效技能:`{psk['dir']}`(id `{psk_id}`;{psk_how});Skill 文件 {psk['path']}
+            contract = f"""- 当前范围生效技能:`{psk['dir']}`(id `{psk_id}`;{psk_how});Skill 文件 {psk['path']}
 - **必须在动笔前 Read 该 SKILL.md 全文**(运行结束时宿主核验本次运行的工具活动记录:没有读取该文件的运行按机检 `prompt_skill_read` FAIL 退回重做,不看回执自述)
 - 每个组级 `assets/prompts/epNN/grpNNN.json` 必带回执字段 `skill_applied`:`{{"id": "{psk_id}", "sha256": "<该 SKILL.md 文件的 sha256>", "checklist": [{{"item": "<技能要点,如 主体先定义后指代>", "pass": true}}, ...]}}`——checklist 逐条对应该技能的核心要点(≥3 条),`pass=false` 的条目须在同级 `notes` 说明原因
 - 用户在设置里改动技能或视频模型后,快照 settings.json#prompt_skill.effective 随之变化,已写好的 grpNNN.json 会因 id/sha256 不符而机检退回——退回单按新技能重做,不得只改字段"""
@@ -4613,18 +4821,19 @@ def build_role_prompt(agent_id: str, project: str,
                    "no_match": f"生效视频模型 {psk['resolved_from'] or '(未知)'} 没有对应技能(auto 未匹配)",
                    "disabled": "所匹配技能已被禁用",
                    "missing": "用户指定的技能未安装"}.get(psk["reason"], psk["reason"] or "未设定")
-            contract = f"""- 本项目**不套用**提示词技能:{why}。按 SOUL.md 常规写法完成工单,不要自行读取未启用的引擎提示词技能(本单有组级覆盖且通过项目勾选时,该组按组级契约执行)
+            contract = f"""- 当前范围**不套用**提示词技能:{why}。按 SOUL.md 常规写法完成工单,不要自行读取未启用的引擎提示词技能(本单有组级覆盖且通过项目勾选时,该组按组级契约执行)
 - 每个组级 `assets/prompts/epNN/grpNNN.json` 仍必带回执字段 `skill_applied`:`{{"id": null, "reason": "{psk['reason'] or 'no_match'}"}}`"""
         warn = f"\n- ⚠️ {psk['warning']}(已在回执 notes 里如实记录即可,不阻塞)" if psk.get("warning") else ""
         p += f"""
 
 ## 提示词技能契约(prompt_skill_applied,项目「视频模型设置→提示词技能」,当前项目实时生效)
+适用范围为 {psk.get("scope") or "项目默认"}。存在分集或分组覆盖时，按实际范围重新加载并使用对应契约。
 {contract}{warn}
 - 交付前必跑 `python3 {PROMPT_SKILL_CHECK} --project {project} --ep epNN`(机检 `prompt_skill_applied`:字段齐全、id 与项目快照一致、sha256 与当前 SKILL.md 一致、checklist 无 false;不过=不交付),结果写进回执
 - 生效技能为 sd25-pe(Seedance 2.5)时,同一脚本还会执行 `sd25_prompt_structure`:正文必须按 2.5 官方结构写(【人物】/【动作与声音】逐份素材职责、每个 Shot 段「使用：/不采用：」清单、【未采用素材】、【保持一致】;背景图【场景】槽位由 code/sync_shot_plates.py --write 写入),自述 checklist 不能替代结构;写完 prompt 后必跑一次 `python3 code/sync_shot_plates.py --project {project} --ep epNN --write` 再机检
 - 生效技能为 h3-pe(MiniMax H3)时同理执行 `h3_prompt_structure`:Ref2VA 六段依序齐全、subject_definitions 每张角色图 `<Subject N> … <Picture i>`、retention_analysis 逐份、台词 `<d>`、`<Audio N>` 绑 `(Sx)`;背景图 `<Picture N>` 构图锚与 `Plate anchor:` 句由 sync_shot_plates --write 写入
 - **镜次时长(shot_timing_bound,2026-09-23)**:写完 prompt 后另跑 `python3 code/sync_shot_timing.py --project {project} --ep epNN --write`——宿主按 shot_list 每镜 duration_s 与本组生效模型写法机器写入(Seedance 2.5 / Wan 3.0 / Kling 4.0 连续整数秒时间段标在段首镜段头后;MiniMax H3 Shot k≥2 切点 `At MM:SS.mmm,`;Seedance 2.0 不写、剔除),再不带 --write 机检:标签齐全、连续不重叠、末段止于 round(total_duration_s)、Σ duration_s = total_duration_s;不过=不交付"""
-    if agent_id == "08-video-gen/upscale":
+    if "08-video-gen/upscale" in roles:
         ups = upscale_settings()
         p += f"""
 
@@ -4634,8 +4843,7 @@ def build_role_prompt(agent_id: str, project: str,
 - **红线:超分只准 `python3 modules/genmedia.py upscale --input <源clip> --output <终版clip>`(可先 `--dry-run` 只跑预检);禁止自写 ffmpeg/scale 滤镜、禁止自写脚本直连 ComfyUI/RunningHub/MiniMax/方舟绕过路由、禁止改写项目 code/ 里的旧超分脚本再用**(与花字「只准宿主 CLI」同款;目标尺寸由 CLI 按「输出设置」成片档 × aspect_ratio.json 画幅自动换算,不需也不得手传 --resolution 越档)
 - 伪影机检只准宿主 CLI `python3 code/check_upscale_artifacts.py --project {project} --ep epNN --group grpNNN`(按 meta.upscale.provider 自动选判据:插值型看往返光晕/涂抹,生成型看时序闪烁 + 下采样回源结构相似度),结果原样写进回执 artifact_sample_check
 - CLI 会把 upscale{{provider, method, params, source, target…}} 写进终版 clip 同名 .meta.json;回执 method 段照抄该字段,不得另写"""
-    if agent_id == "08-video-gen/video-generation" and is_runninghub_video_active() \
-            and project_skill_enabled("08-video-gen/video-generation/runninghub-cloud-workflow", project):
+    if VIDEO_AGENT_ID + "/runninghub-cloud-workflow" in active_skills:
         p += f"""
 
 ## RunningHub 云端工作流视频生成 Skill(仅当视频渠道为 ComfyUI RunningHub 运行方式时注入,当前已生效)
@@ -4644,8 +4852,7 @@ def build_role_prompt(agent_id: str, project: str,
 - 调用入口不变:统一 CLI `python3 modules/genmedia.py video ...`,先 `--dry-run` 核对生效 provider/mode/参数组合;严禁绕过 genmedia 手工拼 RunningHub API 请求,严禁自行切换渠道/工作流
 - 成功输出的远端 taskId 必须记入产物 meta 与 result.json;--seed 与(无占位符模板下的)--resolution/--aspect 进不了云端模板,实际输出以 ffprobe 实测为准如实写回执,不得因与请求档位不符自行拒交或改档
 - 失败按 skill 排错口径保留 promptTips/failedReason 原文上报;云端按任务计费,严禁同参盲重投"""
-    if agent_id == VIDEO_AGENT_ID and active_video_provider() == "agentics" \
-            and project_skill_enabled("08-video-gen/video-generation/agentics-media-generation", project):
+    if VIDEO_AGENT_ID + "/agentics-media-generation" in active_skills:
         p += f"""
 
 ## AgenticsLLM 视频生成 Skill(当前渠道已生效)
@@ -4655,11 +4862,13 @@ def build_role_prompt(agent_id: str, project: str,
 - 禁止手工拼 Agentics REST 请求、猜工作流 node/token/index、为了 `repeat_last` 补槽位而重复附件或在测试中修改核心模块
 - Agentics 视频命令允许至少 2 小时运行并按心跳等待;TLS/网络/503 不得判定生成失败。若外层进程在 task ID 创建后中断,用 `python3 modules/genmedia.py reclaim --task-id <UUID> --output <原路径>` 恢复同一任务,严禁重新提交
 - 422 只按结构化 field/reason 上报或修正明确的工单输入;401/402/403 停止;只有服务端明确 failed/cancelled 才按生成失败处理"""
-    if agent_id == PROMPT_AGENT_ID:
+    if PROMPT_AGENT_ID in roles:
         p += group_overrides_prompt(project)
-    elif agent_id == VIDEO_AGENT_ID:
+    if VIDEO_AGENT_ID in roles:
         p += group_overrides_prompt(project, for_video_agent=True)
-    p += agent_skill_prompt(agent_id, project)
+    p += agent_skill_prompt(agent_id, project, scoped=scoped, active=psk)
+    if supplement:
+        return p + studio.context_instruction()
     if brief:
         p += f"""
 
@@ -4671,7 +4880,7 @@ def build_role_prompt(agent_id: str, project: str,
 你的任何决策与构想冲突时,以构想为准或上报用户裁决:
 
 {brief[:3000]}"""
-    if agent_id.split("/")[0] in MEDIA_CATEGORIES:
+    if lead or agent_id.split("/")[0] in MEDIA_CATEGORIES:
         p += f"""
 
 ## 生成模型调用(环境已配置好)
@@ -4697,136 +4906,70 @@ def build_role_prompt(agent_id: str, project: str,
 - refs/models3d/(GLB 3D 模型)不要求逐单盘点:仅当 NOTES.md 里该文件的注释指向你本单要做的角色 / 生物 / 道具 / 场景,或工单点名了该路径时才使用,作立体造型与各角度比例的参考;GLB 不能当 --ref 图片传给生成命令,所用路径记入 user_refs(规则见 WORKFLOW.md §2 第 11 条)
 - refs/other/(任意格式的其他参考文件)不要求逐单盘点:仅当 refs/NOTES.md 里该文件的注释说明的用途落在你本单要做的对象上,或工单点名了该路径时才读取使用,所用路径记入 user_refs;没有注释也没被工单点名的文件不读(规则见 WORKFLOW.md §2 第 10 条)
 - 目录为空则照常工作,不阻塞;详细约定见 agents/WORKFLOW.md §2"""
-    if is_dispatcher_agent(agent_id):
-        confirm_timeout = confirm_timeout_setting()
-        p += f"""
-
-## 你的调度权(团队中仅调度型 Agent 拥有)
-媒体工单配置认知:
-- ComfyUI/IndexTTS2 的参考音频由 `modules/genmedia.py tts` 按内置音色目录 `modules/timbre_catalog.json`(索引远端 ComfyUI-Index-TTS/TimbreModel 音频库,首次使用自动下载缓存到 `data/TimbreModel/`)自动选择并上传,项目目录内没有 WAV/MP3 **不是阻塞条件**,不得要求用户手填默认参考音频
-- TTS 每个渠道有语音模式(`genmedia.py info` 的 tts 行回显):音色设计=按声纹卡描述出样本、对白拿样本当参考;音色库=宿主自动拉取音色库,voice-generation 用 `genmedia.py voices --character <CHAR-ID>` 取候选选角后登记 casting.json。设置页不设默认音色、不列音色,**不得要求用户去界面上选音色或填默认音色**
-- voice-generation 工单必须调用 `genmedia.py tts --character <CHAR-ID> [--variant ...]`,narrator 工单不传 `--character`;音色设计模式两者均禁止传 `--voice`(描述由声纹卡自动拼装、旁白靠旁白声线卡 / --instructions);音色库模式角色配音按 casting.json 登记的传 --voice(本地音色库只可传登记的条目文件名),旁白不传
-- TTS 从云渠道切到 ComfyUI 后,旧 casting 的 `eve`/`ara` 等云音色名不得传给 ComfyUI;派 voice-generation 自动重选并更新 casting。工单必须先用相同参数执行 `--dry-run` 记录自动选型,再正式合成；失败回执逐字保留 `node_type/exception_type/exception_message`,不得把 Python 依赖/模型/节点异常改写成缺参考音频。日志出现“自动参考音频已选择并上传”后严禁要求用户手填音色
-
-你可以把任务派给团队里任何其他 Agent,他们会以各自 SOUL.md 的身份在独立进程里工作:
-- 同步派单(阻塞至完成并返回结果摘要):`python3 services/runtime/dispatch.py "<agent_id>" "<工作指令>" --project {project} --wait`
-- 异步派单(立即返回 run_id):同上去掉 `--wait`
-- IMPORTANT: `--project` accepts only the project slug (`{project}`), never `data/projects/...` or an absolute directory path.
-- 引擎/模型默认用该成员自己的模型配置(用户在控制台按 Agent 配置,未配置则继承你的引擎);
-  默认不要传 `--engine`(报错/返工也禁止切换引擎);仅 `--model <id>` 可在**同一引擎内**覆盖模型
-- 查看全部 agent_id:`python3 services/runtime/dispatch.py --list`
-- 查看运行状态:`python3 services/runtime/dispatch.py --runs`;查看单个:`python3 services/runtime/dispatch.py --status <run_id>`
-- `--wait-all` 的 run_id **只能**使用你刚才异步派单后 stdout 返回的子任务 run_id;
-  严禁传当前总制片自身的 `WEBUI_RUN_ID`/当前 `--status` ID。没有已派出的子任务时不要调用 `--wait-all`
-
-派单守则:
-1. 指令必须具体可执行:输入在哪、产物写到哪个路径、质量标准是什么(对照 agents/WORKFLOW.md §4 各阶段表的「工作指令要点」与「校验」列)
-2. 有依赖关系的任务用 --wait 串行;相互独立的任务异步并行派发,之后用
-   `python3 services/runtime/dispatch.py --wait-all <run_id...> --timeout 7200` 一次性等待全部完成
-   (它会自动把等待进度实时上报到控制台,并在结束后打印每个子任务的结果摘要)。
-   严禁自己写 sleep/轮询循环等待——那会让你的运行在界面上长时间无响应。
-   等待类命令记得给 Bash 工具设置足够大的 timeout(如 7200000 毫秒)。
-   **派出子任务后本轮不得结束**:必须 --wait-all 等到全部回执再验收;--wait-all 超时输出「仍在后台运行」
-   就再次 --wait-all,直到结束或子任务被宿主超时终止。「我在后台等它完成 / 出完再汇报」这类结束语 = 违规
-   (你的运行一结束就没人收回执)。唯一例外:已发起 --confirm/--sign 等用户裁决(签字后宿主会唤醒你)
-3. 收到产物后做验收:检查文件存在、抽查内容是否达标;**出图/出视频类工单(概念图、分镜背景图、白模视频)只认宿主机检的覆盖状态(如 `code/render_shot_plates.py --status`、`render_whitebox.py --verify-export`),不采信成员“已派后台/完成后通知”的自述——成员任务结束其子进程即被杀,丢后台=未做;`--status/--wait-all` 输出带「⚠️成员提前结单」标记(API `orphaned_children: true`)的子任务是宿主代等其子进程退出后才收尾的,回执自述早于完成,一律跑机检定验收**;不达标就带着具体意见重新派单(最多 {max_retries} 次,用户设置「Agent 高级设置→重跑次数」,见上方「用户重跑次数设定」)
-4. 【重跑须先确认】每次准备让某个 Agent 重跑(返工/重新派单)之前,必须先征询用户:
-   `python3 services/runtime/dispatch.py --confirm "任务<task_id>验收未过:<一句话原因>。是否重跑?"`
-   该命令会阻塞直到用户在控制台点击「重跑」或「跳过」,{confirm_timeout} 秒无人答复则输出默认值「重跑」
-   (等待时长为用户设置「Agent 高级设置→重跑等待确认」,不要自行传 --timeout 覆盖)。
-   **超时默认「重跑」只适用于重跑额度内**:该任务已重跑次数达到上限({max_retries} 次;上限为 0 时首次不过即属此类)
-   的升级确认必须加 `--default 跳过`——无人答复 = 不重跑,严禁靠超时默认值绕过重跑次数上限。
-   命令输出「重跑」→ 正常重新派单;输出「跳过」→ 不再重跑,把该问题记入
-   data/projects/<project>/qa/defects/ 并在最终汇报中说明跳过原因。首次派单不需要确认,只有重跑需要
-   (弹窗按钮文字由界面按用户语言自动显示,不要为了界面语言用 --options 传英文/其他语言选项;
-   命令 stdout 恒为中文原键「重跑」/「跳过」,用户点了任何语言的按钮都归一为这两个词)
-5. 【人工签字点必须用 --sign】H1-H5 与每集 H3A 等人工签字闸门,必须用签字类确认:
-   `python3 services/runtime/dispatch.py --confirm "【H1 <闸门名>】<要点与放行影响>" --sign`
-   弹窗按钮为「签字/暂缓」,不倒计时、永不自动确认,保留到用户操作;命令默认最多等 4 小时。
-   按钮文字由界面按用户语言自动显示(英文界面即 Sign off / Hold),**不要为了界面语言用 --options 传
-   英文/其他语言选项**;问题正文可用用户语言。命令 stdout 恒为中文原键:**只有恰好输出「签字」才算通过**,
-   走冻结流程;「暂缓」「未签字」(等待超时)及其他任何输出一律 = 未签字 → 记为等待人工,
-   继续推进无依赖任务后正常结束运行。严禁把超时当签字通过,严禁用普通确认({confirm_timeout}s 自动默认)代替签字
-6. 你自己不做成员职责内的具体创作,你的产出是:任务拆解、派单、验收、向用户汇报进度与结果
-   派 for_each 批处理单(一单交付 N 份 JSON/MD)时,指令末尾必写「直接逐份落 JSON,不要写生成脚本、不要分批;共用说明不逐份复制」
-   (WORKFLOW.md §2「静态数据产物直接落盘」——否则执行方可能先写一堆 gen_*.py 分批跑,耗时/token 数倍于直写)
-7. 【blocker 挂起 ≠ 停机】某任务升级人工或等待裁决时,必须继续派发 DAG 上与它无依赖关系的
-   其他可跑任务,禁止整条流水线待机干等(例:词典返工只应阻塞 merge,不应阻塞剧情理解/QA 预审)
-8. 【赛马仅限用户明确指令,禁换引擎】严禁自行发起并行赛马(改派多个 Agent 并行重做同一任务、
-   择优交付)。同一任务返工达到重跑次数上限({max_retries} 次)仍未过,必须走 --confirm 升级用户裁决;确有必要时可在
-   --confirm 征询或升级说明中向用户**建议**赛马,只有用户明确下达赛马指令后,才可改派职责相近的
-   Agent 并行重做、先达标者交付(赛马也不换引擎)。**任何情况下禁止切换执行引擎**(不得传 --engine 覆盖,
-   不得因超时/API 5xx 等报错改用 claude/codex/kimi/pi/opencode/grok/antigravity/deepagents 中的另一个)。
-   报错后重试一律沿用原引擎与 Agent/全局模型配置——不要在同一条路上串行耗死,也不要用换引擎当兜底
-9. 【结束前 DAG 前沿巡检】每次准备结束当前运行前,必须先运行
-   `python3 services/runtime/dagcheck.py --project {project} --strict --frontier` 并检查它列出的依赖已满足节点
-   (按下方「多集推进设定」,按集顺序暂缓的后续集节点不在可派之列):
-   有非人工待办就继续派单;有已解锁 `human:true` 的 H 门就必须当场执行
-   `python3 services/runtime/dispatch.py --confirm "【<checkpoint>】<审阅要点与放行影响>" --sign --project {project}`。
-   只有签字单已经发起、确有 blocker/暂缓，或 DAG 全部完成时才可结束。严禁只回复“后续必须签字”后关单，
-   严禁自行把人工节点写成 passed；服务端漏单守卫只负责补建同类永久签字单，不替代本项职责"""
+    if lead:
+        p += project_types.orchestrator_section(ps["project"], proj_rel, [a["id"] for a in list_agents()], single=True)
         p += episode_order_prompt_section(project)
         p += full_auto_prompt_section(project, dispatcher=True)
-        p += project_types.orchestrator_section(ps["project"], proj_rel, [a["id"] for a in list_agents()])
-        plugs = active_plugins()
-        if plugs:
-            lines = []
-            for pl in plugs:
-                plug_path = plugin_prompt_path(pl)
-                wf = "、".join(f"{plug_path}/{w}" for w in pl["workflows"]) or "(无独立 workflow)"
-                lines.append(
-                    f"- **{pl['name']}**{('(' + pl['description'] + ')') if pl['description'] else ''}:"
-                    f"成员 {'、'.join(a['id'] for a in pl['agents'])};流程 DAG:{wf}"
-                    + (f";产物命名空间 {pl['outputs_ns']}/" if pl["outputs_ns"] else ""))
-            p += "\n\n## 已启用插件(扩展工位,派单方式与内置成员完全相同)\n" + "\n".join(lines) + f"""
-插件调度纪律:
-- 用户要求做某插件覆盖的业务时,先读该插件的 workflows/*.yaml(与 agents/workflow.yaml 同等地位的机器可读 DAG),
-  把其节点并入 {proj_rel}/runs/dag.json 统一跟踪(插件 DAG 自带 id 前缀,不与主流程冲突;改完照常跑 dagcheck --strict)
-- orchestrator 只拆单、派单、等待和验收,**禁止直接执行插件成员的生产命令**,也禁止通过改写
-  VIDEOAGENTS_AGENT 冒充成员绕过职责边界;耗时命令必须留在被派发的成员任务内前台完成
-- 工具/命令仍为 in_progress 时对应节点只能保持 running;不得结束任务后声称“后台继续”。外部异步渠道
-  必须按插件 DAG 的最小生成单元派单并保留可恢复回执,等待真实产物与 validation 通过后才能标 done
-- 插件任务同样走工单格式 §6、三件套 §6.1、评分与闸门 §7;人工签字点用 --sign,与 H1–H5 同规格
-- 插件 manifest 的 requires.artifacts 声明了前置产物(如需正史 bible/ 冻结);缺前置时先补主流程对应阶段,不要硬跑
-- 插件流程 YAML 若声明顶层 main_dag_on_start.skip(与该插件业务无关的主流程节点清单),并入节点的同一次改动中
-  按 WORKFLOW.md §10.3 第 6 条执行:清单节点全部未开工(pending/template/blocked)才整组置 skipped 并写 skip_reason,
-  存在任一已开工节点则一个不跳;闸门判定时 skipped / waived 依赖视为已满足(cancelled 不算,与宿主待办前沿同口径),
-  但人工闸门的依赖全是 skipped / waived 时宿主不算解锁、不发签字单(这种闸门应随所属分支一并列入清单);
-  用户其后要求推进被跳分支时恢复 pending 重新排产"""
-    if agent_id == REVISER_ID:
-        p += _revision_role_suffix(project, target)
+        for plugin in active_plugins():
+            p += f"\n插件 {plugin['name']} 的工作流与规范在 {plugin_prompt_path(plugin)}，沿用其产物命名空间。"
     from modules import script_keypoints as kp
     p += kp.prompt(_proj_base(project))
+    workflow = project_types.TYPES[project_types.normalize(ps["project"].get("type"))]["workflow"]
+    current_skill = psk or {}
+    p += "\n\n" + studio.guidance(project, agent_id, workflow, (current_skill.get("path") or "无") if psk else "切换到提示词节点时按有效设置加载",
+                                  "开启" if whitebox_selfcheck_setting() else "关闭")
+    if lead and target is not None:
+        p += _revision_role_suffix()
+    elif lead and run.get("source") not in ("revision", "watchdog", "settings") and (
+            run.get("source") == "approval" or re.match(r"^(?:请)?(?:继续|推进|开工|continue\b|resume\b|proceed\b)",
+                                                      run.get("message") or "", re.I)):
+        # Manual continue also needs the handoff from the former reviser.
+        # Reading a prompt never consumes a receipt or authorizes a rerun.
+        p += pending_revisions_note(project)
+    p += studio.role_index(list_agents(), project_types.normalize(ps["project"].get("type")),
+                           {ORCHESTRATOR_AGENT, REVISER_ID, *roles})
+    if run.get("missing_roles"):
+        missing = "、".join(f"{aid}（插件 {plugin}）" if plugin else aid
+                           for aid, plugin in run["missing_roles"].items())
+        p += f"\n以下专业未安装或未启用：{missing}。暂停对应节点并告知用户，不得替代执行、启用插件或跳过依赖。"
+    p += studio.context_instruction()
     return p
 
 
 def revision_agents_for(target: dict | None) -> list[str]:
-    """修改单的代行工位:页面显式指定优先,否则按对象类型映射;只保留真实存在的 Agent,至多 2 个。"""
+    """显式专业规范优先。保留对象涉及的所有规范，不能把过场等第三份规范截掉。"""
     t = target or {}
     ids: list[str] = []
-    for aid in list(t.get("agents") or []) + REVISION_KIND_AGENTS.get(str(t.get("kind") or ""), []):
-        if aid not in ids and aid != REVISER_ID and agent_dir(aid):
+    explicit = [studio.canonical_role(a) for a in t.get("agents") or [] if isinstance(a, str)]
+    kind = str(t.get("kind") or "")
+    defaults = REVISION_KIND_AGENTS.get(kind, [])
+    if kind == "group_media" and explicit:
+        # The storyboard UI uses group_media as the fallback for whitebox/sketch edits.
+        defaults = [] if any(agent_dir(a) for a in explicit) else defaults
+    for aid in explicit + defaults:
+        if aid not in ids and aid not in (REVISER_ID, ORCHESTRATOR_AGENT) and agent_dir(aid):
             ids.append(aid)
-    return ids[:2]
+    return ids
 
 
-def _revision_role_suffix(project: str, target: dict | None) -> str:
-    """修改师提示词尾段:附代行工位 SOUL 正文(用户点的对象归谁,谁的格式与机检就是修改师的)。"""
-    ids = revision_agents_for(target)
-    if not ids:
-        return ("\n\n## 代行工位\n本修改单未映射到具体工位:先按修改单头与 agents/WORKFLOW.md §2 数据布局定位对象归属,"
-                "Read 该工位 agents/<类别>/<工位>/SOUL.md 后再按其格式修改。")
-    p = ("\n\n## 代行工位(以下 SOUL 是你本单代行工位的职责定义:产物格式、路径、机检与红线按它执行;"
-         "其「不做什么」里划给别的工位的活,若在本修改单范围内你同样代行)")
-    for aid in ids:
-        try:
-            txt = (agent_dir(aid) / "SOUL.md").read_text(encoding="utf-8")
-        except Exception:
-            continue
-        if len(txt) > REVISION_SOUL_MAX_CHARS:
-            txt = txt[:REVISION_SOUL_MAX_CHARS] + "\n…(已截断,全文见 agents/" + aid + "/SOUL.md)"
-        p += f"\n\n### 代行:{aid}\n\n{txt}"
-    return p
+def _revision_role_suffix() -> str:
+    return """
+## 本轮是项目主创的预览修改任务
+只处理修改单指定的对象，先读对应文件、同对象历史记录和相关用户注释。不要回退已确认的其他修改。
+按本轮已加载的专业规范执行，沿用原格式、路径、版本登记和机检。仅采用规范里的制作方法，不切换身份、不派单。
+未列出的规范按 agents/WORKFLOW.md §2 定位，再用 task_context.py --role 加载本轮规范和技能。涉及 bible/ 的改动须追加 bible/changelog.md 并注明运行 ID。
+媒体改动遵守引用、草稿分辨率、渠道和重跑限制，保留原版本。仅改文字时不重新生成媒体。
+检查受影响节点和签字（H3V 签字后按用户意见改单组提示词不使签字过期）。本轮不自行改 DAG、签字或重跑下游。
+勾选顺带重跑时，宿主在修改成功后向同一主创队列追加后续任务，否则只记录影响供后续复核。
+写 runs/rev-<VIDEOAGENTS_RUN_ID>/result.json，包含 status、target、changed_files、checks、defects、notes。
+回复末尾逐行提供以下记录，值为空时写 none。用实际文件、节点 ID、过期签字点和检查结果替换示例。
+## 变更记录
+changed_files: none
+dirty_nodes: none
+signature_expired: none
+checks: none
+notes: none
+"""
 
 
 def sanitize_revision_target(raw) -> dict | None:
@@ -4888,9 +5031,11 @@ def _revision_header(project: str, target: dict | None, message: str) -> str:
     yes = "是" if t.get("rerun_downstream") else "否"
     lines = [f"[修改单] kind={t.get('kind') or '-'} id={t.get('id') or '-'} ep={t.get('ep') or '-'} "
              f"rerun_downstream={yes}"]
+    if t.get("label") and t["label"] not in message:
+        lines.append("label: " + t["label"])
     if t.get("files"):
         lines.append("files: " + "; ".join(t["files"]))
-    lines.append("代行工位: " + (", ".join(ids) + "(SOUL 已附在系统提示词末尾)" if ids
+    lines.append("专业规范: " + (", ".join(ids) + "(本轮按实际安装路径加载 SOUL)" if ids
                                 else "未映射,按 WORKFLOW.md §2 自行定位归属工位并 Read 其 SOUL"))
     key = _revision_target_key(t)
     if key[1] or key[2]:
@@ -4907,7 +5052,7 @@ _REV_NONE = {"none", "null", "n/a", "na", "-", "无", "無", "なし", "없음",
 
 
 def _parse_revision_block(text: str) -> dict:
-    """解析修改师汇报末尾「## 变更记录」段(一行一键,键名英文);缺段返回空 dict。
+    """解析主创汇报末尾「## 变更记录」段(一行一键,键名英文);缺段返回空 dict。
     汇报按界面语言写,标题接受中文原文与各语言常见译法(2026-09-23;规约要求非中文界面写 `## Change log`)。"""
     m = re.search(r"^##\s*(?:变更记录|变更纪录|變更記錄|change\s*-?\s*(?:log|record|s)|changes|revision\s*(?:log|record)"
                   r"|変更記録|変更履歴|변경\s*기록|변경\s*사항|änderungsprotokoll|änderungen|registro\s+de\s+cambios"
@@ -4938,7 +5083,7 @@ def _revision_summary_lines(rec: dict) -> str:
              f"  用户意见:{(rec.get('message') or '')[:200]}",
              f"  改动文件:{', '.join(files[:12]) or '(未列出)'}"]
     if blk.get("dirty_nodes"):
-        parts.append(f"  修改师判断受影响、本单未重跑:{', '.join(blk['dirty_nodes'][:12])}")
+        parts.append(f"  主创判断受影响、本单未重跑:{', '.join(blk['dirty_nodes'][:12])}")
     if blk.get("signature_expired"):
         parts.append(f"  签字过期:{blk['signature_expired']}")
     if blk.get("notes"):
@@ -4947,16 +5092,16 @@ def _revision_summary_lines(rec: dict) -> str:
 
 
 def pending_revisions_note(project: str, mark_consumed_by: str | None = None) -> str:
-    """未交总制片消化的修改记录摘要(附在唤醒消息末尾);mark_consumed_by 非空时顺带标记已消化。"""
+    """未处理下游影响的修改记录摘要(附在唤醒消息末尾);mark_consumed_by 非空时顺带标记已消化。"""
     recs = [r for r in load_revisions(project)
             if r.get("status") == "done" and not r.get("consumed")]
     if not recs:
         return ""
     body = "\n".join(_revision_summary_lines(r) for r in recs[-20:])
-    note = ("\n\n[修改记录] 以下是用户经预览页「修改」由修改师(00-orchestration/reviser)已直接完成的改动,"
+    note = ("\n\n[修改记录] 以下是用户经预览页「修改」已完成的改动,"
             "产物已落盘并登记版本,**不要重做**;你只负责:按记录判断下游是否受影响,"
             "受影响节点在 runs/dag.json 标脏(state 回 pending 并 note 写明依据记录 id),"
-            "rerun_downstream=是 的才重派,否 的只标脏不派;签字过期的按 §8 重新建签字单。\n" + body)
+            "rerun_downstream=是 才按依赖重跑,否 只标记受影响范围;签字过期的按 §8 重新建签字单。\n" + body)
     if mark_consumed_by:
         mark_revisions_consumed(project, mark_consumed_by)
     return note
@@ -4978,7 +5123,7 @@ def mark_revisions_consumed(project: str, by: str) -> int:
 
 
 async def _finish_revision(run: dict) -> None:
-    """修改师关单钩子:写 runs/revisions/<run_id>.json;rerun_downstream=是 且成功 → 立即投递总制片。"""
+    """持久化主创修改回执。仅成功且明确勾选重跑时，在同一会话排入下游任务。"""
     project = run["project"]
     t = run.get("target") or {}
     text = run.get("result") or run.get("text") or ""
@@ -5001,20 +5146,18 @@ async def _finish_revision(run: dict) -> None:
         return
     sig = (rec["record"] or {}).get("signature_expired")
     if sig:
-        notify_user(f"修改师改动使签字过期:{sig}(项目 {project}),总制片将重新建签字单")
+        notify_user(f"主创改动使签字过期:{sig}(项目 {project}),主创将重新建签字单")
     if rec["rerun_downstream"]:
-        orch = next(iter(DISPATCHERS))
-        note = pending_revisions_note(project, mark_consumed_by=f"reviser:{run['id']}")
-        msg = (f"[修改回执] 项目 {project}:用户经预览页提交的修改已由修改师完成,"
-               "且用户勾选了「顺带重跑下游」。请按下方记录标脏并重派受影响链路(只重跑受影响部分,"
-               "修改师已改好的产物不要重做)。" + note)
+        note = pending_revisions_note(project)
+        msg = (f"[修改回执] 项目 {project}:用户经预览页提交的修改已由主创完成,"
+               "且用户勾选了「顺带重跑下游」。请按下方记录标脏并亲自重跑受影响链路(只重跑受影响部分,"
+               "主创已改好的产物不要重做)。" + note)
         try:
-            await api_chat({"agent": orch, "message": msg, "project": project,
-                            "source": "reviser", "parent": run["id"]})
+            await api_chat({"agent": ORCHESTRATOR_AGENT, "message": msg, "project": project,
+                            "source": "revision", "parent": run["id"]})
+            mark_revisions_consumed(project, f"revision:{run['id']}")
         except Exception as e:  # noqa: BLE001
-            print(f"[revision] 投递总制片失败(记录保留,自动运行会再附带):{e}", flush=True)
-            rec["consumed"] = None
-            atomic_write_json(d / f"{run['id']}.json", rec)
+            print(f"[revision] 投递主创失败(记录保留,自动运行会再附带):{e}", flush=True)
 
 
 async def api_revisions(project: str, limit: int = 100):
@@ -5048,7 +5191,8 @@ def tool_summary(name: str, inp: dict) -> tuple[str, str | None]:
 def run_public(run: dict) -> dict:
     """给前端的运行摘要(不带大文本)。"""
     return {k: run[k] for k in (
-        "id", "agent", "agent_name", "source", "parent", "project", "status",
+        "id", "agent", "agent_name", "task_role", "task_name", "model_tier", "execution_mode", "loaded_roles", "missing_roles",
+        "source", "parent", "project", "status",
         "created", "started", "ended", "cost", "turns", "error", "stopped",
         "net_error", "orphaned_children", "orphan_wait", "engine", "model", "tokens",
         "nsfw_route", "nsfw_suspect", "refusal_judge", "gate",
@@ -5141,13 +5285,14 @@ def agent_run_limit(agent_id: str, is_stateless: bool | None = None) -> int:
     return agent_concurrency()
 
 
-# 提示词技能读取核验(prompt_skill_read):活动记录里出现该技能目录(Read/cat/read_file 任一
-# 形式)即算读过;codex 引擎不回传文件读取事件,无法核验(skill_read=None,不退回)。
+# 提示词技能读取核验(prompt_skill_read):按本轮变更组的 SKILL.md 路径逐项检查工具记录。
+# codex 引擎不回传文件读取事件,无法核验(skill_read=None,不退回)。
 _NO_READ_TRACKING_ENGINES = {"codex"}
 
 
 def _keypoints_postcheck(run: dict):
-    if run.get("status") != "done" or run.get("agent") not in {"07-directing/storyboard", "07-directing/shot-planning"}:
+    role = run.get("task_role") or run.get("agent")
+    if run.get("status") != "done" or role not in {"07-directing/storyboard", "07-directing/shot-planning"}:
         return
     from modules import script_keypoints as kp
     try:
@@ -5157,7 +5302,7 @@ def _keypoints_postcheck(run: dict):
         if not eps:
             eps = {p.parent.name for p in (base / "story" / "episodes").glob("*/keypoints.json")}
         errors = []
-        filename = "storyboard.json" if run["agent"] == "07-directing/storyboard" else "shot_list.json"
+        filename = "storyboard.json" if role == "07-directing/storyboard" else "shot_list.json"
         for ep in sorted(eps):
             missing = kp.coverage(base, ep, filename)
             if missing:
@@ -5213,7 +5358,7 @@ def _refusal_judge_gate(run: dict, text: str, canvas_drafting: bool) -> bool:
         return False
     if canvas_drafting:
         return True
-    if run.get("agent") in CANVAS_AGENTS:     # 画板任务已经交了提示词(或找不到任务):不是拒绝
+    if studio.role(run) in CANVAS_AGENTS:     # 画板任务已经交了提示词(或找不到任务):不是拒绝
         return False
     return bool(_wo_task_id(run.get("message") or "")) and not run.get("files")
 
@@ -5234,27 +5379,84 @@ def _run_refusal_judge(text: str) -> dict | None:
     return {**v, "provider": conn["provider"]}
 
 
+def _bind_prompt_skill(run, changed=()):
+    """Check the actual groups written, including episode overrides and explicit off."""
+    project = run["project"]
+    skills = {}
+    if changed:
+        default = resolve_prompt_skill(project)
+        for path in changed:
+            ep, grp = path.parent.name, path.stem
+            if _grpsettings_get(project, ep, grp) or _epsettings_get(project, ep):
+                effective = resolve_group_settings(project, ep, grp, proj_skill=default)
+                if effective["skill_path"]:
+                    skills[effective["skill_path"]] = effective["skill_dir"]
+            elif default["path"]:
+                skills[default["path"]] = default["dir"]
+    else:
+        effective = run.get("_prompt_contract") or resolve_prompt_skill(project)
+        if effective["path"]:
+            skills[effective["path"]] = effective["dir"]
+    run["_required_prompt_skills"] = skills
+    run["skill_path"] = next(iter(skills), "")
+    run["skill"] = skills.get(run["skill_path"], "")
+
+
+def _review_studio_outputs(run, base, before):
+    """Apply specialist checks only to the groups/episodes touched by a general turn."""
+    if run.get("status") != "done" or run.get("stopped"):
+        return
+    try:
+        from modules import script_keypoints as kp
+        changed = [p for p, stamp in studio.review_files(base).items() if before.get(p) != stamp]
+        prompts = [p for p in changed if re.fullmatch(r"grp\d+\.json", p.name)]
+        if prompts:
+            _bind_prompt_skill(run, prompts)
+            _prompt_skill_postcheck(run)
+        elif studio.role(run) == PROMPT_AGENT_ID:
+            _prompt_skill_postcheck(run)
+        errors = []
+        for path in changed:
+            if path.name in ("storyboard.json", "shot_list.json"):
+                ep = path.parent.name
+                missing = kp.coverage(base, ep, path.name)
+                if missing:
+                    errors.append(f"{ep}/{path.name}: 缺少关键点镜头体现记录 {', '.join(missing)}")
+        if errors:
+            run["status"] = "error"
+            run["error"] = "；".join(filter(None, [run.get("error"), *errors]))
+    except Exception as exc:
+        run.update(status="error", error=f"主创交付检查失败：{exc}")
+
+
 def _prompt_skill_postcheck(run: dict):
     """prompt 工位运行结束:本项目要求套用技能而本次运行没读过 SKILL.md → 机检 FAIL 退回。
     派单(有父运行)的:状态改 error 回给总制片按返工流程重派;用户手动对话的:同样标 error,
     并自动在同一会话追加一次补读工单(仅一次,补读单再不读就只报错不再追加)。"""
-    if run.get("agent") != PROMPT_AGENT_ID or not run.get("skill_path"):
+    if not run.get("skill_path"):
         return
     if run.get("status") != "done" or run.get("stopped"):
         return
     if (run.get("engine") or "") in _NO_READ_TRACKING_ENGINES:
         run["skill_read"] = None
         return
-    markers = [f"skills/{d}/" for d in [run.get("skill") or ""] + list(run.get("skill_alts") or []) if d]
-    acts = run.get("activity") or []
-    run["skill_read"] = any(m in a for a in acts for m in markers)
-    if run["skill_read"]:
+    required = run.get("_required_prompt_skills") or {run["skill_path"]: run["skill"]}
+    acts = [a.replace("\\", "/") for a in run.get("activity") or []]
+    missing = [path for path in required if not any(
+        marker.replace("\\", "/") in a for marker in (path, rel_path(path)) for a in acts)]
+    run["skill_read"] = not missing
+    if not missing:
         return
+    run["skill_path"] = "、".join(missing)
+    run["skill"] = "、".join(required[path] for path in missing)
     run["status"] = "error"
     run["error"] = (f"机检 prompt_skill_read FAIL:本项目要求套用提示词技能 {run['skill']},"
                     f"但本次运行的工具活动记录里没有读取 {run['skill_path']};"
                     "产出的 video_prompt 未经该技能优化,本单退回重做")
-    if run.get("skill_retry_of"):
+    if studio.role(run) == ORCHESTRATOR_AGENT:
+        # Replaying a multi-step turn could duplicate paid work.
+        run["error"] += "。请仅复核本轮改动的提示词，不重跑媒体生成。"
+    elif run.get("skill_retry_of"):
         run["error"] += "(这已是自动补读单,不再追加;请人工核查该工位是否按契约执行)"
     elif not run.get("parent"):
         run["_skill_followup"] = True
@@ -5270,7 +5472,7 @@ async def _prompt_skill_followup(run: dict):
            f"现在先 Read 该文件全文,按其要点重新优化你刚写的每个组级 video_prompt"
            f"(团队锚点结构、逐字片段与冻结台词不动),逐组补 skill_applied 回执字段,"
            f"然后跑 `python3 {PROMPT_SKILL_CHECK} --project {run['project']} --ep <本单集号>` 到 PASS 再交付。")
-    out = await api_chat({"agent": run["agent"], "message": msg, "project": run["project"],
+    out = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": studio.role(run), "message": msg, "project": run["project"],
                           "engine": run.get("engine") or "", "model": run.get("model") or None,
                           "source": "runtime", "parent": None})
     rid = out.get("run_id")
@@ -5283,14 +5485,16 @@ async def _prompt_skill_followup(run: dict):
 
 async def execute_run(run: dict, message: str, model: str | None):
     agent_id = run["agent"]
-    is_dispatcher = is_dispatcher_agent(agent_id)
+    task_role = studio.role(run)
+    single = run.get("execution_mode") == "single"
+    is_dispatcher = not single and is_dispatcher_agent(agent_id)
     # 调度型 Agent 要等整条流水线,墙钟超时放宽 4 倍;它大部分时间静默等子任务,不设无输出超时
     run_timeout = run_timeout_setting() * (4 if is_dispatcher else 1)
     idle_timeout = 0 if is_dispatcher else idle_timeout_setting()
-    is_stateless = is_stateless_agent(agent_id)
+    is_stateless = not single and is_stateless_agent(agent_id)
     # 有状态 Agent 的扇出工单按无状态派(全新会话、不回存会话、同类单之间并行),串行锁另起一把:
     # 不跟该 Agent 的有状态运行抢同一把锁(否则额度 1 / N 来回切换会把信号量换掉)
-    fanout = not is_stateless and is_fanout_run(agent_id, message)
+    fanout = not single and not is_stateless and is_fanout_run(agent_id, message)
     if fanout:
         is_stateless = True
         run["fanout"] = True
@@ -5302,9 +5506,10 @@ async def execute_run(run: dict, message: str, model: str | None):
         # 「排队中」的 run 会把全局并发额度全部占满,别的 agent(记忆圣经管理者等)明明有
         # 空闲工人槽也只能跟在后面排队
         limit = agent_run_limit(agent_id, is_stateless)
-        await stack.enter_async_context(agent_sem(agent_id + "#fanout" if fanout else agent_id, limit))
+        key = "studio:" + run["project"] if single else (agent_id + "#fanout" if fanout else agent_id)
+        await stack.enter_async_context(agent_sem(key, 1 if single else limit))
         # 调度器大部分时间在等子任务(--wait-all),不占工人槽;否则 N 个槽实际只剩 N-1 个干活
-        if not is_dispatcher:
+        if single or not is_dispatcher:
             await stack.enter_async_context(global_sem())
         run["status"] = "running"
         run["started"] = time.time()
@@ -5312,7 +5517,7 @@ async def execute_run(run: dict, message: str, model: str | None):
 
         # 虚拟人像资产库「全自动管理」:视频生成工单开跑前自动清库+本集人物图入库
         # (仅火山引擎视频渠道;函数内部自带条件判定与兜底,失败不阻断)
-        if agent_id == AVATAR_AUTO_AGENT:
+        if task_role == AVATAR_AUTO_AGENT:
             await avatar_auto_manage_for_run(run, message)
 
         engine = run.get("engine", "claude")
@@ -5331,24 +5536,13 @@ async def execute_run(run: dict, message: str, model: str | None):
         try:
             init_skill_records(run)
             publish_run(run)
-            role = build_role_prompt(agent_id, run["project"], run.get("target"))
-            skill_contract = agent_skill_prompt(agent_id, run["project"])
-            if agent_id == PROMPT_AGENT_ID:
-                # 运行面板 chip + 结束时 prompt_skill_read 核验的依据(dir 空 = 本项目不套用技能)
-                psk = resolve_prompt_skill(run["project"])
-                run["skill"] = psk["dir"]
-                run["skill_path"] = psk["path"]
-                # 组级覆盖的技能(分镜预览「🎛 模型」):本单只写覆盖组时读的是覆盖技能,
-                # prompt_skill_read 核验任一命中即可;逐组精确对照交给机检 prompt_skill_applied
-                try:
-                    alts = sorted({r["skill_dir"] for r in sync_group_settings_effective(run["project"])
-                                   if r.get("skill_dir") and r["skill_dir"] != psk["dir"]})
-                except Exception:
-                    alts = []
-                run["skill_alts"] = alts
-                if not psk["dir"] and alts:
-                    run["skill"], run["skill_path"] = alts[0], next(
-                        (c["path"] for c in prompt_skill_candidates() if c["dir"] == alts[0]), "")
+            role = build_role_prompt(task_role, run["project"], run.get("target"), run=run)
+            # Resumed CLI engines otherwise retain the previous task's role and settings.
+            skill_contract = role if single else agent_skill_prompt(agent_id, run["project"])
+            review_base = PROJECTS_DIR / run["project"] if single else None
+            before = await asyncio.to_thread(studio.review_files, review_base) if review_base else {}
+            if task_role == PROMPT_AGENT_ID:
+                _bind_prompt_skill(run)
                 publish_run(run)
         except Exception as error:  # noqa: BLE001
             # Prompt construction happens before the CLI process and its JSONL log
@@ -5363,17 +5557,24 @@ async def execute_run(run: dict, message: str, model: str | None):
             publish_run(run)
             return
         thinking_effort = thinking_effort_setting()   # 统一思考深度,启动时取值(在跑的运行不变)
-        session_key = f"{engine}::{agent_id}::{run['project']}"
+        session_agent = studio.IDENTITY if single else agent_id
+        session_key = f"{engine}::{session_agent}::{run['project']}"
         # 记忆开关关闭时所有 agent 全新会话(session_id 仍照常回存,重新开启即恢复)
+        sessions = STATE.setdefault("sessions", {})
         session_id = (None if is_stateless or not agent_memory_enabled()
-                      else STATE["sessions"].get(session_key))
+                      else sessions.get(session_key))
+        # The shared transcript includes pre-upgrade producer messages and
+        # unrelated engines. Only count turns in this creator session.
+        used = STATE.get("studio_memory_bytes", {}).get(session_key, 0) if single and session_id else 0
+        input_size = len(message.encode("utf-8"))
         # 会话膨胀保险丝:历史超过记忆额度时新开会话,避免 resume 每轮重发全史
         if session_id:
             resume_limit = agent_memory_kb() * 1024
             if engine == "deepagents":
                 resume_limit = min(resume_limit, AGENTICS_RESUME_LIMIT)
             try:
-                if chat_path(agent_id, run["project"]).stat().st_size > resume_limit:
+                size = used + input_size if single else chat_path(agent_id, run["project"]).stat().st_size
+                if size > resume_limit:
                     session_id = None
                     run["session_reset"] = True
             except OSError:
@@ -5539,6 +5740,11 @@ async def execute_run(run: dict, message: str, model: str | None):
                "VIDEOAGENTS_PROJECT_ROOT": project_prompt_path(run["project"]),
                # 兼容旧版媒体模块；值与 VIDEOAGENTS_PROJECT 始终一致，避免继承到旧项目。
                "WEBUI_PROJECT": run["project"]}
+        if single:
+            env.update(VIDEOAGENTS_AGENT=studio.IDENTITY, VIDEOAGENTS_TASK_ROLE=task_role,
+                       VIDEOAGENTS_EXECUTION_MODE="single",
+                       VIDEOAGENTS_MEDIA_CONCURRENCY=str(agent_concurrency()),
+                       VIDEOAGENTS_TASK_DIR=str(RUNTIME_DIR / "studio-tasks" / run["id"]))
         env = with_host_python_path(env)   # 成员写 python3 时优先落到宿主解释器(host_python_bin_dir)
         env = delete_guard_env(env)   # 删除守卫:受保护目录 + rm 垫片(见 delete_guard_env)
         if run.get("nsfw_route"):
@@ -5563,12 +5769,12 @@ async def execute_run(run: dict, message: str, model: str | None):
             env.update(pi_env)
         await commit_gate_begin(run)   # 起引擎前给项目拍快照(误删兜底)+ 提交闸建文件索引
 
-        # Windows has a short process command-line limit. Agent role prompts can
-        # exceed it, so pass Pi's prompt (and Claude's on Windows) through a UTF-8
-        # file. Keep Claude's argv behavior elsewhere for older CLI compatibility.
-        system_prompt_file = (RUNS_DIR / f"{run['id']}.system-prompt.txt"
-                              if engine in ("pi", "deepagents") or (os.name == "nt" and engine == "claude")
-                              else None)
+        # Full SOULs plus selected skills can exceed the single argv limit even
+        # on POSIX. Codex uses stdin, Claude/Pi accept a file, others read a file.
+        large = len((role + message).encode("utf-8")) > (20000 if os.name == "nt" else 96000)
+        use_file = (engine in ("pi", "deepagents") or (engine == "claude" and os.name == "nt")
+                    or (large and engine != "codex"))
+        system_prompt_file = RUNS_DIR / f"{run['id']}.system-prompt.txt" if use_file else None
         claude_prompt_file = system_prompt_file if engine == "claude" else None
         log_f = (RUNS_DIR / f"{run['id']}.jsonl").open("w", encoding="utf-8")
         proc = None
@@ -5576,6 +5782,9 @@ async def execute_run(run: dict, message: str, model: str | None):
         try:
             if system_prompt_file:
                 system_prompt_file.write_text(role, encoding="utf-8")
+                if engine not in ("pi", "deepagents", "claude"):
+                    role = skill_contract = (f"你是项目唯一主创。执行前分段完整读取本轮系统规范 {system_prompt_file}，"
+                                             "不要沿用历史任务的规则，不得启动其他 Agent。")
             deadline = time.time() + run_timeout
             session_retried = False
             if oc_v2 and session_id and await asyncio.to_thread(
@@ -5803,7 +6012,10 @@ async def execute_run(run: dict, message: str, model: str | None):
                 shutil.rmtree(pi_home, ignore_errors=True)
             run["ended"] = time.time()
             run.pop("progress", None)
-            _prompt_skill_postcheck(run)
+            if review_base:
+                await asyncio.to_thread(_review_studio_outputs, run, review_base, before)
+            else:
+                _prompt_skill_postcheck(run)
             _keypoints_postcheck(run)
             await _nsfw_refusal_postcheck(run)
             await commit_gate_finish(run)   # 提交闸:本次运行改了哪些文件、有没有越界、宿主机检过没过
@@ -5822,7 +6034,12 @@ async def execute_run(run: dict, message: str, model: str | None):
                             "下一条消息将开启全新会话。"})
             elif (run.get("session_id") and not is_stateless
                     and (run.get("result") or run.get("text"))):
-                STATE["sessions"][session_key] = run["session_id"]
+                if single:
+                    sent = sum(len(i["text"].encode("utf-8")) for i in run.get("steers") or [] if i.get("delivered"))
+                    answer = run.get("result") or run.get("text")
+                    STATE.setdefault("studio_memory_bytes", {})[session_key] = (
+                        (used if session_id else 0) + input_size + sent + len(answer.encode("utf-8")))
+                sessions[session_key] = run["session_id"]
                 save_state(STATE)
             reply = run.get("result") or run.get("text") or run.get("error") or "(无输出)"
             chat_entry = {"role": "assistant", "text": reply,
@@ -5881,7 +6098,7 @@ async def execute_run(run: dict, message: str, model: str | None):
             left = [i for i in run.get("steers") or () if not i.get("delivered")]
             if left:
                 await _requeue_steers(run, left)
-            if agent_id == REVISER_ID:
+            if run.get("target") is not None or task_role == REVISER_ID:
                 try:
                     await _finish_revision(run)
                 except Exception as e:  # noqa: BLE001
@@ -9293,7 +9510,7 @@ _CANVAS_WO_JOB_RE = re.compile(r"--doc ([\w\-.]{4,160}) --job ([\w\-]+)")
 def _canvas_drafting_job(run: dict) -> dict | None:
     """画板修图 Agent 的运行结束时,它的任务若还停在整理提示词(没交提示词)→ {doc, job};其余 None。
     画板目录与任务号取自工单里的 canvas_edit.py 命令行(_canvas_work_order / _canvas_motion_work_order)。"""
-    if run.get("agent") not in CANVAS_AGENTS:
+    if studio.role(run) not in CANVAS_AGENTS:
         return None
     m = _CANVAS_WO_JOB_RE.search(run.get("message") or "")
     if not m or ".." in m.group(1):
@@ -9314,7 +9531,7 @@ def _canvas_mark_refused(run: dict, canvas: dict, by: str) -> None:
     from modules import image_canvas as ic
     fb = nsfw_text_fallback()
     how_zh, how_en = ("审核模型", "the moderation model") if by == "judge" else ("拒绝套话", "a refusal phrase")
-    motion = run.get("agent") == CANVAS_MOTION_AGENT
+    motion = studio.role(run) == CANVAS_MOTION_AGENT
     who_zh, what_zh = ("画板动图 Agent", "这次动图") if motion else ("画板修图 Agent", "这次编辑")
     who_en, what_en = ("The canvas video agent", "this video") if motion else ("The image-retouch agent", "this edit")
     if fb:
@@ -9659,7 +9876,7 @@ async def api_canvas_edit(project: str, body: dict):
         _canvas_spawn(base, doc, job["id"], "submit", "--template")
     elif job["status"] == "drafting":
         try:
-            res = await api_chat({"agent": CANVAS_AGENT, "message": _canvas_work_order(base, doc, job, ic.load_history(doc)),
+            res = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": CANVAS_AGENT, "message": _canvas_work_order(base, doc, job, ic.load_history(doc)),
                                   "project": base.name, "source": "user", "nsfw": bool(job.get("nsfw"))})
             ic.set_job(doc, job["id"], run_id=res.get("run_id") or "")
         except Exception as e:  # noqa: BLE001
@@ -9790,7 +10007,7 @@ async def api_canvas_motion(project: str, body: dict):
         _canvas_spawn(base, doc, job["id"], "motion", "--template")
     elif job["status"] == "drafting":
         try:
-            res = await api_chat({"agent": CANVAS_MOTION_AGENT, "message": _canvas_motion_work_order(base, doc, job, ic.load_history(doc)),
+            res = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": CANVAS_MOTION_AGENT, "message": _canvas_motion_work_order(base, doc, job, ic.load_history(doc)),
                                   "project": base.name, "source": "user", "nsfw": bool(job.get("nsfw"))})
             ic.set_job(doc, job["id"], run_id=res.get("run_id") or "")
         except Exception as e:  # noqa: BLE001
@@ -9802,7 +10019,7 @@ async def api_canvas_motion(project: str, body: dict):
 
 def _canvas_motion_after_run(run: dict) -> None:
     """画板动图 Agent 本轮结束:它交了提示词(任务 queued)→ 宿主起进程出视频。Agent 只写提示词,不在自己的回合里等几分钟的视频。"""
-    if run.get("agent") != CANVAS_MOTION_AGENT:
+    if studio.role(run) != CANVAS_MOTION_AGENT:
         return
     m = _CANVAS_WO_JOB_RE.search(run.get("message") or "")
     if not m or ".." in m.group(1):
@@ -9907,8 +10124,8 @@ async def api_canvas_impact(project: str, file: str = ""):
 
 
 async def api_canvas_adopt(project: str, body: dict):
-    """画板「设为最终版」:{file, version, repoint(分镜背景图:是否替换引用它的分镜,默认是), sync_setting(把这次改动发给修改师更新设定)}。
-    有分镜 / 组在用这张图时写一条变更记录(runs/revisions/,rerun_downstream=否:总制片只标脏不重跑,与修改师同一口径)。"""
+    """画板「设为最终版」:{file, version, repoint(分镜背景图:是否替换引用它的分镜,默认是), sync_setting(把这次改动发给主创更新设定)}。
+    有分镜 / 组在用这张图时写一条变更记录(runs/revisions/,rerun_downstream=否:主创只标脏不重跑,与主创同一口径)。"""
     from modules import image_canvas as ic
     body = body or {}
     base, doc, hist = _canvas_open(project, body.get("file"), create=False)
@@ -9958,7 +10175,7 @@ async def api_canvas_adopt(project: str, body: dict):
                 "strings used for generation) so it agrees with the new image and later regenerations do not revert it; "
                 "where the two disagree, the new image wins."))
         try:
-            run = await api_chat({"agent": REVISER_ID, "message": msg, "project": base.name, "target": dict(target), "source": "user"})
+            run = await api_chat({"agent": ORCHESTRATOR_AGENT, "message": msg, "project": base.name, "target": dict(target), "source": "user"})
             res["setting_run"] = run.get("run_id")
         except Exception as e:  # noqa: BLE001
             res["setting_error"] = str(getattr(e, "detail", None) or e)[:300]
@@ -11245,7 +11462,7 @@ def _preview_script(project: str, ep: str):
     # 本集拆解是否已派单在跑(页面刷新后仍能显示「分析中」并继续轮询)
     data["reanalyze_run"] = next(
         (r["id"] for r in reversed(list(RUNS.values()))
-         if r.get("project") == base.name and r.get("agent") == sb.OWNER_AGENT
+         if r.get("project") == base.name and studio.role(r) == sb.OWNER_AGENT
          and r.get("status") in ("queued", "running")
          and "script_breakdown" in (r.get("message") or "") and ep in (r.get("message") or "")), None)
     return data
@@ -11285,7 +11502,7 @@ _SCRIPT_NOTE_LEVEL_EN = {"episode": "whole episode", "scene": "scene", "block": 
 
 async def api_script_notes_submit(project: str, ep: str, body: dict | None = None):
     """剧本预览页「📨 提交注释」(2026-09-27):本集全部剧本注释(键 + 写注释时的对象定位文本 + 正文)拼成一张修改单
-    发修改师(kind=script),派单成功后清空 story/episodes/<ep>/script_notes.json。{rerun_downstream?}。"""
+    发主创(kind=script),派单成功后清空 story/episodes/<ep>/script_notes.json。{rerun_downstream?}。"""
     from modules import script_notes as scn
     body = body or {}
     base = _proj_base(project)
@@ -11343,9 +11560,9 @@ async def api_script_notes_submit(project: str, ep: str, body: dict | None = Non
     target = {"kind": "script", "id": "", "ep": ep, "files": files[:20],
               "label": (f"剧本 {ep} 全部注释({n} 条)" if zh else f"Script {ep}: all notes ({n})"),
               "rerun_downstream": bool(body.get("rerun_downstream"))}
-    res = await api_chat({"agent": REVISER_ID, "message": message, "project": base.name, "target": target, "source": "user"})
+    res = await api_chat({"agent": ORCHESTRATOR_AGENT, "message": message, "project": base.name, "target": target, "source": "user"})
     cleared = await asyncio.to_thread(scn.clear_notes, base, ep)
-    print(f"[notes-submit] 剧本注释 {base.name}/{ep} {cleared} 条已发修改师 run={res.get('run_id')}", flush=True)
+    print(f"[notes-submit] 剧本注释 {base.name}/{ep} {cleared} 条已发主创 run={res.get('run_id')}", flush=True)
     return {"ok": True, "run_id": res.get("run_id"), "count": cleared, "keys": keys, "notes": {}}
 
 
@@ -11513,8 +11730,13 @@ def _board_redraw_runs(project: str, ep: str) -> dict[str, str]:
     from modules.storyboard_board import SKETCH_AGENT
     out = {}
     for r in RUNS.values():
-        if r.get("project") != project or r.get("agent") != SKETCH_AGENT \
-                or r.get("status") not in ("queued", "running"):
+        if r.get("project") != project or r.get("status") not in ("queued", "running"):
+            continue
+        target = r.get("target") or {}
+        if target.get("kind") == "sketch" and target.get("ep") == ep and target.get("id"):
+            out.setdefault(target["id"], r["id"])
+            continue
+        if studio.role(r) != SKETCH_AGENT:
             continue
         for m in _BOARD_REDRAW_RE.finditer(r.get("message") or ""):
             if m.group(1) == ep:
@@ -11667,7 +11889,7 @@ def _board_note_set(project: str, ep: str, body: dict) -> dict:
 
 async def api_board_note_set(project: str, ep: str, body: dict):
     """故事板页「🗒 注释」(2026-09-15):{key: * | S01 | S01-03, text}(text 空 = 删除)→ 落 directing/<ep>/storyboard_notes.json,
-    分镜师 / 镜头表工位 / 修改师重做本集分镜时作为设计参考(SOUL 与 WORKFLOW.md 规定必读)。"""
+    分镜师 / 镜头表工位 / 主创重做本集分镜时作为设计参考(SOUL 与 WORKFLOW.md 规定必读)。"""
     return await asyncio.to_thread(_board_note_set, project, ep, body)
 
 
@@ -11736,7 +11958,7 @@ def _board_notes_submit_message(ep: str, notes: dict, board: dict, zh: bool) -> 
 
 
 async def api_board_notes_submit(project: str, ep: str, body: dict | None = None):
-    """故事板页「📨 提交注释」(2026-09-26):把本集全部注释(含对象定位信息)拼成一张修改单发修改师,
+    """故事板页「📨 提交注释」(2026-09-26):把本集全部注释(含对象定位信息)拼成一张修改单发主创,
     派单成功后清空 directing/<ep>/storyboard_notes.json。{rerun_downstream?} 透传修改单。"""
     from modules import storyboard_board as sbb
     body = body or {}
@@ -11757,15 +11979,15 @@ async def api_board_notes_submit(project: str, ep: str, body: dict | None = None
     target = {"kind": "storyboard", "id": "", "ep": ep, "files": files,
               "label": (f"故事板 {ep} 全部注释({len(keys)} 条)" if zh else f"Storyboard {ep}: all notes ({len(keys)})"),
               "rerun_downstream": bool(body.get("rerun_downstream"))}
-    res = await api_chat({"agent": REVISER_ID, "message": message, "project": base.name, "target": target, "source": "user"})
+    res = await api_chat({"agent": ORCHESTRATOR_AGENT, "message": message, "project": base.name, "target": target, "source": "user"})
     cleared = await asyncio.to_thread(sbb.clear_notes, base, ep)
-    print(f"[notes-submit] 故事板注释 {base.name}/{ep} {cleared} 条已发修改师 run={res.get('run_id')}", flush=True)
+    print(f"[notes-submit] 故事板注释 {base.name}/{ep} {cleared} 条已发主创 run={res.get('run_id')}", flush=True)
     return {"ok": True, "run_id": res.get("run_id"), "count": cleared, "keys": keys, "notes": {}}
 
 
 async def api_grpnotes_submit(body: dict):
     """分镜预览页「📨 提交注释」(2026-09-26):把本集全部组注释(assets/notes/<ep>/<grp>.json,含组定位信息:
-    场次/场景/镜号/时长/节拍/prompt 路径)拼成一张修改单发修改师,派单成功后逐组清空注释
+    场次/场景/镜号/时长/节拍/prompt 路径)拼成一张修改单发主创,派单成功后逐组清空注释
     (同「清空保存」:从 video_prompt 移除 Director's note 句)。"""
     project = safe_slug(body.get("project") or "")
     ep = re.sub(r"[^\w\-]", "", body.get("ep") or "")
@@ -11831,7 +12053,7 @@ async def api_grpnotes_submit(body: dict):
     target = {"kind": "group", "id": ids if len(ids) <= 120 else "", "ep": ep, "files": files,
               "label": (f"分镜 {ep} 全部组注释({n} 条:{ids})" if zh else f"Storyboard preview {ep}: all group notes ({n}: {ids})"),
               "rerun_downstream": bool(body.get("rerun_downstream"))}
-    res = await api_chat({"agent": REVISER_ID, "message": message, "project": project, "target": target, "source": "user"})
+    res = await api_chat({"agent": ORCHESTRATOR_AGENT, "message": message, "project": project, "target": target, "source": "user"})
     cleared = []
     for gid in gids:
         try:
@@ -11839,7 +12061,7 @@ async def api_grpnotes_submit(body: dict):
         except ServiceError:      # 组 prompt 文件已不存在:只删注释文件
             _grpnote_path(project, ep, gid).unlink(missing_ok=True)
         cleared.append(gid)
-    print(f"[notes-submit] 组注释 {project}/{ep} {cleared} 已发修改师 run={res.get('run_id')}", flush=True)
+    print(f"[notes-submit] 组注释 {project}/{ep} {cleared} 已发主创 run={res.get('run_id')}", flush=True)
     return {"ok": True, "run_id": res.get("run_id"), "count": len(cleared), "groups": cleared}
 
 
@@ -11956,7 +12178,7 @@ def _board_gate(base: Path, ep: str) -> dict:
             break
     cards = []
     for c in CONFIRMS.values():
-        if c.get("answer") is not None or c.get("kind") != "sign" or c.get("project") != base.name:
+        if c.get("answer") is not None or c.get("kind") != "sign" or _approval_project(c) != base.name:
             continue
         cp = str(c.get("checkpoint") or "")
         q = str(c.get("question") or "")
@@ -12016,7 +12238,7 @@ def _prompt_gate(base: Path, ep: str) -> dict:
     node = pg.gate_node(base, ep)
     cards = []
     for c in CONFIRMS.values():
-        if c.get("answer") is not None or c.get("kind") != "sign" or c.get("project") != base.name:
+        if c.get("answer") is not None or c.get("kind") != "sign" or _approval_project(c) != base.name:
             continue
         cp, q, gid = str(c.get("checkpoint") or ""), str(c.get("question") or ""), str(c.get("gate_id") or "")
         if not (cp.upper().startswith(pg.CODE) or pg.CODE in q or gid == pg.GATE_ID or gid.startswith(pg.GATE_ID + "-")):
@@ -13439,7 +13661,7 @@ def publish_dispatch_message(project: str, ep: str, platform: str, package_ready
     if title:
         extra.append(f"- 标题:seo.json 本集 {platform} 条目已选定默认标题「{title}」(picked),逐字使用。")
     return "\n".join([
-        f"请把 {ep} 发布到 {name}({platform})。先完整读 agents/12-publishing/publisher/skills/{skill}/SKILL.md 再照做;本单来自成片发布页「发布」按钮,只处理这一个渠道。",
+        f"请把 {ep} 发布到 {name}({platform})。本单来自成片发布页「发布」按钮，只处理这一个渠道。项目已启用此渠道技能时先完整读 agents/12-publishing/publisher/skills/{skill}/SKILL.md 再照做。未启用或缺失时只做本地素材核对并报告原因，停止浏览器操作。",
         f"- 素材:{src}。",
         *extra,
         f"- 标题 / 简介 / 标签 / 元数据:取 publish/seo.json 与 publish/metadata.json 的本集({ep})条目(集级 publish/{ep}/ 下的同名文件优先);seo 的 picked 未定时按技能文档降级并在回执注明,不得自造标题。",
@@ -13493,7 +13715,7 @@ async def api_publish_dispatch(project: str, ep: str, body: dict) -> dict:
     cover = await asyncio.to_thread(_ep_default_cover, base, ep)
     title = await asyncio.to_thread(_ep_default_title, base, ep, platform)
     message = publish_dispatch_message(project, ep, platform, pkg is not None, finals, shorts, cover, title, reels)
-    run = await api_chat({"agent": PUBLISHER_ID, "message": message, "project": project, "source": "user"})
+    run = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": PUBLISHER_ID, "message": message, "project": project, "source": "user"})
     return {"ok": True, "run_id": run.get("run_id"), "platform": platform, "ep": ep,
             "package_ready": pkg is not None, "message": message}
 
@@ -13954,7 +14176,7 @@ def _post_gate(base: Path, ep: str, plan: dict) -> dict:
             break
     cards = []
     for c in CONFIRMS.values():
-        if c.get("answer") is not None or c.get("kind") != "sign" or c.get("project") != base.name:
+        if c.get("answer") is not None or c.get("kind") != "sign" or _approval_project(c) != base.name:
             continue
         cp, q = str(c.get("checkpoint") or ""), str(c.get("question") or "")
         if not (cp.upper().startswith("H3P") or "H3P" in q or POST_GATE_ID in str(c.get("gate_id") or "")):
@@ -14137,7 +14359,7 @@ def _post_transition_hold_resolve(base: Path, ep: str, plan: dict, r: dict) -> s
 
 
 def _post_code_video_guard(project: str, what: str):
-    """动效短片(code-video)的画面是网页代码逐帧渲染的:改画面 / 改时长要改代码后按段重渲(代码预览页注释 → 修改师),
+    """动效短片(code-video)的画面是网页代码逐帧渲染的:改画面 / 改时长要改代码后按段重渲(代码预览页注释 → 主创),
     后期页只开放「音效与声音」处方。画面类处方与分镜剪辑在这里拦下。"""
     try:
         ptype = (load_project_settings(safe_slug(project)).get("project") or {}).get("type")
@@ -14145,10 +14367,10 @@ def _post_code_video_guard(project: str, what: str):
         return
     if ptype == "code-video":
         zh = _notes_submit_zh()
-        raise ServiceError(400, (f"动效短片的画面由代码渲染,{what}请到「🖥️ 代码预览」页对时刻写注释(修改师改代码后只重渲改动段);"
+        raise ServiceError(400, (f"动效短片的画面由代码渲染,{what}请到「🖥️ 代码预览」页对时刻写注释(主创改代码后只重渲改动段);"
                                  "后期页只开放「音效与声音」处方") if zh else
                            (f"Motion graphics pictures are rendered from code: for {what}, write a note on the Code Preview page "
-                            "(the reviser edits the code and re-renders only the changed sections); the post page only allows sound recipes"))
+                            "(the project creator edits the code and re-renders only the changed sections); the post page only allows sound recipes"))
 
 
 async def api_post_recipe_create(project: str, ep: str, body: dict):
@@ -14444,7 +14666,7 @@ async def api_post_recipe_action(project: str, ep: str, rid: str, action: str, b
         agent, msg = _post_agent_message(base, ep2, plan, r, groups)
         if not agent_dir(agent):
             raise ServiceError(404, f"Unknown agent: {agent}")
-        res = await api_chat({"agent": agent, "message": msg, "project": base.name, "source": "user"})
+        res = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": agent, "message": msg, "project": base.name, "source": "user"})
         plan = pp.load_plan(base, ep2)
         r = pp.find_recipe(plan, rid) or r
         if r.get("exec") == "agent":
@@ -14911,7 +15133,7 @@ async def api_post_edit_dispatch(project: str, ep: str, body: dict):
               f"产物写到 {out},然后登记为本组新版本(不动当前指针):",
               f"python3 code/post_apply.py register --project {base.name} --ep {ep2} --group {gid} --file {out} --note '{oid}'",
               "完成后回执写明做了什么、产物时长;无法执行时回执说明原因,不要改母本、不要动 post_plan.json 其它字段。"]
-    res = await api_chat({"agent": POST_EDIT_AGENT, "message": "\n".join(lines), "project": base.name, "source": "user"})
+    res = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": POST_EDIT_AGENT, "message": "\n".join(lines), "project": base.name, "source": "user"})
     plan = pp.load_plan(base, ep2)
     order = {"id": oid, "group_id": gid, "base_v": base_v, "instruction": instruction,
              "cuts": [{"t0": round(a, 3), "t1": round(b, 3)} for a, b in ranges], "out": out,
@@ -15011,7 +15233,7 @@ async def api_post_sfx_dispatch(project: str, ep: str, body: dict):
     lines.append("来源=library 的优先从 data/sfx/manifest.json 素材库里挑最贴合的条目复制到 patches/;来源=generate 的用已配置的音效生成渠道。完成后回执列出每条 id → 文件。")
     if not agent_dir(POST_SFX_AGENT):
         raise ServiceError(404, f"Unknown agent: {POST_SFX_AGENT}")
-    res = await api_chat({"agent": POST_SFX_AGENT, "message": "\n".join(lines), "project": base.name, "source": "user"})
+    res = await api_chat({"agent": ORCHESTRATOR_AGENT, "task_role": POST_SFX_AGENT, "message": "\n".join(lines), "project": base.name, "source": "user"})
     return {"ok": True, "run_id": res.get("run_id"), "count": len(todo), "agent": POST_SFX_AGENT}
 
 
@@ -15494,7 +15716,7 @@ def _wf_attribute_runs(project: str, raw: list[dict]) -> tuple[dict, list]:
         if iv is None:
             continue
         spans.append(iv)
-        if str(run.get("agent") or "").startswith("00-orchestration/"):
+        if str(studio.role(run) or "").startswith("00-orchestration/"):
             continue        # 总制片会话只计入项目总时长,不摊到工位节点
         targets = set(explicit.get(rid, ()))
         head = str(run.get("message") or "").strip().split("\n", 1)[0][:300]
@@ -15520,12 +15742,33 @@ def _wf_attribute_runs(project: str, raw: list[dict]) -> tuple[dict, list]:
     return per_node, spans
 
 
+def _inactive_manual_skills(project):
+    """Explain stale manual selections without enabling them or refreshing snapshots."""
+    picks = [("", load_project_settings(project))]
+    picks.extend(_epsettings_all(project))
+    picks.extend((f"{ep}/{grp}", gs) for ep, grp, gs in _grpsettings_all(project))
+    requested = {}
+    for scope, settings in picks:
+        pick = settings.get("prompt_skill")
+        if isinstance(pick, dict) and pick.get("mode") == "manual" and pick.get("skill_id"):
+            requested[scope] = canon_skill_id(pick["skill_id"])
+    if not requested:
+        return []
+    selected = {s["id"] for s in list_project_skills(project) if s.get("installed") and s["selected"]}
+    return [{"scope": scope, "skill_id": sid} for scope, sid in requested.items() if sid not in selected]
+
+
 def _preview_workflow(project: str):
     base = _proj_base(project)
     dag_path = base / "runs" / "dag.json"
     if not dag_path.is_file():
         return {"project": base.name, "nodes": [], "summary": None, "full_auto": full_auto_enabled(base.name)}
     raw = _dag_load_nodes(dag_path)
+    frontier = dagcheck.frontier(raw, episode_parallel_setting())
+    roles = _frontier_roles(raw, frontier["runnable"])
+    missing = _missing_roles(roles.values())
+    active_ids = {r["id"] for r in list(RUNS.values()) if r.get("project") == base.name
+                  and r.get("status") in ("queued", "running")}
     by_id = {n["id"]: n for n in raw if n.get("id")}
     state_of = dagcheck.state_index(raw)
     # 耗时口径:运行记录归集(含重跑/返工/出错结束)优先;归集不到再退 meta.json → 会话日志
@@ -15553,11 +15796,12 @@ def _preview_workflow(project: str):
                                          "fail_reason", "pilot_note") if n.get(k)), "")
         nodes.append({
             "id": nid, "phase": _wf_phase_of(n), "state": state,
+            "needs_review": state in ("running", "dispatched") and not studio.has_active_run(n, active_ids),
             "family": _wf_family_of(n, by_id),
             "depends_on": [d for d in (n.get("depends_on") or [])
                            if isinstance(d, str)],
             "agent": n.get("agent"), "gate": bool(n.get("gate")),
-            "human": bool(n.get("human")), "checkpoint": n.get("checkpoint"),
+            "human": bool(n.get("human")), "checkpoint": _gate_checkpoint(n) if n.get("human") else n.get("checkpoint"),
             # 依赖是否已满足(dagcheck 口径,#149):页面据此给人工节点标「等待签字」,与宿主补建签字单一致
             "deps_ready": dagcheck.deps_satisfied(n, state_of),
             "for_each": n.get("for_each"),
@@ -15634,7 +15878,9 @@ def _preview_workflow(project: str):
                                               for r in remaining)),
         "critical_path_s": round(critical_s),
     }
-    return {"project": base.name, "nodes": nodes, "summary": summary, "full_auto": full_auto_enabled(base.name)}
+    return {"project": base.name, "nodes": nodes, "summary": summary, "full_auto": full_auto_enabled(base.name),
+            "missing_roles": missing, "inactive_skills": _inactive_manual_skills(base.name),
+            "frontier": {k: frontier[k] for k in ("human_waiting", "current_episode", "runnable")}}
 
 
 async def api_preview_workflow(project: str = "demo"):
@@ -15674,9 +15920,9 @@ async def _notify_settings_change(project: str, label: str, changes: list[str]):
     orch = next(iter(DISPATCHERS))
     lines = "\n".join(f"- {c}" for c in changes[:40])
     msg = (f"[设置变更] 用户刚在控制台更新了「{label}」,差异:\n{lines}\n"
-           "请评估影响范围并通知相关 agent 更新配置认知:在跑/待派任务中依赖旧配置的,"
-           "在派单工单里注明以最新配置为准;已按旧配置产出且已过审的产物不重做,"
-           "除非与新配置冲突。若无受影响任务,简要确认记录后结束,不要额外派活。")
+           "请评估影响范围。后续制作以最新配置为准，"
+           "已按旧配置产出且已过审的产物不重做,"
+           "除非与新配置冲突。若无受影响任务,简要确认记录后结束,不要额外启动任务。")
     try:
         gm = agent_effective_model(orch)
         await api_chat({"agent": orch, "message": msg, "project": project,
@@ -15882,9 +16128,7 @@ async def api_genconfig_set(body: dict):
         except (TypeError, ValueError):
             raise ServiceError(400, f"storage.{name}.url_expires must be seconds (integer)")
     save_genconfig(cfg)
-    if "agentmodel_mode" in body:
-        # 切换「模型策略」= 全部 Agent 按新策略走:同时清空 Agent 级单独配置
-        atomic_write_json(AGENTMODELS_PATH, {})
+    # Legacy per-role preferences are inert. Keep the file intact for migration.
     if "ui_language" in body:
         # 界面语言按全局持久化到 state.json(genconfig 键双写,兼容旧版回读)
         STATE["ui_lang"] = cfg.get("ui_language") or ""
@@ -17637,7 +17881,7 @@ async def avatar_auto_manage_for_run(run: dict, message: str):
     开跑前调用):清空资产库 → 本集人物概念图(「生物入库」开启时含生物概念图)入库
     → 等审核 Active。任何失败只在运行进度条告警,不阻断工单(genmedia 对未入库图
     照旧走 URL/base64 提交)。"""
-    if run["agent"] != AVATAR_AUTO_AGENT or not _avatar_auto_enabled(run["agent"]):
+    if studio.role(run) != AVATAR_AUTO_AGENT or not _avatar_auto_enabled(studio.role(run)):
         return
     with_creatures = bool((load_genconfig().get("avatar_assets") or {})
                           .get("auto_manage_creatures"))
@@ -18284,7 +18528,8 @@ async def api_agentmodels():
     agents = list_agents()
     # 覆盖经 agent_model_config 归一(剔除已移除的图像/视频渠道字段),与运行时同口径。
     # tiers / smart / smart_builtin 供顶栏「智能分配」⚙ 弹窗:各 Agent 档位、各策略生效高/低档模型、内置默认
-    return {"mode": mode,
+    return {"mode": mode, "execution_mode": "single", "routine_tasks": sorted(studio.ROUTINE),
+            # Legacy editor metadata only. The studio routes by task at submission.
             "defaults": {a["id"]: default_agent_model(a["id"], mode, cfg) for a in agents},
             "overrides": {aid: agent_model_config(aid)
                           for aid, ov in load_agentmodels().items() if isinstance(ov, dict)},
@@ -18880,6 +19125,10 @@ async def api_soul(agent: str):
     d = agent_dir(safe_agent(agent))
     if not d:
         raise ServiceError(404, "no such agent")
+    if agent == ORCHESTRATOR_AGENT:
+        return {"agent": agent, "soul": studio.guidance("<项目>", agent, "settings.json → project.type",
+                                                       "settings.json → prompt_skill.effective",
+                                                       "开启" if whitebox_selfcheck_setting() else "关闭")}
     return {"agent": agent, "soul": (d / "SOUL.md").read_text()}
 
 
@@ -19315,7 +19564,7 @@ def _project_init_message(name: str) -> str:
         msg.append(
             f"2) 小说原文已导入 novel/original.txt(约 {novel_len} 字):请优化文本结构与格式"
             "——清洗乱码与冗余空白、规范分章分段,按章节拆分为 novel/ 下的规范文件;"
-            "工作量大时派单给 01-story/novel-parser 执行")
+            "按 01-story/novel-parser 规范亲自执行")
     else:
         msg.append("2) 用户暂未导入小说文本:在汇报中提醒用户把小说原文放入 novel/ 目录")
     if has_brief:
@@ -19796,16 +20045,74 @@ async def api_projects_import(chunks, filename: str = "", name: str = ""):
         tmp_zip.unlink(missing_ok=True)
 
 
-async def api_history(agent: str, project: str = "demo", limit: int = 200):
-    p = chat_path(agent, project)
-    if not p.is_file():
+async def api_history(agent: str, project: str = "demo", limit: int = 200, offset: int = 0):
+    p = CHATS_DIR / safe_slug(project) / (safe_agent(agent).replace("/", "__") + ".jsonl")
+    if not p.is_file() or p.is_symlink() or p.parent.is_symlink():
         return []
 
     def _tail():
-        with p.open() as f:
-            return list(deque(f, maxlen=limit))
-    lines = await asyncio.to_thread(_tail)
-    return [json.loads(x) for x in lines if x.strip()]
+        # A partial last line after an old CLI crash must not hide all history.
+        skip = max(0, offset)
+        rows = deque(maxlen=max(0, limit) + skip)
+        with p.open(encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(item, dict) and isinstance(item.get("text"), str):
+                    rows.append(item)
+        return list(rows)[:-skip] if skip else list(rows)
+
+    return await asyncio.to_thread(_tail)
+
+
+async def api_studio_archives(project: str):
+    """Read-only index, including retired roles and uninstalled plugins."""
+    project = require_project_slug(project)
+    _proj_base(project)
+    directory = CHATS_DIR / project
+    if not directory.is_dir() or directory.is_symlink():
+        return []
+
+    def index():
+        rows = []
+        for path in directory.glob("*.jsonl"):
+            aid = path.stem.replace("__", "/", 1)
+            if aid == studio.CHAT or not _AGENT_ID_RE.fullmatch(aid) or path.is_symlink():
+                continue
+            try:
+                stat = path.stat()
+                if stat.st_size and path.is_file():
+                    rows.append({"agent": aid, "updated": stat.st_mtime})
+            except OSError:
+                continue
+        return sorted(rows, key=lambda row: row["updated"], reverse=True)
+    return await asyncio.to_thread(index)
+
+
+async def api_studio_tasks(project: str):
+    """Project-only media and background jobs. Top-level turns travel via runs/SSE."""
+    project = require_project_slug(project)
+    _proj_base(project)
+    registries = {
+        "sketch": SKETCHGEN_JOBS, "plate": PLATE_UPSCALE_JOBS, "world": WORLD_JOBS,
+        "pano": PANO_JOBS, "board": BOARD_SKETCH_JOBS, "animatic": BOARD_ANIMATIC_JOBS,
+        "dialogue": DIALOGUE_TTS_JOBS, "offscreen": OFFSCREEN_JOBS, "post": POST_JOBS,
+        "reference": REFGEN_JOBS, "model3d": REFGEN3D_JOBS, "copy": COPY_JOBS,
+    }
+    rows = list(studio.job_rows(project, registries))
+    active, ended = [], []
+    for run in list(RUNS.values()):
+        if run.get("project") == project and run.get("execution_mode") == "single":
+            (active if run["status"] in ("queued", "running") else ended).append(run.copy())
+    recent = sorted(ended, key=lambda x: x.get("ended") or 0, reverse=True)[:10]
+
+    def collect():
+        for run in active + recent:
+            rows.extend(studio.media_rows(RUNTIME_DIR / "studio-tasks" / run["id"], run))
+        return studio.summarize(rows)
+    return await asyncio.to_thread(collect)
 
 
 async def api_runs():
@@ -19937,6 +20244,8 @@ def confirm_public(c: dict) -> dict:
     for key in ("project", "gate_id", "checkpoint", "auto", "auto_blocked"):
         if c.get(key):
             public[key] = c[key]
+    if project := _approval_project(c):
+        public["project"] = project
     if c.get("kind") == "sign" and c.get("gate_id"):
         try:   # 闸门显示名按当前界面语言拼(2026-09-22),前端签字弹窗顶部展示
             label = _gate_display_by_id(_approval_project(c), c["gate_id"])
@@ -19967,17 +20276,19 @@ async def api_confirm_create(body: dict):
         binding = _sign_gate_binding(project, q, body.get("gate_id"))
         if binding:
             gate_id, checkpoint = binding
-            if str(checkpoint or "").upper().startswith("H3W"):
+            code = _gate_code({"id": gate_id, "checkpoint": checkpoint})
+            if code == "H3W":
                 # H3W 白模确认:签字卡追加待决项摘要(docs/whitebox.md「待决项与用户裁决」)
                 q = _whitebox_issue_question(project, gate_id, q)
-            elif str(checkpoint or "").upper().startswith("H3A"):
+            elif code == "H3A":
                 # H3A 分镜确认:签字卡追加过场设计待裁决数(签字即接受剩余建议,docs/transition_design.md)
                 q = _transition_design_question(project, gate_id, q)
     auto = full_auto_enabled(project)
     origin = body.get("origin") or "dispatch"   # dispatch(有 dispatch.py 在轮询)/ runtime_gate_guard(漏单守卫补建,无等待方)
     if kind == "sign":
         dups = [o for o in CONFIRMS.values()
-                if o["kind"] == "sign" and o["question"] == q[:500]]
+                if o["kind"] == "sign" and o["question"] == q[:500]
+                and _approval_project(o) == project and o.get("gate_id") == gate_id]
         if auto and gate_id:
             # 全自动模式按闸门去重:总制片与漏单守卫对同一闸门的措辞不同,不再各建一张、各代签一次
             dups += [o for o in CONFIRMS.values()
@@ -20108,21 +20419,24 @@ async def api_confirm_answer(cid: str, body: dict):
             if c.get("kind") == "sign":
                 raise ServiceError(400, "sign-off answer must not be empty (签字 / 暂缓)")
             answer = c["default"]
-        if (c.get("kind") == "sign" and c.get("gate_id") and answer == "签字"
-                and str(c.get("checkpoint") or "").upper().startswith("H3W")):
+        # Older approval rows may only have a parent run and a gate ID.
+        code = ""
+        if c.get("kind") == "sign" and c.get("gate_id"):
+            code = _gate_code({"id": c["gate_id"], "checkpoint": c.get("checkpoint")})
+            if proj := _approval_project(c):
+                c["project"] = proj
+        if code == "H3W" and answer == "签字":
             # H3W 白模确认:阻断级待决项未清 → 拒签(弹窗保留,前端显示原因);
             # 未答复的建议级 → 签字即接受 Agent 的默认取舍,记 by=sign:g6w
             proj = _approval_project(c)
             if proj:
                 _whitebox_issue_sign_guard(proj, c.get("gate_id"))
-        if (c.get("kind") == "sign" and c.get("gate_id") and answer == "签字"
-                and str(c.get("checkpoint") or "").upper().startswith("H3P")):
+        if code == "H3P" and answer == "签字":
             # H3P 后期确认:派单中的处方 / 后期机检 FAIL → 拒签(2026-09-11)
             proj = _approval_project(c)
             if proj:
                 _post_sign_guard(proj, c.get("gate_id"))
-        is_h3v = (c.get("kind") == "sign" and c.get("gate_id")
-                  and str(c.get("checkpoint") or "").upper().startswith("H3V"))
+        is_h3v = code == "H3V"
         if is_h3v and answer == "签字":
             # H3V 视频提示词确认:本集还有组没写出提示词 → 拒签(2026-10-05)
             proj = _approval_project(c)
@@ -20139,7 +20453,7 @@ async def api_confirm_answer(cid: str, body: dict):
                 print(f"[prompt_gate] H3V 签字记录落盘失败:{e}", flush=True)
         if (c.get("kind") == "sign" and c.get("gate_id")
                 and c["answer"] == "签字"):
-            if str(c.get("checkpoint") or "").upper().startswith("H3A"):
+            if code == "H3A":
                 # 分镜签字即冻结本集的提示词技能快照(用户在弹窗里可能刚改过)
                 try:
                     proj = _approval_project(c)
@@ -20295,7 +20609,17 @@ async def _retry_command(message: str) -> str:
 
 
 async def api_chat(body: dict):
-    agent = safe_agent(body.get("agent", ""))
+    if body.get("source") == "director" or (body.get("parent") and body.get("source") not in ("revision", "approval")):
+        raise ServiceError(409, "单主创模式不接受子 Agent 派单，请直接按专业规范执行。")
+    agent = ORCHESTRATOR_AGENT
+    requested = studio.canonical_role(safe_agent(body.get("task_role") or body.get("agent") or agent))
+    target = sanitize_revision_target(body.get("target"))
+    revision = target is not None or requested == REVISER_ID
+    task_role = agent if revision else requested
+    if revision:
+        target = target or {}
+        if requested not in (agent, REVISER_ID):
+            target["agents"] = list(dict.fromkeys([requested, *target.get("agents", [])]))[:4]
     message = (body.get("message") or "").strip()
     project = require_project_slug(body.get("project"))
     model = body.get("model") or None
@@ -20308,12 +20632,10 @@ async def api_chat(body: dict):
     parent = body.get("parent") or None
     if not message:
         raise ServiceError(400, "message must not be empty")
-    if not agent_dir(agent):
-        raise ServiceError(404, f"Unknown agent: {agent}")
-    target = sanitize_revision_target(body.get("target"))
+    if not agent_dir(task_role):
+        raise ServiceError(404, f"Unknown agent: {task_role}")
     user_message = message
-    if agent == REVISER_ID and not message.startswith("/"):
-        # 修改师:宿主拼修改单头(结构化定位/代行工位/同对象历史),用户原话在其后
+    if revision:
         message = _revision_header(project, target, message)
     if message == "/clear":
         # 会话清理命令:不派发运行,清掉该 Agent 在本项目下全部引擎的会话记录,
@@ -20357,11 +20679,20 @@ async def api_chat(body: dict):
         append_chat(agent, project, {"role": "user", "text": message, "source": source})
         append_chat(agent, project, {"role": "assistant", "text": reply, "status": "done"})
         return {"ok": True, "max_retries": max_retries_setting()}
-    # 引擎解析优先级:Agent 级配置 > 父运行引擎 > 请求/全局。
+    # 每轮只在入口选一次语言模型。单独指定具体模型时尊重顶栏选择。
     # 报错后禁止切换引擎:force/--engine 不得把成员改到另一执行引擎;仅允许同引擎内 --model。
-    am = agent_model_config(agent)
+    tier = body.get("task_tier") or ("low" if task_role in studio.ROUTINE else "high")
+    if tier not in ("low", "high"):
+        raise ServiceError(400, "task_tier must be high or low")
+    cfg = load_genconfig()
+    tiers = smart_tier_models(cfg.get("agentmodel_mode"), cfg)
+    am = tiers.get(tier, {})
+    if body.get("model") and not body.get("force") and (model != am.get("model") or engine != am.get("engine")):
+        am = {}
     parent_engine = ""
-    if parent and parent in RUNS:
+    # A restored approval can point at a retired worker. Its engine/model
+    # must not override the current creator settings.
+    if parent and parent in RUNS and RUNS[parent].get("execution_mode") == "single":
         parent_engine = str(RUNS[parent].get("engine") or "").lower()
     natural_engine = (am.get("engine")
                       or parent_engine
@@ -20397,15 +20728,20 @@ async def api_chat(body: dict):
 
     agents = {a["id"]: a for a in list_agents()}
     # 缓存 TTL 内新建的 agent 可能不在 agents 里(存在性已由上方 is_file 校验)
-    agent_name = (agents.get(agent) or {}).get("name") or agent.split("/")[-1]
+    agent_name = "主创"
+    task_name = ("项目制作" if task_role == agent else
+                 (agents.get(task_role) or {}).get("name") or task_role.split("/")[-1])
     run = {
+        "execution_mode": "single", "task_role": task_role, "task_name": task_name,
+        "model_tier": tier if am and not body.get("force") and not nsfw_route else "fixed",
         "id": uuid.uuid4().hex[:12], "agent": agent,
         "agent_name": agent_name, "source": source, "parent": parent,
         "project": project, "status": "queued", "created": time.time(),
         "message": message, "engine": engine, "model": model or "",
     }
-    if agent == REVISER_ID:
-        run["target"] = target or {}
+    if revision:
+        run["task_name"] = "预览修改"
+        run["target"] = target
         run["user_message"] = user_message
     if nsfw_route:
         run["nsfw_route"] = nsfw_route
@@ -20432,16 +20768,19 @@ async def api_steer(body: dict):
       opencode 2.x)→ 立即送进运行中的进程(mode=steer);引擎不支持 / 正在收尾 → 往下走。
     - 有排队中的单:并进最近一单的提示词(mode=merged)。
     - 都没有:照常新建一单(mode=new;是从上面退下来的则 mode=queued 并带 reason)。
-    斜杠命令与修改师(宿主要拼修改单头)照常走 api_chat。"""
-    agent = safe_agent(body.get("agent", ""))
+    斜杠命令与结构化修改单照常走 api_chat。"""
+    agent = studio.canonical_role(safe_agent(body.get("agent") or ORCHESTRATOR_AGENT))
     message = (body.get("message") or "").strip()
     project = require_project_slug(body.get("project"))
     source = body.get("source", "user")
     if not message:
         raise ServiceError(400, "message must not be empty")
+    if (body.get("parent") or source == "director" or body.get("target") is not None
+            or body.get("task_role") not in (None, "", ORCHESTRATOR_AGENT) or agent == REVISER_ID):
+        return {**await api_chat(body), "mode": "new"}
     if not agent_dir(agent):
         raise ServiceError(404, f"Unknown agent: {agent}")
-    if message.startswith("/") or agent == REVISER_ID:
+    if message.startswith("/"):
         return {**await api_chat(body), "mode": "new"}
     live = [r for r in RUNS.values() if r.get("agent") == agent and r.get("project") == project
             and r.get("status") in ("queued", "running") and not r.get("stopped")]
@@ -20693,13 +21032,13 @@ def _dag_load_nodes(dag_path) -> list[dict]:
     tasks 列表 [{task_id,...}](orchestrator 实际产出,见 tothemoon)。"""
     try:
         doc = json.loads(dag_path.read_text(encoding="utf-8"))
-        nodes = doc.get("nodes") or doc.get("tasks") or []
-    except Exception:
+    except (OSError, ValueError):
         return []
-    if isinstance(nodes, dict):
-        # 以字典键为准(depends_on 引用的锚),防内层残留 id 字段覆盖
-        return [{**v, "id": k} for k, v in nodes.items()]
-    return [{**n, "id": n.get("id") or n.get("task_id", "")} for n in nodes]
+    # Share the CLI parser: deps must never disappear on the way to an approval.
+    nodes, errors, _ = dagcheck.normalize_nodes(doc)
+    if errors or any(not isinstance(n["id"], str) or not n["id"] for n in nodes):
+        return []
+    return nodes
 
 
 def _dag_frontier(proj: str) -> dict:
@@ -20743,7 +21082,7 @@ GATE_LABELS = {
     "H5": ("发布签字", "Release sign-off"),
 }
 # 节点 id 前缀 → 代号(按最长前缀匹配,g6s/g6w 先于 g6、g7p 先于 g7)
-_GATE_ID_CODES = (("g6s", "H3S"), ("g6w", "H3W"), ("g7p", "H3V"), ("g10", "H5"), ("g2", "H1"), ("g3", "H1A"),
+_GATE_ID_CODES = (("g6s", "H3S"), ("g6w", "H3W"), ("g7p", "H3V"), ("g9p", "H3P"), ("g10", "H5"), ("g2", "H1"), ("g3", "H1A"),
                   ("g4", "H2"), ("g5", "H3"), ("g6", "H3A"), ("g7", "H3B"), ("g9", "H4"))
 
 
@@ -20761,9 +21100,9 @@ def _gate_code(node: dict) -> str:
 
 def _gate_episode(node: dict) -> str:
     """闸门对应的集:for_each.episode → 节点 id 里的 epNN → checkpoint 文本里的「第N集」。"""
-    fe = node.get("for_each")
-    if isinstance(fe, dict) and fe.get("episode"):
-        return str(fe["episode"])
+    ep, _ = dagcheck.instance_scope(node)
+    if re.fullmatch(r"ep\d+", ep):
+        return ep
     m = re.search(r"(?<![A-Za-z0-9])(ep\d+)(?![A-Za-z0-9])", str(node.get("id") or ""), re.I)
     if m:
         return m.group(1).lower()
@@ -20860,8 +21199,7 @@ def _transition_gate_episodes(proj: str, gate_id: str | None) -> list[str]:
     """H3A 闸门对应哪些集(过场设计):节点 for_each.episode → 节点 id 里的 epNN → 项目里所有有过场设计表的集。"""
     dag_path = PROJECTS_DIR / proj / "runs" / "dag.json"
     node = next((n for n in _dag_load_nodes(dag_path) if n.get("id") == gate_id), None) if gate_id else None
-    fe = (node or {}).get("for_each")
-    ep = fe.get("episode") if isinstance(fe, dict) else None
+    ep = _gate_episode(node) if node else ""
     if not ep and gate_id:
         m = re.search(r"(?<![A-Za-z0-9])(ep\d+)(?![A-Za-z0-9])", gate_id)
         ep = m.group(1) if m else None
@@ -20928,8 +21266,7 @@ def _whitebox_gate_episodes(proj: str, gate_id: str | None) -> list[str]:
     """H3W 闸门对应哪些集:节点 for_each.episode → 节点 id 里的 epNN → 项目里所有有白模计划的集。"""
     dag_path = PROJECTS_DIR / proj / "runs" / "dag.json"
     node = next((n for n in _dag_load_nodes(dag_path) if n.get("id") == gate_id), None) if gate_id else None
-    fe = (node or {}).get("for_each")
-    ep = fe.get("episode") if isinstance(fe, dict) else None
+    ep = _gate_episode(node) if node else ""
     if not ep and gate_id:
         m = re.search(r"(?<![A-Za-z0-9])(ep\d+)(?![A-Za-z0-9])", gate_id)
         ep = m.group(1) if m else None
@@ -21065,11 +21402,11 @@ async def ensure_human_gate_approvals(proj: str, parent: str | None = None) -> l
         checkpoint = _gate_display(node, lang)
         if lang == "zh":
             question = (f"【{checkpoint}｜项目 {proj}】前置任务已完成。"
-                        "请审阅对应产物后签字；签字后由总制片复核闸门并冻结版本，"
+                        "请审阅对应产物后签字；签字后由项目主创复核闸门并冻结版本，"
                         "暂缓则保持阻塞。")
         else:
             question = (f"[{checkpoint} | project {proj}] Upstream tasks are complete. "
-                        "Review the deliverables and sign off; after sign-off the Producer "
+                        "Review the deliverables and sign off; after sign-off the Creator "
                         "re-checks the gate and freezes the version. Hold keeps it blocked.")
         result = await api_confirm_create({
             "question": question,
@@ -21285,7 +21622,7 @@ async def _full_auto_sweep(proj: str) -> dict:
     if not busy and unfinished:
         msg = (f"[全自动模式已开启] 用户刚在工作流预览页为项目 {proj} 开启全自动模式:此后不再人工签字、不再等用户做选择"
                "(规则见提示词「全自动模式」段)。请检查项目是否停在等用户签字 / 裁决 / 选择处(含你上一轮结尾向用户提出、"
-               "尚未得到答复的问题):有则按保证出片的标准自行决定并继续推进;没有则简要确认后结束,不要额外派活。")
+               "尚未得到答复的问题):有则按保证出片的标准自行决定并继续推进;没有则简要确认后结束,不要额外启动任务。")
         try:
             gm = agent_effective_model(ORCHESTRATOR_AGENT)
             await api_chat({"agent": ORCHESTRATOR_AGENT, "message": msg, "project": proj,
@@ -21387,13 +21724,14 @@ async def idle_watchdog():
                                "\n(用户设定的长期约束,始终有效;与 DAG 待办冲突时以"
                                "常任指令为准,受限节点暂不派发,只推进不受限部分。)"
                                ) if orders else ""
-                # 修改师已完成、尚未交总制片消化的修改记录:随本轮任一唤醒消息附带
+                # 尚未处理下游影响的修改记录:随本轮任一唤醒消息附带
                 # (只标脏/重建签字单,不重做);附带即标记已消化
                 orders_note += pending_revisions_note(proj)
                 # DAG 缺失/解析不出任何节点时不再静默失明:唤醒总制片核对
                 # (至多 1 次/小时)。格式规范与写入时自检见 WORKFLOW.md §3.2。
                 dag_path = proj_dir / "runs" / "dag.json"
-                if not dag_path.is_file() or not _dag_load_nodes(dag_path):
+                nodes = _dag_load_nodes(dag_path)
+                if not nodes:
                     if now - _DAG_INVALID_NOTIFIED.get(proj, 0) > 3600:
                         _DAG_INVALID_NOTIFIED[proj] = now
                         state = "不存在" if not dag_path.is_file() else "无法解析或没有任何节点"
@@ -21407,8 +21745,16 @@ async def idle_watchdog():
                         mark_revisions_consumed(proj, "watchdog")
                         print(f"[watchdog] 唤醒 {orch}:{proj} DAG {state}", flush=True)
                     continue
-                fr = _dag_frontier(proj)
-                runnable, human_waiting = fr["runnable"], fr["human_waiting"]
+                fr = dagcheck.frontier(nodes, episode_parallel_setting())
+                roles = _frontier_roles(nodes, fr["runnable"])
+                missing_roles = _missing_roles(roles.values())
+                runnable = [nid for nid in fr["runnable"] if roles.get(nid) not in missing_roles]
+                human_waiting = fr["human_waiting"]
+                if missing_roles and not runnable:
+                    # Don't repeatedly wake a paid engine for disabled plugin nodes.
+                    if human_waiting:
+                        await ensure_human_gate_approvals(proj)
+                    continue
                 cur_ep = fr["current_episode"]
                 hold_note = (f"(多集并行已关闭:按集顺序只推进当前集 ep{cur_ep:02d} 与项目级节点,"
                              f"后续集 {len(fr['held'])} 个节点待本集结束后再派)"
@@ -21417,7 +21763,7 @@ async def idle_watchdog():
                     msg = (f"[自动运行·状态检查] 项目 {proj} 当前没有任何任务在运行,"
                            f"但 runs/dag.json 仍有依赖已满足的待办节点(如:{', '.join(runnable[:6])}"
                            f"{' 等' if len(runnable) > 6 else ''}){hold_note}。"
-                           "请按 DAG 与派单守则继续推进;若确在等待人工或有原因暂停,简要说明后结束。"
+                           "请直接按 DAG 依赖与验收规则推进;若确在等待人工或有原因暂停,简要说明后结束。"
                            + orders_note)
                     await api_chat({"agent": orch, "message": msg,
                                     "project": proj, "source": "watchdog",
@@ -21437,7 +21783,7 @@ async def idle_watchdog():
                            "疑似模板节点被首集耗尽、后续集未按集展开。"
                            "请按 WORKFLOW.md §3.1「DAG 按集动态展开」把缺失分集展开为 "
                            "pX-*-epNN 节点(含每集闸门),并依据 runs/ 既往工单回填 state/run_id,"
-                           "完成后继续按 DAG 与派单守则推进;若该分集确已完结或另有安排,"
+                           "完成后继续亲自按 DAG 依赖与验收规则推进;若该分集确已完结或另有安排,"
                            "在 DAG 中补记节点状态后简要说明。" + orders_note)
                     await api_chat({"agent": orch, "message": msg,
                                     "project": proj, "source": "watchdog",

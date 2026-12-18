@@ -185,7 +185,7 @@ tr.sh td.l .schd>div{min-width:0;flex:1}
   <nav id="nav"></nav>
 </div>
 <div id="lb"><img alt=""><div class="cap"></div></div>
-<div id="np"><div class="box"><h3>🗒 剧本注释</h3><div class="loc" data-no-i18n></div><textarea data-no-i18n placeholder="写下你对这里的想法:情节走向、人物动机、台词语气、节奏、必须保留或避免的处理…(Shift+Enter 保存)"></textarea><div class="hint">注释存到 story/episodes/&lt;ep&gt;/script_notes.json;点分集行右侧「📨 提交注释」把本集全部注释一次性发给修改师处理</div><div class="btns"><span class="err"></span><span class="sp"></span><button class="np-clear">清除</button><button class="np-cancel">取消</button><button class="pri np-save">保存</button></div></div></div>
+<div id="np"><div class="box"><h3>🗒 剧本注释</h3><div class="loc" data-no-i18n></div><textarea data-no-i18n placeholder="写下你对这里的想法:情节走向、人物动机、台词语气、节奏、必须保留或避免的处理…(Shift+Enter 保存)"></textarea><div class="hint">注释存到 story/episodes/&lt;ep&gt;/script_notes.json;点分集行右侧「📨 提交注释」把本集全部注释一次性发给主创处理</div><div class="btns"><span class="err"></span><span class="sp"></span><button class="np-clear">清除</button><button class="np-cancel">取消</button><button class="pri np-save">保存</button></div></div></div>
 <script src="/static/script-keypoints.js?v=20260913"></script>
 <script>
 const $=s=>document.querySelector(s);
@@ -233,17 +233,17 @@ function chip(id,_i,_a,forceKind){
   return `<span class="chip ${rec&&rec.url?'pic':''} ${kind==='creatures'?'cre':''}" title="${esc(id)}${rec&&!rec.url?' · '+esc(t('尚无概念图')):''}">${head}${esc(cname(id))}${cname(id)!==id?`<span class="cid">${esc(id)}</span>`:''}</span>`;
 }
 
-/* ✏️ 修改:直发负责 Agent */
+/* ✏️ 修改:提交给主创 */
 const AGENT_NAMES={'01-story/timeline-story':'剧情时间轴','01-story/screenplay':'剧本改编','01-story/dialogue-rewrite':'对白润色','01-story/narration':'旁白撰写','01-story/hook':'钩子设计','01-story/pacing':'节奏审定','01-story/episode-planner':'分集规划','01-story/event':'事件提取','01-story/story-structure':'故事结构'};
 const agentName=id=>t(AGENT_NAMES[id]||id);
 function editBtn(agent,loc,cls,label,nkey){
   return `<button class="editbtn ${cls||''}" data-agent="${esc(agent)}" data-ep="${esc(EP)}" data-loc="${esc(loc)}" title="${esc(I18N.f('对这一块提修改意见,直接发给 {agent}',{agent:agentName(agent)}))}">✏️ ${esc(label||t('修改'))}</button>`+(nkey?noteBtn(nkey,loc,cls):'');
 }
 /* 🗒 注释(2026-09-27,同故事板页):每个 ✏️ 修改后一个;键 = 对象稳定标识(* / S01 / S01/b3 / nar:ID / hook:ID / event:ID / pacing:S01 / trim:S01/n / plan),
-   存 story/episodes/<ep>/script_notes.json,随存反馈按钮的定位文本 label;分集行右侧「📨 提交注释」整集一次性发修改师并清空 */
+   存 story/episodes/<ep>/script_notes.json,随存反馈按钮的定位文本 label;分集行右侧「📨 提交注释」整集一次性发主创并清空 */
 function noteBtn(key,label,cls){
   const n=NOTES[key];
-  return `<button class="editbtn notebtn ${cls||''} ${n?'has':''}" data-note="${esc(key)}" data-label="${esc(label||'')}" title="${esc(n?t('注释:')+n.text:t('对这一块加注释:存到 story/episodes/<ep>/script_notes.json,点分集行右侧「📨 提交注释」整集一次性发给修改师'))}">🗒 ${esc(t('注释'))}</button>`;
+  return `<button class="editbtn notebtn ${cls||''} ${n?'has':''}" data-note="${esc(key)}" data-label="${esc(label||'')}" title="${esc(n?t('注释:')+n.text:t('对这一块加注释:存到 story/episodes/<ep>/script_notes.json,点分集行右侧「📨 提交注释」整集一次性发给主创'))}">🗒 ${esc(t('注释'))}</button>`;
 }
 const noteHtml=(key,inline)=>NOTES[key]?`<${inline?'span':'div'} class="un" data-no-i18n>🗒 ${esc(NOTES[key].text)}</${inline?'span':'div'}>`:'';
 let NP_KEY='',NP_LABEL='';
@@ -276,24 +276,24 @@ document.addEventListener('click',e=>{
   else if(e.target.closest('.np-cancel')||e.target===$('#np'))closeNote();
 });
 $('#np textarea').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.shiftKey){e.preventDefault();saveNote(e.target.value)}});
-/* 📨 提交注释:分集行靠右;服务端把本集全部注释(键 + 定位文本 + 正文)拼成一张修改单发修改师,派单成功后清空 */
+/* 📨 提交注释:分集行靠右;服务端把本集全部注释(键 + 定位文本 + 正文)拼成一张修改单发主创,派单成功后清空 */
 function notesSubmitBtn(){
   const n=Object.keys(NOTES||{}).length,b=document.createElement('button');
   b.className='notes-submit editbtn'+(n?' has':'');b.id='notes-submit';b.disabled=!n;
   b.innerHTML=`📨 ${esc(t('提交注释'))}${n?`<span class="st">${n}</span>`:''}`;
-  b.title=n?I18N.f('把本集 {n} 条注释(含对象定位信息)一次性发给修改师处理;提交后清空注释',{n}):t('本集暂无注释');
+  b.title=n?I18N.f('把本集 {n} 条注释(含对象定位信息)一次性发给主创处理;提交后清空注释',{n}):t('本集暂无注释');
   b.onclick=submitNotes;
   return b;
 }
 async function submitNotes(){
   const n=Object.keys(NOTES||{}).length;if(!n||!EP)return;
-  if(!confirm(I18N.f('把本集 {n} 条注释一次性发给修改师处理,并清空这些注释?',{n})))return;
+  if(!confirm(I18N.f('把本集 {n} 条注释一次性发给主创处理,并清空这些注释?',{n})))return;
   const proj=$('#project').value.trim()||'demo',b=$('#notes-submit');if(b)b.disabled=true;
   try{
     const r=await fetch(`/api/v1/projects/${encodeURIComponent(proj)}/script/${encodeURIComponent(EP)}/notes/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.detail||j.error||r.status);
-    NOTES={};JumpAnchor.toast(I18N.f('✅ 已把 {n} 条注释发给修改师,注释已清空',{n:j.count??n}));
+    NOTES={};JumpAnchor.toast(I18N.f('✅ 已把 {n} 条注释发给主创,注释已清空',{n:j.count??n}));
     load(true);
   }catch(err){JumpAnchor.toast(t('提交失败:')+err.message);if(b)b.disabled=false}
 }
@@ -303,7 +303,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('.editbtn');if(!b||!b.dataset.loc||b.classList.contains('notebtn'))return;
   const proj=$('#project').value.trim()||'demo';
   const loc=b.dataset.loc, target={kind:'script',id:'',ep:b.dataset.ep||EP||(loc.match(/\bep\d{2,}\b/)||[''])[0],files:[],label:loc};
-  EditPopup.open({project:proj,compose:t('修改 ')+loc+'\n'+t('修改意见:'),agent:b.dataset.agent||'',target});   // 无 data-agent(标题行整体反馈)→ 修改师
+  EditPopup.open({project:proj,compose:t('修改 ')+loc+'\n'+t('修改意见:'),taskRole:b.dataset.agent||'',target});   // 无 data-agent(标题行整体反馈)→ 主创
 });
 // 当页放大层(同故事板页):点小图打开,点遮罩 / Esc 关闭,不跳转其它页面
 function showLb(url,cap,href){
@@ -337,7 +337,7 @@ function render(d){
     const r=total/budget,cls=Math.abs(r-1)<=0.1?'':Math.abs(r-1)<=0.2?'warn':'bad';
     g=`<span class="gauge" title="${esc(I18N.f('预算 {b} · 估算 {t}({p}%)',{b:secs(budget),t:secs(total),p:Math.round(r*100)}))}"><i class="${cls}" style="width:${Math.min(100,Math.round(r*100/1.3))}%"></i><b style="left:${Math.round(100/1.3)}%"></b></span>`;
   }
-  let h=`<h2 class="title">${esc(ep)} ${esc(bd.title||epi.title||'')}<span class="dur">⏱ ${total==null?'—':num(total)}<span class="sub">/ ${budget==null?'—':num(budget)} s</span>${g}</span><span class="sub">${esc(I18N.f('{n} 场 · {l} 句台词 · {m} 条旁白',{n:(bd.scenes||[]).length,l:(bd.totals||{}).lines??0,m:(bd.totals||{}).narration_items??0}))}</span><span class="spacer"></span><button class="editbtn" data-loc="${esc(I18N.f('剧本 {ep} {title}(整体反馈;文件 story/episodes/{ep}/)',{ep,title:bd.title||epi.title||''}))}" title="${esc(t('对本集剧本整体提修改意见,发给总制片统筹处理'))}">✏️ ${esc(t('修改'))}</button>${noteBtn('*',I18N.f('剧本 {ep} {title}(整体反馈;文件 story/episodes/{ep}/)',{ep,title:bd.title||epi.title||''}))}</h2>`;
+  let h=`<h2 class="title">${esc(ep)} ${esc(bd.title||epi.title||'')}<span class="dur">⏱ ${total==null?'—':num(total)}<span class="sub">/ ${budget==null?'—':num(budget)} s</span>${g}</span><span class="sub">${esc(I18N.f('{n} 场 · {l} 句台词 · {m} 条旁白',{n:(bd.scenes||[]).length,l:(bd.totals||{}).lines??0,m:(bd.totals||{}).narration_items??0}))}</span><span class="spacer"></span><button class="editbtn" data-loc="${esc(I18N.f('剧本 {ep} {title}(整体反馈;文件 story/episodes/{ep}/)',{ep,title:bd.title||epi.title||''}))}" title="${esc(t('对本集剧本整体提修改意见,发给主创统筹处理'))}">✏️ ${esc(t('修改'))}</button>${noteBtn('*',I18N.f('剧本 {ep} {title}(整体反馈;文件 story/episodes/{ep}/)',{ep,title:bd.title||epi.title||''}))}</h2>`;
   h+=statusHtml(d);
   h+=`<table class="sc"><thead><tr><th class="l">${esc(t('剧本'))}</th><th class="r">${esc(t('相关信息'))}</th><th class="e"></th></tr></thead><tbody>`;
   h+=episodeRow(d,bd,ep,A);
@@ -359,7 +359,7 @@ function renderNav(bd){
 
 function statusHtml(d){
   const inFlight=RUN||d.reanalyze_run;
-  if(inFlight)return `<div class="src derived"><span class="spin">⏳</span><span class="msg">${esc(I18N.f('已派单给 {agent} 重新分析,运行中…(run {id})',{agent:agentName(d.owner_agent),id:inFlight}))}</span></div>`;
+  if(inFlight)return `<div class="src derived"><span class="spin">⏳</span><span class="msg">${esc(I18N.f('已交给 {agent} 重新分析,运行中…(run {id})',{agent:t('项目主创'),id:inFlight}))}</span></div>`;
   let h='';
   if(d.source==='agent'){
     const stale=(d.stale||[]).length;
@@ -367,7 +367,7 @@ function statusHtml(d){
       ?esc(I18N.f('拆解表已过期:{files} 在拆解之后又更新过,建议重新分析',{files:d.stale.map(x=>x.split('/').pop()).join('、')}))
       :esc(I18N.f('正式拆解表 {f} · 更新于 {t}',{f:d.file,t:new Date((d.mtime||0)*1000).toLocaleString()}))}</span><button id="reanalyze">🔁 ${esc(t('重新分析'))}</button>${(d.errors||[]).length?`<div class="err">${esc(t('拆解表未过机检:'))}\n${esc(d.errors.join('\n'))}</div>`:''}</div>`;
   }else{
-    h=`<div class="src derived"><span>⚠</span><span class="msg">${esc(t('推导视图:本集尚未做结构化拆解,以下由剧本/节奏/钩子文件自动解析,可能有缺漏;点「重新分析」由剧情时间轴 Agent 产出正式拆解表。'))}</span><button id="reanalyze">🔁 ${esc(t('重新分析'))}</button>${(d.errors||[]).length?`<div class="err">${esc(d.errors.join('\n'))}</div>`:''}</div>`;
+    h=`<div class="src derived"><span>⚠</span><span class="msg">${esc(t('推导视图:本集尚未做结构化拆解,以下由剧本/节奏/钩子文件自动解析,可能有缺漏;点「重新分析」由主创生成正式拆解表。'))}</span><button id="reanalyze">🔁 ${esc(t('重新分析'))}</button>${(d.errors||[]).length?`<div class="err">${esc(d.errors.join('\n'))}</div>`:''}</div>`;
   }
   return h;
 }
@@ -559,7 +559,7 @@ function renderEps(episodes){
   $('#eps').appendChild(notesSubmitBtn());   // EpPicker.render 会清空整行,📨 提交注释 在这里补回(同故事板页,2026-09-27)
 }
 
-/* 重新分析:派单给拆解表产出工位(owner_agent,当前 01-story/timeline-story)产出正式拆解表,轮询结束后刷新 */
+/* 重新分析:主创参考拆解表规范(owner_agent,当前 01-story/timeline-story)产出正式拆解表,轮询结束后刷新 */
 document.addEventListener('click',async e=>{
   const b=e.target.closest('#reanalyze');if(!b||!LAST||RUN)return;
   const proj=$('#project').value.trim()||'demo',ep=LAST.ep,agent=LAST.owner_agent||'01-story/timeline-story';
@@ -572,7 +572,7 @@ document.addEventListener('click',async e=>{
     '触发:用户在「剧本预览」页点击「重新分析」。'].join('\n');
   b.disabled=true;
   try{
-    const r=await fetch('/api/v1/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agent,message,project:proj,source:'user'})});
+    const r=await fetch('/api/v1/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task_role:agent,message,project:proj,source:'user'})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.detail||j.error||r.status);
     RUN=j.run_id||'?';render(LAST);

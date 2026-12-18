@@ -307,7 +307,7 @@ dl.kv dd{min-width:0;word-break:break-all}
         <label class="opt"><input type="checkbox" id="mo-audio" checked><span>同时生成声音(模型支持时;不勾是无声动图)</span></label>
         <div class="hint">各模型能出的时长与分辨率不同:超出范围时由渠道就近取或报错</div>
       </div>
-      <div class="sec" id="mo-sec-prompt"><h3>视频提示词<button class="sm" id="mo-gen" style="margin-inline-start:auto" title="让画板动图 Agent 看图写一段视频提示词填进下面(框里已经写的会作为想法交给它);写好后可以再改">🎲 让语言模型看图写一段</button></h3>
+      <div class="sec" id="mo-sec-prompt"><h3>视频提示词<button class="sm" id="mo-gen" style="margin-inline-start:auto" title="让主创看图写一段视频提示词填进下面(框里已经写的会作为想法交给它);写好后可以再改">🎲 让语言模型看图写一段</button></h3>
         <textarea id="mo-txt" rows="5" placeholder="画面怎么动:谁做什么动作、镜头怎么运动(可用 @Image 1 指参考图);不勾「直接发送」时可以留空,交给 Agent 看图写"></textarea>
         <div id="mo-gen-st" hidden></div>
       </div>
@@ -734,7 +734,7 @@ const nsfwActive=()=>NSFW_ON&&nsfwMode().enabled;
 const nsfwImage=()=>nsfwActive()?nsfwMode().image||null:null;
 const nsfwVideo=()=>nsfwActive()?nsfwMode().video||null:null;
 const chDesc=c=>[c.provider,c.model].filter(Boolean).join(' ');
-// 🔞 生效时自动勾上编辑页「直接发给图像模型」与动图页「直接发给视频模型」(不经画板 Agent,免得语言模型拒单),用户可再取消;
+// 🔞 生效时自动勾上编辑页「直接发给图像模型」与动图页「直接发给视频模型」(不经主创,免得语言模型拒单),用户可再取消;
 // 🔞 失效时只撤回自动勾的那一下,用户自己动过就不管
 let NSFW_WAS=false, DIRECT_AUTO=false, MO_DIRECT_AUTO=false;
 function syncNsfw(){
@@ -749,7 +749,7 @@ function syncNsfw(){
   b.hidden=$('#nsfw-sep').hidden=!m.enabled;
   b.classList.toggle('warn',on);
   b.title=on?t('已打开:本图的编辑、重绘放大与动图走 NSFW 模式的备用模型;点击关闭')
-    :t('打开后,本图的编辑、重绘放大与动图改走「设置→高级→NSFW 模式」的备用模型:图像 / 视频用备用渠道;编辑与动图自动勾选「直接发给…模型」,不经画板 Agent(取消勾选则 Agent 用备用语言模型)');
+    :t('打开后,本图的编辑、重绘放大与动图改走「设置→高级→NSFW 模式」的备用模型:图像 / 视频用备用渠道;编辑与动图自动勾选「直接发给…模型」,不经主创(取消勾选则 Agent 用备用语言模型)');
   [['#imp-edit','#imp-edit-nsfw'],['#imp-up','#imp-up-nsfw']].forEach(([host,note])=>{
     $(host).style.opacity=img?'.45':'';$(host).style.pointerEvents=img?'none':'';
     $(note).hidden=!on;
@@ -776,9 +776,9 @@ $('#nsfw').onclick=()=>{
 };
 function syncSendHint(){
   const direct=$('#o-direct').checked, txt=nsfwMode().text;
-  $('#send-hint').textContent=(!direct&&S&&!S.agent?t('没有找到画板修图 Agent,只能直接发送'):direct?t('直接发给图像模型'):t('先由画板修图 Agent 整理成提示词'))
+  $('#send-hint').textContent=(!direct&&S&&!S.agent?t('缺少任务规范,只能直接发送'):direct?t('直接发给图像模型'):t('先由主创整理成提示词'))
     +(nsfwActive()&&!direct&&S&&S.agent?' · '+(txt?F('🔞 语言模型改用 {m}',{m:(txt.engine==='deepagents'?'agentics':txt.engine)+' / '+(txt.model||t('引擎默认'))}):t('🔞 没有配置 NSFW 备用语言模型,沿用当前引擎')):'')
-    +(nsfwActive()&&direct&&DIRECT_AUTO&&S&&S.agent?' · '+t('🔞 已自动勾选,取消勾选则改经画板修图 Agent'):'');
+    +(nsfwActive()&&direct&&DIRECT_AUTO&&S&&S.agent?' · '+t('🔞 已自动勾选,取消勾选则改经主创'):'');
 }
 $('#o-direct').onchange=()=>{DIRECT_AUTO=false;syncSendHint()};
 $('#send').onclick=async()=>{
@@ -795,8 +795,8 @@ $('#send').onclick=async()=>{
 };
 
 /* ---------------- 任务状态(三条通道各一个任务框:编辑 / 放大共用一条,动图一条,「🎲 写一段」一条)---------------- */
-const JOB_TEXT={queued:'排队中',drafting:'画板修图 Agent 正在整理提示词',awaiting_confirm:'提示词待确认',running:'出图中',done:'完成',failed:'失败',cancelled:'已取消'};
-const MO_JOB_TEXT={drafting:'画板动图 Agent 正在写视频提示词',running:'视频生成中'};
+const JOB_TEXT={queued:'排队中',drafting:'主创正在整理提示词',awaiting_confirm:'提示词待确认',running:'出图中',done:'完成',failed:'失败',cancelled:'已取消'};
+const MO_JOB_TEXT={drafting:'主创正在写视频提示词',running:'视频生成中'};
 function jobHtml(j,failed){
   if(j){
     const mo=j.op==='motion';
@@ -808,7 +808,7 @@ function jobHtml(j,failed){
     else h+=`<div class="hint">${esc(j.op==='upscale'?F('目标 {w}×{h}',{w:j.target[0],h:j.target[1]}):t('通常一分钟左右'))}</div>`;
     return h;
   }
-  const refused=failed&&failed.op==='motion'?'上一次动图被画板动图 Agent 拒绝':'上一次编辑被画板修图 Agent 拒绝';
+  const refused=failed&&failed.op==='motion'?'上一次动图被主创拒绝':'上一次编辑被主创拒绝';
   if(failed&&failed.refused)return nsfwMode().enabled   // NSFW 模式下识别出的拒绝:只提示,发不发由用户定;模式已关时提示里的 🔞 建议不适用,只报被拒
     ?`<div class="st" style="color:var(--yellow)">🔞 ${esc(t(refused))}</div><div class="hint warn">${esc(failed.error||'')}</div>`
     :`<div class="st" style="color:var(--red)">✗ ${esc(t(refused))}</div>`;
@@ -951,7 +951,7 @@ $('#t-size').onclick=()=>{
 /* ---------------- 动图页:以正在查看的版本为参考图生成一段视频 ---------------- */
 /* 视频渠道 / 模型的选择只在本页用、记在本机浏览器(所有图共用),不改「生成模型」页的全局视频设置;空渠道 = 跟随全局。
    生成方式两种:参考图(默认,多参考图模式,@Image 1,可再加一张 @Image 2)/ 首尾帧(正在查看的作首帧,另选一个版本作尾帧,须配支持首尾帧的模型)。
-   直接发送 = 提示词发给视频模型(参考图方式没写 @Image 1 时服务端开头补一句参考图说明);否则画板动图 Agent 看图写提示词(框里留空也行)。
+   直接发送 = 提示词发给视频模型(参考图方式没写 @Image 1 时服务端开头补一句参考图说明);否则主创看图写提示词(框里留空也行)。
    视频只进这张图的动图列表 */
 const VPROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
 // 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03):hidden = 不是当前接口区域的那个,不列;已选中的仍显示并标出区域
@@ -1058,7 +1058,7 @@ function renderMotions(){
     if(m.image_mode==='frames')b.push(`<span class="badge">${esc(t('首尾帧'))}</span>`);
     if(m.image_mode==='orbit')b.push(`<span class="badge">${esc(t('360° 环绕'))}</span>`);
     if(m.audio)b.push(`<span class="badge">${esc(t('有声音'))}</span>`);
-    if(m.mode==='agent')b.push(`<span class="badge" title="${esc(t('提示词由画板动图 Agent 写'))}">Agent</span>`);
+    if(m.mode==='agent')b.push(`<span class="badge" title="${esc(t('提示词由主创写'))}">Agent</span>`);
     if(m.nsfw&&nsfwMode().enabled)b.push(`<span class="badge warn" title="${esc(t('按 NSFW 模式的备用模型生成'))}">🔞</span>`);
     const meta=[[m.provider,m.model].filter(Boolean).join(' '),a.width?a.width+'×'+a.height:m.resolution,fmtSize(m.bytes||0),fmtTime(m.created_at),
       m.image_mode==='orbit'?'⟳ '+m.parent:m.image_mode==='frames'?m.parent+' → '+(m.last||'?'):'← '+[m.parent,m.ref2].filter(Boolean).join(' + ')].filter(Boolean).join(' · ');
@@ -1134,11 +1134,11 @@ function syncMoHint(){
   const direct=$('#mo-direct').checked, txt=nsfwMode().text, agent=S&&S.motion_agent;
   const frames=moMode()==='frames';
   if(moMode()==='orbit'){$('#mo-hint').textContent=t('提示词用 LoRA 的训练原句,直接发给视频模型');return}
-  $('#mo-hint').textContent=(!direct&&S&&!agent?t('没有找到画板动图 Agent,只能直接发送')
+  $('#mo-hint').textContent=(!direct&&S&&!agent?t('缺少任务规范,只能直接发送')
       :direct?t(frames?'提示词原样发给视频模型':'提示词直接发给视频模型(没写 @Image 1 时开头补一句参考图说明)')
-      :t(frames?'先由画板动图 Agent 看首尾帧整理提示词':'先由画板动图 Agent 看参考图整理提示词'))
+      :t(frames?'先由主创看首尾帧整理提示词':'先由主创看参考图整理提示词'))
     +(nsfwActive()&&!direct&&agent?' · '+(txt?F('🔞 语言模型改用 {m}',{m:(txt.engine==='deepagents'?'agentics':txt.engine)+' / '+(txt.model||t('引擎默认'))}):t('🔞 没有配置 NSFW 备用语言模型,沿用当前引擎')):'')
-    +(nsfwActive()&&direct&&MO_DIRECT_AUTO&&agent?' · '+t('🔞 已自动勾选,取消勾选则改经画板动图 Agent'):'');
+    +(nsfwActive()&&direct&&MO_DIRECT_AUTO&&agent?' · '+t('🔞 已自动勾选,取消勾选则改经主创'):'');
 }
 $('#mo-direct').onchange=()=>{MO_DIRECT_AUTO=false;syncMoHint()};
 document.querySelectorAll('input[name=momode]').forEach(r=>r.onchange=()=>{$('#mo-err').textContent='';renderMotion();if(S)syncNsfw()});
@@ -1178,7 +1178,7 @@ function renderPromptJob(){
     el.hidden=false;
     if(el.dataset.jid!==j.id){
       el.dataset.jid=j.id;
-      el.innerHTML=`<span class="hint"><span class="spin">⏳</span> ${esc(t('画板动图 Agent 正在看图写提示词…'))}</span><button class="sm" data-pcancel>${esc(t('取消'))}</button>`;
+      el.innerHTML=`<span class="hint"><span class="spin">⏳</span> ${esc(t('主创正在看图写提示词…'))}</span><button class="sm" data-pcancel>${esc(t('取消'))}</button>`;
       el.querySelector('[data-pcancel]').onclick=async()=>{try{apply(await api('/confirm',withFile({job:j.id,cancel:true})))}catch(err){toast(err.message,true)}};
     }
   }else if(last&&last.status==='failed'){
@@ -1243,8 +1243,8 @@ async function adoptDialog(vid){
   h+=`<div style="margin-top:8px"><b>${esc(t('在用这张图的:'))}</b> <span data-no-i18n>${users.length?esc(users.slice(0,30).join('、'))+(users.length>30?' …':''):esc(t('暂时没有分镜 / 组引用它'))}</span></div>`;
   if(imp.notes.length)h+='<ul style="margin-top:8px">'+imp.notes.map(n=>`<li>${esc(t(NOTE_TEXT[n]||n))}</li>`).join('')+'</ul>';
   if(plate&&users.length)h+=`<label class="opt" style="margin-top:10px"><input type="checkbox" id="ad-repoint" checked><span>${esc(F('同时把引用它的分镜改指向新图({n} 处)',{n:users.length}))}</span></label>`;
-  if(imp.setting_kind&&v.op!=='original'&&v.op!=='external')h+=`<label class="opt"><input type="checkbox" id="ad-setting"><span>${esc(t('把这次改动发给修改师,同步更新设定文字(否则以后重出这张图会改回去)'))}</span></label>`;
-  h+=`<div class="hint" style="margin-top:8px">${esc(t('不会自动重跑下游;有分镜在用时会记一条变更记录,交总制片标记受影响的环节'))}</div>`;
+  if(imp.setting_kind&&v.op!=='original'&&v.op!=='external')h+=`<label class="opt"><input type="checkbox" id="ad-setting"><span>${esc(t('把这次改动发给主创,同步更新设定文字(否则以后重出这张图会改回去)'))}</span></label>`;
+  h+=`<div class="hint" style="margin-top:8px">${esc(t('不会自动重跑下游;有分镜在用时会记一条变更记录,交主创标记受影响的环节'))}</div>`;
   modal(F('把 {id} 设为最终版?',{id:vid}),h,[{label:t('取消')},{label:t('设为最终版'),pri:true,fn:async()=>{
     const body=withFile({version:vid,repoint:$('#ad-repoint')?$('#ad-repoint').checked:true,sync_setting:!!($('#ad-setting')&&$('#ad-setting').checked)});
     closeModal();
@@ -1252,7 +1252,7 @@ async function adoptDialog(vid){
       const st=await api('/adopt',body);apply(st);
       const a=st.adopted||{};
       toast((a.plate_key?F('已设为最终版:{key}(替换 {n} 处)',{key:a.plate_key,n:(a.replaced||[]).length}):t('已设为最终版'))
-        +(a.setting_run?' · '+t('已发给修改师'):'')+(a.setting_error?' · '+t('发给修改师失败:')+a.setting_error:''),!!a.setting_error);
+        +(a.setting_run?' · '+t('已发给主创'):'')+(a.setting_error?' · '+t('发给主创失败:')+a.setting_error:''),!!a.setting_error);
     }catch(err){toast(err.message,true)}
   }}]);
 }

@@ -5,7 +5,7 @@
 ## 身份与职责
 
 - 类别：`09-audio`；工位：`audio-transcription`；按需服务型 Agent，不进入小说转视频主 DAG 的固定 Phase。
-- 每次工单开始前必须完整阅读 `$audio-transcription` Skill：
+- 项目启用转写技能时，开始前完整阅读以下文件。未启用时直接遵循本文的转写流程，跳过技能读取和登记。
   `agents/09-audio/audio-transcription/skills/audio-transcription/SKILL.md`。
 - 输入：项目内音频/视频文件；可选语言、术语提示、单人名称、多人显式说话时段，或用户自然语言中的首次出现顺序/低高音人物映射。
 - 输出：UTF-8 带起止时间文字稿与机器可读 JSON，供数字人、字幕、花字、检索等下游使用。

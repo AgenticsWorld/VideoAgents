@@ -42,13 +42,13 @@ PUBLISH_PREFIX = "p11-"
 _EP_RE = re.compile(r"(?<![A-Za-z0-9])ep(\d+)(?!\d)", re.I)
 
 
-def _normalize(doc) -> tuple[list[dict], list[str], list[str]]:
+def normalize_nodes(doc) -> tuple[list[dict], list[str], list[str]]:
     """归一化节点容器,返回 (nodes, errors, warnings)。与 server._dag_load_nodes 同口径。"""
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(doc, dict):
         return [], ["顶层必须是 JSON 对象"], warnings
-    if "nodes" in doc:
+    if "nodes" in doc and (doc["nodes"] or "tasks" not in doc):
         container = doc["nodes"]
     elif "tasks" in doc:
         container = doc["tasks"]
@@ -57,8 +57,8 @@ def _normalize(doc) -> tuple[list[dict], list[str], list[str]]:
         return [], ["缺少顶层 nodes 键(也没有旧格式的 tasks 键)"], warnings
     if isinstance(container, dict):
         warnings.append("nodes 为字典(旧格式),规范应为列表 [{id, ...}]")
-        return ([{**v, "id": k} for k, v in container.items()],
-                errors, warnings)
+        # The key is the dependency anchor, even with a stale id inside.
+        container = [{**v, "id": k} if isinstance(v, dict) else v for k, v in container.items()]
     if not isinstance(container, list):
         return [], ["nodes/tasks 必须是列表或字典"], warnings
     nodes = []
@@ -69,7 +69,14 @@ def _normalize(doc) -> tuple[list[dict], list[str], list[str]]:
             continue
         if n.get("task_id") and not n.get("id"):
             legacy_task_id = True
-        nodes.append({**n, "id": n.get("id") or n.get("task_id")})
+        node = {**n, "id": n.get("id") or n.get("task_id")}
+        if "deps" in n and ("depends_on" not in n or (not n["depends_on"] and n["deps"])):
+            warnings.append(f"节点 {node['id']}:字段名 deps(旧格式),规范字段为 depends_on")
+            node["depends_on"] = n["deps"]
+        deps = node.get("depends_on")
+        if deps is not None and (not isinstance(deps, list) or any(not isinstance(d, str) for d in deps)):
+            errors.append(f"节点 {node['id']}:depends_on 必须是列表且每项为节点 ID")
+        nodes.append(node)
     if legacy_task_id:
         warnings.append("节点用 task_id 作标识(旧格式),规范字段为 id")
     return nodes, errors, warnings
@@ -77,7 +84,7 @@ def _normalize(doc) -> tuple[list[dict], list[str], list[str]]:
 
 def validate(doc) -> tuple[list[str], list[str]]:
     """校验 dag.json 文档,返回 (errors, warnings)。errors 非空即结构损坏。"""
-    nodes, errors, warnings = _normalize(doc)
+    nodes, errors, warnings = normalize_nodes(doc)
     if errors and not nodes:
         return errors, warnings
     ids: set[str] = set()
@@ -92,19 +99,14 @@ def validate(doc) -> tuple[list[str], list[str]]:
         state = n.get("state")
         if state not in STATES:
             errors.append(f"节点 {nid}:state={state!r} 不在合法枚举 {sorted(STATES)}")
-        deps = n.get("depends_on") or n.get("deps") or []
-        if "deps" in n and "depends_on" not in n:
-            warnings.append(f"节点 {nid}:字段名 deps(旧格式),规范字段为 depends_on")
-        if not isinstance(deps, list):
-            errors.append(f"节点 {nid}:depends_on 必须是列表")
         # human 按真值语义使用:true=人工签字节点,签字后可扩展为裁决记录对象,不限类型
     # 依赖引用与环检测(Kahn 拓扑排序)
     dep_map = {}
     for n in nodes:
         nid = n.get("id")
-        if not nid:
+        if not nid or not isinstance(nid, str):
             continue
-        deps = n.get("depends_on") or n.get("deps") or []
+        deps = n.get("depends_on") or []
         deps = [d for d in deps if isinstance(d, str)] if isinstance(deps, list) else []
         for d in deps:
             if d not in ids:
@@ -123,13 +125,28 @@ def validate(doc) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def instance_scope(node: dict) -> tuple[str, str]:
+    """Expanded nodes may keep the instance key separately from the template."""
+    ep = group = ""
+    for fe in (node.get("for_each_instance"), node.get("for_each")):
+        if isinstance(fe, dict):
+            ep = ep or str(fe.get("episode") or "")
+            group = group or str(fe.get("group") or fe.get("group_id") or "")
+        elif isinstance(fe, str):
+            for part in re.split(r"[/,]", fe.lower()):
+                if re.fullmatch(r"ep\d+", part.strip()):
+                    ep = ep or part.strip()
+                if re.fullmatch(r"grp\d+", part.strip()):
+                    group = group or part.strip()
+    return (f"ep{int(ep):02d}" if ep.isdigit() else ep.lower(),
+            f"grp{int(group):03d}" if group.isdigit() else group.lower())
+
+
 def node_episode(node: dict) -> int | None:
     """节点所属集号:for_each.episode 优先,否则取 id 里唯一的 epNN;不带集号或跨多集返回 None。"""
-    fe = node.get("for_each")
-    if isinstance(fe, dict) and fe.get("episode") is not None:
-        m = re.search(r"\d+", str(fe["episode"]))
-        if m:
-            return int(m.group())
+    ep, _ = instance_scope(node)
+    if m := re.search(r"\d+", ep):
+        return int(m.group())
     found = {int(x) for x in _EP_RE.findall(str(node.get("id") or ""))}
     return found.pop() if len(found) == 1 else None
 
@@ -280,7 +297,7 @@ def gate_errors(path, doc=None) -> list[str]:
         except Exception:  # noqa: BLE001
             return []
     out = []
-    for n in _normalize(doc)[0]:
+    for n in normalize_nodes(doc)[0]:
         rid = n.get("run_id")
         if n.get("state") not in _CLOSED_STATES or not isinstance(rid, str) or not rid:
             continue
@@ -343,7 +360,7 @@ def main() -> int:
         print(f"未通过:{len(errors)} 个错误,{len(warnings)} 个警告"
               +("(--strict 下警告计为失败)" if args.strict and warnings else ""))
         return 1
-    nodes = _normalize(doc)[0]
+    nodes = normalize_nodes(doc)[0]
     print(f"通过:{len(nodes)} 个节点" + (f",{len(warnings)} 个旧格式警告(建议迁移到规范格式)" if warnings else ""))
     if args.frontier:
         _print_frontier(nodes, episode_parallel_enabled() if args.parallel is None else args.parallel)

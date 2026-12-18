@@ -212,6 +212,8 @@ except ModuleNotFoundError:  # python modules/genmedia.py ...
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:  # direct CLI also uses package-based continuation helpers
     sys.path.insert(0, str(ROOT))
+from modules.studio_tasks import track as _studio_track
+
 DATA_DIR = Path(os.environ.get("VIDEOAGENTS_DATA_DIR", ROOT / "data")).expanduser().resolve()
 RUNTIME_DIR = Path(os.environ.get(
     "VIDEOAGENTS_RUNTIME_DIR", DATA_DIR / ".videoagents"
@@ -4461,6 +4463,7 @@ def _fal_upscale_body(spec: dict, image_url: str, factor: float) -> dict:
     return body
 
 
+@_studio_track("upscale")
 def upscale_image(src: str, output: str, upscaler: str, width: int, height: int) -> dict:
     """保真超分一张图到目标宽高,结果写 output(PNG;调用方按自己的编码约定再存)。
     返回 {provider, model, factor, model_size: [w, h], size: [w, h]}。"""
@@ -8077,6 +8080,7 @@ def _tts_comfyui(cfg, text, output, voice, speed, instructions,
 
 # ---------------- 对外 API ----------------
 
+@_studio_track("image")
 def generate_image(prompt: str, output: str, negative: str = "",
                    refs: list[str] | None = None, aspect: str = "",
                    size: str = "", seed: int | None = None, region: dict | None = None) -> str:
@@ -8177,6 +8181,7 @@ def _resolution_gate(resolution: str) -> str:
     return draft
 
 
+@_studio_track("video")
 def generate_video(prompt: str, output: str, first_frame: str = "",
                    last_frame: str = "", duration: float | None = None,
                    resolution: str = "", aspect: str = "",
@@ -8358,6 +8363,7 @@ def _ark_reclaim_config() -> dict:
                        f"或设环境变量 {ENV_KEYS['volcengine']}")
 
 
+@_studio_track("reclaim")
 def reclaim_video(task_id: str, output: str, return_last_frame: str = "") -> str:
     """恢复 AgenticsLLM / 方舟 / Fal 侧已建成的视频任务，只查询并下载，绝不重新提交。
 
@@ -8391,6 +8397,7 @@ def reclaim_video(task_id: str, output: str, return_last_frame: str = "") -> str
                                   return_last_frame=return_last_frame)
 
 
+@_studio_track("upscale")
 def generate_upscale(input_video: str = "", output: str = "", prompt: str = "",
                      source_task_id: str = "", resolution: str = "",
                      aspect: str = "", seed: int | None = None) -> str:
@@ -8469,6 +8476,7 @@ def generate_upscale(input_video: str = "", output: str = "", prompt: str = "",
     return saved
 
 
+@_studio_track("tts")
 def generate_tts(text: str, output: str, voice: str = "", speed: float | None = None,
                  instructions: str = "", character: str = "", variant: str = "",
                  project: str = "", direction: str = "", scene: str = "",
@@ -8705,6 +8713,7 @@ def _code_audio(kind: str, script: str, prompt: str, output: str, duration_s: fl
     return str(out)
 
 
+@_studio_track("music")
 def generate_music(prompt: str, output: str, duration_s: float | None = None,
                    lyrics: str = "", instrumental: bool | None = None, provider: str = "", script: str = "") -> str:
     """生成一段音乐(BGM),返回保存的绝对路径。渠道/模型按 data/.videoagents/genconfig.json 的 music 段。
@@ -8749,6 +8758,7 @@ def generate_music(prompt: str, output: str, duration_s: float | None = None,
     return _music_openrouter(cfg, prompt, output)
 
 
+@_studio_track("sfx")
 def generate_sfx(prompt: str, output: str, duration_s: float | None = None, loop: bool = False,
                  count: int = 1, prompt_influence: float = 0.3, postprocess: bool = True,
                  provider: str = "", query: str = "", script: str = "") -> list[str]:

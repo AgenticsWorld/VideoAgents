@@ -698,7 +698,7 @@ def test_api_agent_edit_dispatches_work_order(runtime):
     st = asyncio.run(core.api_canvas_edit('p', {'file': SHEET, 'kind': 'character', **edit_payload(refs=[1], mode='agent', preview=True)}))
     assert st['job']['status'] == 'drafting' and st['job']['run_id'] == 'r1' and not spawned
     msg = chats[0]['message']
-    assert chats[0]['agent'] == core.CANVAS_AGENT and msg.startswith(f"[画板 {st['job']['id']}]")
+    assert chats[0]['agent'] == core.ORCHESTRATOR_AGENT and chats[0]['task_role'] == core.CANVAS_AGENT and msg.startswith(f"[画板 {st['job']['id']}]")
     jd = doc / 'jobs' / st['job']['id']
     for needle in (f"[Image 1] 底图:{jd / 'source.png'}", f"[Image 2] 带圈标注图:{jd / 'marked.jpg'}", '区域1(upper left of the frame',
                    f"裁切图 {jd / 'region_1.jpg'}", '@图1 = [Image 3]', '哪吒行宫牌匾', '圈外锁定:开',
@@ -914,7 +914,7 @@ def test_api_adopt_writes_revision_record_and_syncs_setting(runtime):
     assert recs[0]['record']['changed_files'] == [SHEET] and 'ep01/grp001' in recs[0]['record']['notes']
     assert 'canvas-' in core.pending_revisions_note('p')                             # 总制片下次唤醒时会看到
     chat = chats[0]
-    assert chat['agent'] == core.REVISER_ID and '不要重出图' in chat['message'] and 'v001 调整:flip_h' in chat['message']
+    assert chat['agent'] == core.ORCHESTRATOR_AGENT and '不要重出图' in chat['message'] and 'v001 调整:flip_h' in chat['message']
     assert chat['target'] == {'kind': 'character', 'id': 'CHAR-1', 'ep': '', 'files': [SHEET], 'label': '姜子牙', 'rerun_downstream': False}
     out2 = asyncio.run(core.api_canvas_adopt('p', {'file': SHEET, 'version': 'v001'}))    # 没换版本:不重复记
     assert 'revision' not in out2['adopted'] and len(core.load_revisions('p')) == 1 and len(chats) == 1
@@ -1347,7 +1347,7 @@ def test_api_motion_direct_agent_draft_confirm_and_hook(runtime, monkeypatch):
     st = asyncio.run(core.api_canvas_motion('p', {'file': SHEET, **motion_payload(mode='agent', text='', audio=True)}))
     job = st['motion_job']
     msg = chats[-1]['message']
-    assert chats[-1]['agent'] == core.CANVAS_MOTION_AGENT and msg.startswith(f"[画板动图 {job['id']}] 看图写视频提示词并提交生成")
+    assert chats[-1]['agent'] == core.ORCHESTRATOR_AGENT and chats[-1]['task_role'] == core.CANVAS_MOTION_AGENT and msg.startswith(f"[画板动图 {job['id']}] 看图写视频提示词并提交生成")
     for needle in (f"@Image 1 参考图:{doc / 'jobs' / job['id'] / 'ref1.jpg'}", '不是首帧', '提示词里用 @Image 1 点名', '时长 15 秒', '分辨率 480p',
                    '画幅 16:9', '声音开', '用户的描述:(没写)',
                    '提示词语言:中文', f"python3 code/canvas_edit.py motion --project p --doc {doc.name} --job {job['id']} --prompt-file",

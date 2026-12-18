@@ -1,7 +1,7 @@
 """动效短片(code-video,2026-10-20)的服务端接口实现;路由在 services/api/app.py。
 
 - 「生成模型」页代码作曲 / 代码音效标签页:采样库与 HDRI 包状态 / 后台下载 / 删除,内置示范脚本试听
-- 「🖥️ 代码预览」页(/preview/code):片子状态(时间轴、各段渲染新鲜度、混音 / 成片)、后台按段渲染任务、注释与提交修改师
+- 「🖥️ 代码预览」页(/preview/code):片子状态(时间轴、各段渲染新鲜度、混音 / 成片)、后台按段渲染任务、注释与提交主创
 
 页面本身由 apps/web/server.py 的侧车静态服务(WEB_PORT+2,modules/codevideo/serve.py 预览模式)提供,与控制台不同源。
 """
@@ -273,7 +273,7 @@ def note_set(project: str, body: dict) -> dict:
 
 
 async def notes_submit(project: str, body: dict) -> dict:
-    """「📨 提交注释」:全部注释一张修改单发修改师(kind=codevideo,代行工位 scene-coder / film-director),派单成功后清空。"""
+    """「📨 提交注释」:全部注释一张修改单发主创(kind=codevideo,代行工位 scene-coder / film-director),派单成功后清空。"""
     from modules.codevideo import timeline as TL
     base = _base(project)
     notes = load_notes(base)["notes"]
@@ -318,7 +318,7 @@ async def notes_submit(project: str, body: dict) -> dict:
               "files": [f"{CV.NS}/timeline.json", f"{CV.NS}/index.html"],
               "label": (f"代码预览 全部注释({len(notes)} 条)" if zh else f"Code preview: all notes ({len(notes)})"),
               "rerun_downstream": bool((body or {}).get("rerun_downstream"))}
-    res = await core.api_chat({"agent": core.REVISER_ID, "message": head + "\n\n" + "\n".join(lines), "project": base.name,
+    res = await core.api_chat({"agent": core.ORCHESTRATOR_AGENT, "message": head + "\n\n" + "\n".join(lines), "project": base.name,
                                "target": target, "source": "user"})
     _save_notes(base, {"notes": []})
     return {"ok": True, "run_id": res.get("run_id"), "count": len(notes)}
@@ -326,7 +326,7 @@ async def notes_submit(project: str, body: dict) -> dict:
 
 async def board_notes_submit(base: Path, ep: str, body: dict) -> dict:
     """故事板页「📨 提交注释」在动效短片项目里的走法:storyboard.json 是 codevideo.py sync 从 timeline.json 生成的,
-    改它没用;把故事板注释按键(整集 * / 场次 S010 / 镜 S010-02)换算成时刻并进代码预览注释,一起发修改师改代码。"""
+    改它没用;把故事板注释按键(整集 * / 场次 S010 / 镜 S010-02)换算成时刻并进代码预览注释,一起发主创改代码。"""
     from modules import storyboard_board as sbb
     from modules.codevideo import timeline as TL
     notes = sbb.load_notes(base, ep)["notes"]
@@ -362,7 +362,7 @@ async def board_notes_submit(base: Path, ep: str, body: dict) -> dict:
 
 async def grp_notes_submit(base: Path, ep: str, body: dict) -> dict:
     """分镜预览页「📨 提交注释」在动效短片项目里的走法:组 = 段,组注释(assets/notes/<ep>/<grp>.json)换算成段起点时刻
-    并进代码预览注释,发修改师改代码;提交后删掉组注释文件。"""
+    并进代码预览注释,发主创改代码;提交后删掉组注释文件。"""
     from modules.codevideo import timeline as TL
     ndir = base / "assets" / "notes" / ep
     files = [f for f in sorted(ndir.glob("*.json"))] if ndir.is_dir() else []

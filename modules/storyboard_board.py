@@ -627,7 +627,7 @@ def update_note(base: Path, ep: str, key: str, text: str, meta: dict | None = No
             d["notes"][key] = rec
         d["updated_at"] = now
         d["_readme"] = ("用户在「📋 故事板」页写的注释,按键分三级:* = 整集,S01 = 场次,S01-03 = 场次-草案镜序。"
-                        "分镜师(storyboard)重做本集分镜、镜头表工位(shot-planning)定稿镜头表、修改师改分镜时,"
+                        "分镜师(storyboard)重做本集分镜、镜头表工位(shot-planning)定稿镜头表、主创改分镜时,"
                         "必须先读本文件,把每条注释当作用户对分镜设计的意见/约束:能落实的落实,不能落实的在汇报里说明原因。"
                         "镜级条目带 scene_no/order/shot_id/content(写注释时那一镜的内容摘要),重拆镜后镜序变了就按 content 对回原镜。")
         if not d["notes"]:
@@ -642,7 +642,7 @@ def update_note(base: Path, ep: str, key: str, text: str, meta: dict | None = No
 
 def clear_notes(base: Path, ep: str) -> int:
     """「提交注释」后清空本集全部注释(2026-09-26):删 storyboard_notes.json(flock 串行),返回清掉的条数。
-    注释正文已随修改单进入修改师的对话记录,文件不留副本。"""
+    注释正文已随修改单进入主创的对话记录,文件不留副本。"""
     p = notes_path(base, ep)
     lock = p.with_suffix(".lock")
     with file_lock.locked(lock):

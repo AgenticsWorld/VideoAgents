@@ -191,7 +191,7 @@ function pubHtml(p,ep,dc){
       +(dc&&dc.exists&&m.thumbnail&&m.thumbnail!==dc.file?`<div class="pnote">${esc(I18N.f('发布时用本页选定的默认封面 {name},不按元数据里的封面',{name:dc.name}))}</div>`:'')
       +'</div>';
   }
-  // SEO:本集每个平台(× 切条)一张卡;每条标题可「设为默认」= 写回 seo.json 该条目的 picked(发布执行 Agent 逐字用它)
+  // SEO:本集每个平台(× 切条)一张卡;每条标题可「设为默认」= 写回 seo.json 该条目的 picked(主创逐字用它)
   const seos=(p.seo_items&&p.seo_items.length)?p.seo_items:(p.seo?[p.seo]:[]);
   seos.forEach(s=>{
     const picked=s.picked,multi=seos.filter(x=>x.platform===s.platform).length>1;
@@ -199,7 +199,7 @@ function pubHtml(p,ep,dc){
     h+=(s.titles||[]).map(x=>{
       const on=picked&&x.id===picked;
       const act=on?`<span class="pick">${esc(t('✓ 默认'))}</span><button class="mini" data-tclear="${s.idx}" title="${esc(t('取消这条默认标题(清空 seo.json 本条目的 picked)'))}">${esc(t('取消默认'))}</button>`
-        :`<button class="mini" data-tpick="${s.idx}" data-tid="${esc(x.id)}" title="${esc(t('发布时用这条标题:写入 seo.json 本条目的 picked,发布执行 Agent 逐字使用'))}">${esc(t('设为默认'))}</button>`;
+        :`<button class="mini" data-tpick="${s.idx}" data-tid="${esc(x.id)}" title="${esc(t('发布时用这条标题:写入 seo.json 本条目的 picked,主创逐字使用'))}">${esc(t('设为默认'))}</button>`;
       return `<div class="topt${on?' on':''}"><span class="tid">${esc(x.orientation||x.id||'')}</span><span class="tx">${esc(x.text||'')}</span><span class="dact">${act}</span></div>`;
     }).join('');
     if((s.titles||[]).length&&!picked)h+=`<div class="pnote">${esc(t('⚠ 上刊标题尚未选定:点一条标题右侧的「设为默认」,发布时逐字使用'))}</div>`;
@@ -258,7 +258,7 @@ function render(d){
   // 发布渠道(2026-10-07):勾选 = output.platforms(与输出设置同一键,下游封面 / 字幕 / 画幅矩阵 / 发布包按它);每渠道「发布」按钮派 publisher
   const chs=d.channels||[],chN=chs.filter(c=>c.selected).length;
   h+=`<h3 class="sec">📡 发布渠道<span class="n">${esc(chN?I18N.f('已选 {n} 个渠道',{n:chN}):t('未选渠道:只出母版一份,不做分平台发布'))}</span></h3>`;
-  h+=`<div class="chnote">${esc(t('勾选的渠道决定发布阶段的平台清单(封面 / 字幕 / 画幅矩阵 / 发布包);点「发布」把本集派给发布执行 Agent,按该渠道技能在本机 Chrome 里填好草稿并截图给你核对,最后一步「发布」由你亲手点'))}</div>`;
+  h+=`<div class="chnote">${esc(t('勾选的渠道决定发布阶段的平台清单(封面 / 字幕 / 画幅矩阵 / 发布包);点「发布」把本集交给主创,按该渠道技能在本机 Chrome 里填好草稿并截图给你核对,最后一步「发布」由你亲手点'))}</div>`;
   h+=channelsHtml(d);
 
   const pub=d.publish,pubN=pub?[pub.metadata?1:0,pub.seo?1:0].reduce((a,b)=>a+b,0)+(pub.platforms||[]).length:0;
@@ -332,7 +332,7 @@ function channelsHtml(d){
   return '<div class="chs">'+chs.map(c=>{
     const run=chRun(proj,d.ep,c.key),r=c.receipt;
     let st='';
-    if(run)st=`<div class="ln warn"><span class="spin">⟳</span> ${esc(I18N.f('已派单给发布执行 Agent,运行中…(run {id})',{id:run}))} <a href="/?project=${encodeURIComponent(proj)}&run=${encodeURIComponent(run)}" target="_blank">${esc(t('查看运行'))}</a></div>`;
+    if(run)st=`<div class="ln warn"><span class="spin">⟳</span> ${esc(I18N.f('已提交给主创,运行中…(run {id})',{id:run}))} <a href="/?project=${encodeURIComponent(proj)}&run=${encodeURIComponent(run)}" target="_blank">${esc(t('查看运行'))}</a></div>`;
     else if(r)st=`<div class="ln ${/success|submitted/.test(r.status)?'ok':/fail/.test(r.status)?'err':'warn'}" title="${esc(r.file||'')}">🧾 ${esc(t(r.label||r.status))}${r.updated_at?' · '+esc(r.updated_at):''}${r.video_id?' · '+esc(r.video_id):''}</div>`;
     // 渠道说明 + Shorts 实测(服务端 ffprobe 核发布包 / 母版:竖屏或正方形、≤ 3 分钟;不符合时不能派单)
     const sh=c.shorts,shBad=!!(sh&&!sh.ok),shFix=t('请先让平台适配(platform-adapter)出 9:16、每条 ≤ 3 分钟的 Shorts 发布包');
@@ -356,7 +356,7 @@ function channelsHtml(d){
       });
     }
     const dis=!hasFinal||!!run||shBad;
-    const btn=`<button class="pub" data-pub="${esc(c.key)}"${dis?' disabled':''} title="${esc(!hasFinal?t('该集还没有 final 成片,不能发布'):shBad?shFix:I18N.f('把 {ep} 的发布工单派给发布执行 Agent(渠道:{name});未勾选的渠道会同时勾上',{ep:d.ep,name:t(c.name)}))}">${run?'<span class="spin">⟳</span> '+esc(t('派单中…')):esc(I18N.f('发布到 {name}',{name:t(c.name)}))}</button>`;
+    const btn=`<button class="pub" data-pub="${esc(c.key)}"${dis?' disabled':''} title="${esc(!hasFinal?t('该集还没有 final 成片,不能发布'):shBad?shFix:I18N.f('把 {ep} 的发布工单交给主创(渠道:{name});未勾选的渠道会同时勾上',{ep:d.ep,name:t(c.name)}))}">${run?'<span class="spin">⟳</span> '+esc(t('派单中…')):esc(I18N.f('发布到 {name}',{name:t(c.name)}))}</button>`;
     return `<div class="ch${c.selected?' on':''}" data-ch="${esc(c.key)}">
       <label class="hd"><input type="checkbox" data-sel="${esc(c.key)}"${c.selected?' checked':''}>${esc(c.name)}<span class="asp">${esc(c.aspect)}</span></label>
       ${sl}${pk}${st}

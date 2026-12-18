@@ -5,7 +5,7 @@
  *      CanvasEntry.btn({url | file, kind, label, oid, project}) → 按钮 HTML
  *        url   = 图片地址(/api/v1/projects/<p>/artifacts/<相对路径>?v=… 或 /projects/<p>/<相对路径>),与 file(项目内相对路径)二选一;
  *        kind  = scene | plate | character | costume | creature | prop | sketch | cover(页面显示与设定归属用;怎么落最终版由服务端按路径判);
- *        label = 对象名(画板标题、发给修改师的修改单里用);oid = 对象编号(服装号等路径里判不出的);
+ *        label = 对象名(画板标题、发给主创的修改单里用);oid = 对象编号(服装号等路径里判不出的);
  *        project 缺省取页面的 #project 输入框,再退回 localStorage。
  * 点击在当前窗口跳到画板(桌面端不允许开新窗口),画板页左上角「<」返回原页面(history.back)。
  * 返回后要显示设为最终版后的新图:引入本脚本的页面,取数据的 fetch 须带 {cache:'no-store'}——后退时页面虽重新执行,

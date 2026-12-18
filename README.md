@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  VideoAgents is an open-source AI filmmaking studio that turns novels and scripts into episodic videos using a multi-agent production team, with human creative control. Video creation for everyone: finished video for about $3 per minute.
+  VideoAgents turns novels and scripts into episodic videos. One creative agent follows the project workflow and asks for review at creative milestones.
 </p>
 
 <p align="center">
@@ -29,11 +29,11 @@
 <br/>
 
 <p align="center">
-  <a href="docs/assets/readme/storyboard-preview.jpg"><img src="docs/assets/readme/storyboard-preview.jpg" alt="VideoAgents Storyboard Preview: reference sheets, plates and props on the left, the generated group video on the right" width="900" /></a>
+  <a href="docs/assets/readme/console.jpg"><img src="docs/assets/readme/console.jpg" alt="Project progress, a single creator conversation and the parallel task queue in VideoAgents" width="1000" /></a>
 </p>
 
 <p align="center">
-  <sub>Storyboard Preview in the <a href="https://github.com/AgenticsWorld/VideoAgents-Samples">alices</a> sample project (<em>Alice's Adventures in Wonderland</em>): the character sheets, plates and props a generation group is anchored to, and the video it produced.</sub>
+  <sub>The Alice sample project in the console, with example messages and tasks.</sub>
 </p>
 
 <br/>
@@ -46,21 +46,27 @@
 
 <br/>
 
-# Turn a novel into episodic video, with an AI crew you direct
+## One creative agent for each project
 
-VideoAgents is an open-source AI filmmaking studio: a file-based multi-agent production system that adapts long-form fiction and scripts into episodic video.
+Select a shot in the preview, click **Edit** and type “Let us hear the ticking before we see the watch.” The same creator receives the shot ID, files and revision history. It follows the project’s shot and sound instructions and records what else the change affects. Rerunning downstream work is opt-in.
 
-**If a video model is a _camera_, VideoAgents is the _studio_.**
+| Console | What you can do |
+| --- | --- |
+| Left · Production | Check progress and approvals. Open the script, cast, shots or finished episodes. |
+| Center · Creator | Give directions, steer a running task, choose a model tier and manage project skills. |
+| Right · Parallel tasks | Filter image, video and sound jobs by status and see the creator queue. |
 
-119 specialist agents in 17 departments — story, worldbuilding, characters, creatures, scenes, art, directing, video generation, audio, editing, QA, publishing, plus dedicated audio-to-video, mashup, digital-human and motion-graphics teams — work through a declarative workflow, and stop at human sign-off gates so the creative direction stays yours. It runs on your machine: the novel, the project files and the generated media stay in a local workspace.
+Creative requests run in order within each project. Independent media tools can run in parallel. The creator loads the relevant `SOUL.md` instructions and enabled `SKILL.md` files as it moves through the workflow. Smart assignment chooses a language model at the start of each turn. Image, video and voice providers stay independently configurable. Existing projects keep their workflow, file paths and approvals. [Single-creator guide (中文)](docs/single_creator.md)
 
-A new project starts by picking its type: 🎬 film & series (a novel adapted into episodes, the default), 🎙️ audio to video (generated pictures for a narration recording), 🧑‍💼 digital human (portrait photos plus a conversation recording become lip-synced speaker video), ✂️ mashup (shots picked from ready-made clips in your local footage library) or 🖥️ motion graphics (no video model: agents write the film as code in one of 59 styles — a web page rendered frame by frame, with an original score written in code and procedural sound).
+## From source material to final cut
+
+A new project starts by picking its type: 🎬 film & series (a novel adapted into episodes, the default), 🎙️ audio to video (generated pictures for a narration recording), 🧑‍💼 digital human (portrait photos plus a conversation recording become lip-synced speaker video), ✂️ mashup (shots picked from ready-made clips in your local footage library) or 🖥️ motion graphics (no video model: the creator writes the film as code in one of 59 styles — a web page rendered frame by frame, with an original score written in code and procedural sound).
 
 |        | Step                  | What happens                                                                                                              |
 | ------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **01** | Bring a novel         | Create a project, import the text, pick a visual style, set the episode length and target platforms.                     |
-| **02** | The crew gets to work | World bible → characters and assets → screenplay → storyboard → 3D whitebox previs → video → sound → edit → post.         |
-| **03** | You sign off          | Up to 12 gates, from the world bible to the release. Nothing expensive runs before you approve the step that feeds it.    |
+| **02** | Produce each episode | World bible → characters and assets → screenplay → storyboard → 3D whitebox previs → video → sound → edit → post.         |
+| **03** | Review and sign off | The film workflow has up to 12 checkpoints. Open the relevant preview, then approve it or request changes. |
 
 <br/>
 
@@ -93,7 +99,7 @@ Bring your own engines and providers. Each modality is configured on its own, so
 
 - ✅ You want to turn a **novel or web serial into multi-episode video** without assembling a studio
 - ✅ You have made one-minute AI shorts and hit the wall at **ten-minute episodes**: props drift, crowded shots fall apart, rerolls eat the budget
-- ✅ You want agents to **run the pipeline on their own**, but you still want to approve the creative decisions
+- ✅ You want **one creator to follow the workflow** while you review key creative decisions
 - ✅ You want to **choose the model for each job** and switch when a better one ships
 - ✅ You want your manuscript and footage to **stay on your own machine**
 - ✅ You want every step to leave a **file you can open, edit and audit**
@@ -114,7 +120,7 @@ Cards, reference sheets and voice samples for characters, costumes, creatures, s
 </td>
 <td align="center" width="33%">
 <h3>📜 Script Preview</h3>
-The screenplay beside its timing, emotion, pacing and hook analysis. Send a revision note for any block to the agent that owns it.
+Review timing, emotion, pacing and hooks alongside the screenplay. Send a note on any block directly to the project creator.
 </td>
 </tr>
 <tr>
@@ -151,8 +157,8 @@ Grading, repair, VFX, packaging and sound as adjustments scoped from a whole epi
 World bible, characters and assets, art style, screenplay, storyboard, whitebox, shot list, video prompts, visuals, post, final cut, release.
 </td>
 <td align="center">
-<h3>✅ Eight QA Reviews</h3>
-Logic, character consistency, timeline, world consistency, picture, audio, content safety and copyright are reviewed in parallel.
+<h3>✅ Eight review dimensions</h3>
+The creator reviews logic, characters, timeline, world consistency, visuals, audio, content safety and copyright. The host also runs file and rule checks.
 </td>
 <td align="center">
 <h3>💰 Cost Control</h3>
@@ -162,7 +168,7 @@ Free previews first, paid steps after sign-off, reuse before regeneration, draft
 <tr>
 <td align="center">
 <h3>🔌 Plugins & Skills</h3>
-Declarative plugins add new roles and workflows. Skills teach one agent one craft. Install either from a zip.
+Plugins add workflows and specialist instructions. Enable skills per project and the creator loads them for matching tasks. Both support zip installation.
 </td>
 <td align="center">
 <h3>🗂 Files, Not a Black Box</h3>
@@ -181,7 +187,7 @@ Runs on your computer and listens on <code>127.0.0.1</code> by default, with a v
 
 <table>
 <tr>
-<td align="center" width="33%"><a href="docs/assets/readme/console.jpg"><img src="docs/assets/readme/console.jpg" alt="Console" /></a><br/><sub><strong>Console</strong>: the agent roster, a chat with each agent, and the run panel</sub></td>
+<td align="center" width="33%"><a href="docs/assets/readme/storyboard-preview.jpg"><img src="docs/assets/readme/storyboard-preview.jpg" alt="Shot references and preview" /></a><br/><sub><strong>Shot preview</strong> · References and generated video side by side</sub></td>
 <td align="center" width="33%"><a href="docs/assets/readme/workflow.jpg"><img src="docs/assets/readme/workflow.jpg" alt="Workflow Preview" /></a><br/><sub><strong>Workflow</strong>: the pipeline DAG with task states, time and token usage</sub></td>
 <td align="center" width="33%"><a href="docs/assets/readme/script.jpg"><img src="docs/assets/readme/script.jpg" alt="Script Preview" /></a><br/><sub><strong>Script Preview</strong>: screenplay blocks with timing, events and hooks</sub></td>
 </tr>
@@ -205,13 +211,13 @@ Runs on your computer and listens on <code>127.0.0.1</code> by default, with a v
 | --- | --- |
 | ❌ The cup is blue porcelain in one shot and white in the next. The lead walks out of a funeral scene in clean everyday clothes. | ✅ A project-wide asset library: prop cards, a costume matrix by occasion and period, and reference sheets that every generation group is anchored to. |
 | ❌ Two people in frame are manageable. Add more people and a longer take, and you can no longer tell the model who stands where, looks where and walks where. | ✅ 3D whitebox previs at metric scale: actors, props and cameras are keyframed, reviewed, and exported as a camera pass that is attached to the prompt as a reference video. |
-| ❌ Turning "the tension in this scene" into something a model can execute is slow, manual and different every time. | ✅ A prompt agent writes each shot as camera move, action and expression, position, and audio: one camera move per shot, motion described with amount and speed, emotion turned into visible physical detail. |
+| ❌ Turning "the tension in this scene" into something a model can execute is slow, manual and different every time. | ✅ The creator describes each shot as camera move, action and expression, position, and audio: one camera move per shot, motion described with amount and speed, emotion turned into visible physical detail. |
 | ❌ Characters drift from their design, and people who are not in the scene show up in frame. | ✅ New keyframes are compared with the character sheet for face similarity, and prompts carry an identity lock: everyone on screen must match a reference image. |
 | ❌ You find out the script or the shot list was wrong after the video has been generated. | ✅ Review moves upstream to the steps that cost nothing: script preview, storyboard sketches and an animatic. A sign-off is marked stale when its upstream changes later. |
 | ❌ Most of the budget is burned on footage you never use: rerolls, full-resolution first passes, new reference images for every shot. | ✅ Free previs first, paid steps only after sign-off, reuse before regeneration, draft resolution plus upscale, automatic reruns off by default: about $3 per finished minute. |
 | ❌ One flaw in a finished clip means rerolling the whole group. | ✅ A post-production workbench: grading, repair, VFX and sound as versioned adjustments, with A\|B comparison and rollback. |
 | ❌ Face swaps bring likeness risk and the same averaged face in every show. | ✅ Characters are original designs generated from the written character settings and the art style, not from photos of real people. |
-| ❌ Platform review is strict about details, and a missing license can take a video down. | ✅ A content-safety agent and a copyright agent review each episode before release: shots, thumbnail, subtitles, music and fonts. |
+| ❌ It is easy to miss a license when assembling an episode. | ✅ The creator checks footage, covers, subtitles, music and fonts and flags content and licensing questions for human review. |
 | ❌ Nobody can say how a given version of a character or a shot came about. | ✅ Every step is a file in the project, and each generated asset records the model, provider and references that produced it. |
 
 <br/>
@@ -232,7 +238,7 @@ Open source. Runs locally. Bring your own engine and provider accounts.
 1. **Download, unzip and open the app.** The package does not include Python; on first launch the app downloads its own runtime.
 2. **Pick an agent engine in the top bar.** If that CLI is missing or not signed in, a setup dialog installs it with its official script and opens its own login in a terminal. If it is installed but behind the latest release, the dialog offers **One-click update**, which runs the CLI's own update command, or **Not now**.
 3. **Add your providers.** In ⚙️ Settings → Generation Models, enter credentials for the image, video and audio services you plan to use.
-4. **Create a project and import your novel.** The crew starts with the world bible and stops at each sign-off gate for your approval.
+4. **Create a project and import your novel.** Follow progress on the left. At each checkpoint, open the preview and either approve the work or send a revision to the creator.
 
 FFmpeg is required for media inspection, audio and editing. On Windows the app offers to download it when none is found; on macOS install it with `brew install ffmpeg`.
 
@@ -253,7 +259,7 @@ python apps/web/server.py
 
 Open <http://127.0.0.1:8630>. API documentation is at <http://127.0.0.1:8630/api/v1/docs>. After installation the equivalent `videoagents-web` command is also available; use `videoagents-api` when only the API service is needed.
 
-For unattended pipelines, `make run-auto` starts the console in full-auto mode, so agents on the `claude` engine run shell commands without approval prompts. Agents can then execute any command, so use it only on a trusted machine.
+For unattended pipelines, `make run-auto` starts the console in full-auto mode, so the creator on the `claude` engine runs shell commands without approval prompts. The creator can then execute any command, so use it only on a trusted machine.
 
 Desktop development, packaging, releases and the built-in Agentics engine are covered in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
@@ -261,8 +267,8 @@ Desktop development, packaging, releases and the built-in Agentics engine are co
 
 ## More
 
-- **Plugins** — [VideoAgents-Plugins](https://github.com/AgenticsWorld/VideoAgents-Plugins): add-on agent teams and workflows such as derivative fiction, fusion fiction and audio drama (audio-to-video, mashup and digital human are now built in — pick the project type when creating a project). Install a zip from ⚙️ Settings → Plugins. Uploaded plugins live in the writable runtime data directory.
-- **Skills** — [VideoAgents-Skills](https://github.com/AgenticsWorld/VideoAgents-Skills): `SKILL.md` packs that teach one agent one craft. Install a zip from the **Skill** button in the console.
+- **Plugins** — [VideoAgents-Plugins](https://github.com/AgenticsWorld/VideoAgents-Plugins): specialist instructions and workflows such as derivative fiction, fusion fiction and audio drama (audio-to-video, mashup and digital human are now built in — pick the project type when creating a project). Install a zip from ⚙️ Settings → Plugins. Uploaded plugins live in the writable runtime data directory.
+- **Skills** — [VideoAgents-Skills](https://github.com/AgenticsWorld/VideoAgents-Skills) provides task-specific `SKILL.md` packs. Choose **Project skills → Skill library**, install a file under the matching specialty, then enable it in the project.
 - **Sample projects** — [VideoAgents-Samples](https://github.com/AgenticsWorld/VideoAgents-Samples): complete projects to open and explore, including the _alices_ project shown on this page. Import a project zip with **Import Project…** in the project dropdown.
 
 <br/>
@@ -270,19 +276,19 @@ Desktop development, packaging, releases and the built-in Agentics engine are co
 ## Under the hood
 
 ```text
-agents/           Agent role specifications, workflow documentation, and DAG
+agents/           Specialist instructions, skills, workflow documentation and DAG
 code/             Repository-level validation and utility scripts
 modules/          Media and audio adapters
 services/api/     Independently runnable Python API service, schemas, and runtime state
-services/runtime/ Agent scheduling, project services, providers, and runtime tools
+services/runtime/ Creator sessions, task queue, instruction and skill loading, providers
 apps/web/         Original static WebUI plus Python static server/API reverse proxy
 apps/desktop/     Electron shell, Python Web lifecycle, packaging, and updates
-plugins/          Declarative agent plugins (the derivative-fiction team ships here)
+plugins/          Declarative workflows, including the derivative-fiction plugin
 tests/            Regression suite (pytest): modules, pipeline CLIs, and repository integrity
 data/projects/    Video project resources, inputs, and generated artifacts
 ```
 
-`agents/WORKFLOW.md` is the human-readable process authority; `agents/workflow.yaml` is the orchestrator's machine-readable input. Browsers and the Electron shell share the same static WebUI, served next to a versioned `/api/v1` with OpenAPI, durable run state and real-time SSE events. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for component relationships and directory decisions.
+[Workflow documentation](agents/WORKFLOW.md) describes the process. The `agent` field in the [workflow definition](agents/workflow.yaml) identifies the instructions to load for a node. Browsers and the Electron shell share the same static WebUI, served next to a versioned `/api/v1` with OpenAPI, durable run state and real-time SSE events. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for component relationships and directory decisions.
 
 <br/>
 

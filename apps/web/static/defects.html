@@ -80,8 +80,8 @@ tr.detail pre{white-space:pre-wrap;word-break:break-word;font:12px/1.7 inherit;c
 <div id="content"><div class="empty">加载中…</div></div>
 <script>
 /* 缺陷单页(项目设置 → 缺陷单,2026-09-19):全项目 qa/defects/ 审核工单,原在「成片发布」页底部。
- * 每行「处理」= 右下角浮窗(/static/edit-popup.js,dispatcher:true)预填工单定位发给总制片,
- * 由总制片按 SOUL「缺陷单路由」回派责任 Agent。 */
+ * 每行「处理」= 右下角浮窗(/static/edit-popup.js)预填工单定位发给主创,
+ * 由主创根据缺陷记录直接处理。 */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CLOSED=['fixed','resolved','closed','verified','waived'];
@@ -111,13 +111,13 @@ function defectRows(list){
       <td class="ell" title="${esc(d.found_by||'')}">${esc(d.found_by||'')}</td>
       <td class="ell">${esc(String(d.date||'').slice(0,10))}</td>
       <td class="ell" title="${esc(desc)}">${esc(desc)}</td>
-      <td class="act"><button type="button" class="handle" data-i="${i}" title="右下角弹出消息窗,把这张缺陷单发给总制片处理">处理</button></td>
+      <td class="act"><button type="button" class="handle" data-i="${i}" title="右下角弹出消息窗,把这张缺陷单发给主创处理">处理</button></td>
     </tr>
     <tr class="detail" data-for="${i}" style="display:none"><td colspan="9">${detail||'<span style="color:var(--dim)">无详情</span>'}</td></tr>`;
   }).join('');
 }
 
-// 发给总制片的预填消息:正文给 Agent 读,固定中文不走界面语言
+// 发给主创的预填消息:正文给 Agent 读,固定中文不走界面语言
 function composeFor(d){
   const one=v=>v==null||v===''?'':(typeof v==='object'?JSON.stringify(v):String(v));
   const head=[['严重度',one(d.severity)+(d.blocking?'(blocking)':'')],['状态',one(d.status)],['类型',one(d.type)],['指派',one(d.assigned_to)]]
@@ -127,7 +127,7 @@ function composeFor(d){
   if(d.artifact)lines.push('对象:'+one(d.artifact));
   const desc=one(d.violated||d.impact);
   if(desc)lines.push('问题:'+(desc.length>300?desc.slice(0,300)+'…':desc));
-  lines.push('请按缺陷单路由规则回派责任 Agent 修复,修复后回填工单 status / resolution。','补充要求:');
+  lines.push('请读取对应专业规范并亲自修复,修复后回填工单 status / resolution。','补充要求:');
   return lines.join('\n');
 }
 
@@ -162,7 +162,7 @@ function render(d){
   document.querySelectorAll('button.handle').forEach(b=>b.onclick=e=>{
     e.stopPropagation();
     const x=SHOWN[+b.dataset.i];if(!x)return;
-    EditPopup.open({project:PROJ,dispatcher:true,compose:composeFor(x)});
+    EditPopup.open({project:PROJ,compose:composeFor(x)});
   });
 }
 

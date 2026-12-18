@@ -188,7 +188,7 @@ body.masking .frame .maskpad{display:block}
 .waves .wph::before{content:'';position:absolute;top:0;left:-3px;border:3.5px solid transparent;border-top:5px solid #fff;border-bottom:0}
 .waves .tr i.nofile{opacity:.35;outline:1px dashed #ffffff55}
 .waves .tr i.live{box-shadow:0 0 0 1px #fff;filter:brightness(1.45)}
-/* 轨道条目选中(2026-09-16):点一条原声/配音/旁白/BGM/音效 → 高亮 + 下方出现选中条(定位 / ✏️ 修改 给修改师;原声另有 去人声 / 去环境声) */
+/* 轨道条目选中(2026-09-16):点一条原声/配音/旁白/BGM/音效 → 高亮 + 下方出现选中条(定位 / ✏️ 修改 给主创;原声另有 去人声 / 去环境声) */
 .waves .tr{cursor:col-resize;touch-action:none}
 body.wscrub,body.wscrub *{cursor:col-resize!important;user-select:none!important}
 .waves .tr i[data-i]{cursor:pointer}
@@ -316,7 +316,7 @@ table.tb input.f{width:100%}
   <button id="reload">刷新</button>
 </header>
 <div id="eps"></div>
-<div id="cv-note" style="display:none;padding:8px 16px;font-size:12.5px;background:rgba(255,255,255,.06);border-bottom:1px solid var(--border);color:var(--text)"><span>动效短片的画面由代码逐帧渲染:改画面或时长请到「🖥️ 代码预览」页对时刻写注释,修改师改代码后只重渲改动段;本页只开放「音效与声音」处方,成片由宿主 codevideo.py master 出。</span> <a id="cv-note-link" href="/preview/code">打开代码预览 ↗</a></div>
+<div id="cv-note" style="display:none;padding:8px 16px;font-size:12.5px;background:rgba(255,255,255,.06);border-bottom:1px solid var(--border);color:var(--text)"><span>动效短片的画面由代码逐帧渲染:改画面或时长请到「🖥️ 代码预览」页对时刻写注释,主创改代码后只重渲改动段;本页只开放「音效与声音」处方,成片由宿主 codevideo.py master 出。</span> <a id="cv-note-link" href="/preview/code">打开代码预览 ↗</a></div>
 <div id="work"><div class="empty" style="grid-column:1/-1">加载中…</div></div>
 <div id="foot"></div>
 
@@ -437,13 +437,13 @@ function gateHtml(){
     const c=g.pending[0];
     return `<span class="gate">🖋 ${esc(t('H3P 后期签字 · 待答复'))} <button class="signbtn pri" data-cid="${esc(c.id)}" data-answer="签字" title="${esc(c.question||'')}">✅ ${esc(t('签字确认'))}</button><button class="signbtn" data-cid="${esc(c.id)}" data-answer="暂缓">⏸ ${esc(t('暂缓'))}</button></span>`;
   }
-  if(g.signed&&g.stale)return `<span class="gate stale" title="${esc(t('签字后台账又改动过(后期调整/指针变化);等总制片重新建签字单'))}">⚠ ${esc(t('H3P 签字已过期'))}${g.signed_at?' · '+esc(g.signed_at):''}</span>`;
+  if(g.signed&&g.stale)return `<span class="gate stale" title="${esc(t('签字后台账又改动过(后期调整/指针变化);等主创重新建签字单'))}">⚠ ${esc(t('H3P 签字已过期'))}${g.signed_at?' · '+esc(g.signed_at):''}</span>`;
   if(g.signed)return `<span class="gate ok">✅ ${esc(t('H3P 已签字'))}${g.signed_at?' · '+esc(g.signed_at):''}</span>`;
-  return `<span class="gate idle" title="${esc(t('等总制片建签字单(转场/字幕交付后自动);建好后这里出现「签字确认」按钮'))}">${esc(t('H3P 后期签字'))} · ${esc(g.state||'pending')}</span>`;
+  return `<span class="gate idle" title="${esc(t('等主创建签字单(转场/字幕交付后自动);建好后这里出现「签字确认」按钮'))}">${esc(t('H3P 后期签字'))} · ${esc(g.state||'pending')}</span>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('.signbtn');if(!b||b.disabled||!D)return;
-  if(b.dataset.answer==='签字'&&!confirm(t('确认签字放行本集后期?签字后按保留规则清理旧版本文件(母本 + 最近两个已提交版本保留),总制片将进入成片闸门。')))return;
+  if(b.dataset.answer==='签字'&&!confirm(t('确认签字放行本集后期?签字后按保留规则清理旧版本文件(母本 + 最近两个已提交版本保留),主创将进入成片闸门。')))return;
   b.disabled=true;
   try{
     const j=await J(api('/signoff'),'POST',{confirm_id:b.dataset.cid,answer:b.dataset.answer});
@@ -482,7 +482,7 @@ function render(keep){
   if(!keep||!$('#left')){
     $('#work').innerHTML=`<div class="col" id="left"></div><div class="col" id="mid"></div><div class="col" id="right">
       <div class="pendbar" id="pendbar"></div>
-      <div class="cutsec closed" id="cutsec"><div class="col-h" id="cut-h" title="${esc(t('分镜剪辑,四个模块:① 删段——选中的时间段直接删除,剩余拼成新版本;② 插段——把导入的另一版本整段插到最前面 / 最后面 / 当前时刻;③ 插黑 / 定格——在当前时刻或组边界插入定格帧 + 黑场控制切换节奏;④ 派单剪辑师——输入指令发给剪辑师工位,产物登记为新版本'))}"><span class="car">▸</span>✂️ ${esc(t('分镜剪辑'))} <span class="lite" id="cut-gid"></span><span class="sp"></span><span class="lite" id="cut-sum"></span></div><div class="cutp" id="cutpanel" style="display:none"></div></div>
+      <div class="cutsec closed" id="cutsec"><div class="col-h" id="cut-h" title="${esc(t('分镜剪辑,四个模块:① 删段——选中的时间段直接删除,剩余拼成新版本;② 插段——把导入的另一版本整段插到最前面 / 最后面 / 当前时刻;③ 插黑 / 定格——在当前时刻或组边界插入定格帧 + 黑场控制切换节奏;④ 提交剪辑要求——输入指令发给主创,产物登记为新版本'))}"><span class="car">▸</span>✂️ ${esc(t('分镜剪辑'))} <span class="lite" id="cut-gid"></span><span class="sp"></span><span class="lite" id="cut-sum"></span></div><div class="cutp" id="cutpanel" style="display:none"></div></div>
       <div id="rbody"></div></div>`;
     $('#cut-h').onclick=toggleCut;
     renderMonitorShell();
@@ -904,11 +904,11 @@ function drawCuts(){
   const tl=$('#xtl'),tcur=$('#va').currentTime||0;
   cutNorm().forEach(c=>{const e=document.createElement('s');e.className='cut'+(tcur>=c.t0&&tcur<=c.t1?' on':'');e.style.left=(c.t0/d*100)+'%';e.style.width=(Math.max(0.002,(c.t1-c.t0)/d)*100)+'%';e.title=tc(c.t0)+' – '+tc(c.t1);tl.appendChild(e)});
 }
-const CUT_MODES=[['delete','✂','删段'],['insert','➕','插段'],['pad','⬛','插黑 / 定格'],['dispatch','📨','派单剪辑师']];
+const CUT_MODES=[['delete','✂','删段'],['insert','➕','插段'],['pad','⬛','插黑 / 定格'],['dispatch','📨','提交剪辑要求']];
 const CUT_HINT={delete:'把选中的时间段直接删掉,剩下的内容按原顺序拼成本组新版本(时长变短,出成片时外挂声轨/字幕按时间映射表自动同步)',
   insert:'导入本组另一版本作插入源,整段插到 A 的最前面、最后面或当前时刻,拼成本组新版本(时长变长,出成片时外挂声轨/字幕按时间映射表自动平移)',
   pad:'控制切换节奏:在当前时刻插入「前一帧定格 + 黑场」生成本组新版本;或放在本组开头 / 结尾的组边界,写成组间转场调整(提交即回写 shot_list,出成片时插帧)。成片按插入量变长,外挂声轨与字幕按同一张时间映射表自动平移;黑场声音可延续前段、淡出或静音',
-  dispatch:'用一句话把剪辑要求发给剪辑师工位(10-editing/edit);可附上标好的时间段供指令引用,剪辑师产物会登记为本组新版本'};
+  dispatch:'用一句话把剪辑要求发给主创;可附上标好的时间段供指令引用,主创产物会登记为本组新版本'};
 function padTargets(){
   // 边界目标:in = 本组入口(前组→本组),out = 下组入口(本组→下组);返回 {in:{gid,prev}|null,out:{gid,prev}|null}
   const i=D.groups.findIndex(g=>g.group_id===SEL);
@@ -986,7 +986,7 @@ function renderCut(){
     }
   }
   /* 时间段列表(删段 / 派单共用;派单时可选) */
-  const lbl=M==='delete'?t('要删除的时间段(A 的时间线)'):t('时间段(可选,随指令一起发给剪辑师供引用)');
+  const lbl=M==='delete'?t('要删除的时间段(A 的时间线)'):t('时间段(可选,随指令一起发给主创供引用)');
   if(M!=='pad'&&M!=='insert')h+=`<div class="row"><span class="lb">${esc(lbl)}</span><span class="sp"></span>
     <button class="xs" id="cut-addr" ${RANGE&&RANGE.t1!=null?'':'disabled'} title="${esc(t('把走带条上「标记时间段」得到的段加入列表;剪辑面板打开时标记完成会自动加入'))}">＋ ${esc(t('加入标记段'))}</button>
     <button class="xs" id="cut-addp" title="${esc(t('从当前时刻起加一段 1 秒的切段,再在表里改起止'))}">＋ ${esc(t('当前时刻'))}</button>
@@ -998,10 +998,10 @@ function renderCut(){
     cuts.forEach((c,i)=>{h+=`<tr class="${tcur>=c.t0&&tcur<=c.t1?'on':''}" data-i="${i}"><td>${i+1}</td><td><input type="number" step="0.04" min="0" value="${c.t0}" data-k="t0"></td><td><input type="number" step="0.04" min="0" value="${c.t1}" data-k="t1"></td><td>${num(c.t1-c.t0,2)}s</td>
       <td><button class="xs" data-go="${c.t0}" title="${esc(t('跳到起点'))+' '+tc(c.t0)}">⏵</button> <button class="xs" data-go="${c.t1}" title="${esc(t('跳到终点'))+' '+tc(c.t1)}">⏵</button> <button class="xs" data-del="${i}">✕</button></td></tr>`});
     h+=`</table>`;
-  }else h+=`<div class="empty2">${esc(M==='dispatch'?t('没有时间段也能派单;要让剪辑师精确到秒,先在走带条上「标记时间段」'):t('还没有要删的段:播放 A 找到要删掉的部分,点「标记时间段」设起点、再点一次设终点,即加入列表;可标多段'))}</div>`;
+  }else h+=`<div class="empty2">${esc(M==='dispatch'?t('没有时间段也能派单;要让主创精确到秒,先在走带条上「标记时间段」'):t('还没有要删的段:播放 A 找到要删掉的部分,点「标记时间段」设起点、再点一次设终点,即加入列表;可标多段'))}</div>`;
   /* ③ 派单模块:指令 + 本组近期工单 */
   if(M==='dispatch'){
-    h+=`<textarea id="cut-instr" rows="3" style="width:100%;resize:vertical;font-size:12px" placeholder="${esc(t('给剪辑师的指令,例如:第 1 段太拖,砍到 1.5 秒;结尾定格 0.5 秒后再切'))}">${esc(CUT_INSTR)}</textarea>`;
+    h+=`<textarea id="cut-instr" rows="3" style="width:100%;resize:vertical;font-size:12px" placeholder="${esc(t('给主创的指令,例如:第 1 段太拖,砍到 1.5 秒;结尾定格 0.5 秒后再切'))}">${esc(CUT_INSTR)}</textarea>`;
     const orders=((D.plan||{}).edit_orders||[]).filter(o=>o.group_id===SEL).slice(-3).reverse();
     if(orders.length){
       h+=`<div class="row"><span class="lb">${esc(t('本组近期工单'))}</span></div><table>`+orders.map(o=>`<tr><td style="font-size:10.5px;color:var(--dim)">${esc((o.created_at||'').slice(5,16))}</td><td style="white-space:normal;max-width:220px" title="${esc(o.instruction)}">v${o.base_v}${o.cuts&&o.cuts.length?' · '+I18N.f('{n} 段',{n:o.cuts.length}):''} · ${esc(o.instruction.length>40?o.instruction.slice(0,40)+'…':o.instruction)}</td><td>${o.v!=null?`<span style="color:var(--green)">→ v${o.v}</span>`:o.run_id?`<a href="/?project=${encodeURIComponent(proj())}&run=${encodeURIComponent(o.run_id)}" target="_blank">${esc(t('查看运行'))}</a>`:''}</td></tr>`).join('')+`</table>`;
@@ -1011,7 +1011,7 @@ function renderCut(){
   const bv=vs.find(v=>v.v===baseV),curV=(g||{}).current||0;
   const padOk=(PAD.freeze>0||PAD.hold>0)&&!(PAD.pos==='here'&&PAD.freeze>0&&($('#va').currentTime||0)<1/FPS);
   const canGo=!CUT_BUSY&&(M==='delete'?cuts.length>0:M==='insert'?CUT_ALT!=null:M==='pad'?padOk:CUT_INSTR.trim().length>0);
-  const goLbl=CUT_BUSY?'<span class="spin">⟳</span> '+esc(M==='dispatch'?t('派单中…'):M==='pad'&&PAD.pos!=='here'?t('写入中…'):t('生成中…')):M==='delete'?'🎞 '+esc(t('删除并生成新版本')):M==='insert'?'➕ '+esc(t('插入并生成新版本')):M==='pad'?(PAD.pos==='here'?'⬛ '+esc(t('插入并生成新版本')):'⬛ '+esc(PAD.adopt?t('写入转场调整并提交'):t('写入转场调整(草稿)'))):'📨 '+esc(t('发送给剪辑师'));
+  const goLbl=CUT_BUSY?'<span class="spin">⟳</span> '+esc(M==='dispatch'?t('派单中…'):M==='pad'&&PAD.pos!=='here'?t('写入中…'):t('生成中…')):M==='delete'?'🎞 '+esc(t('删除并生成新版本')):M==='insert'?'➕ '+esc(t('插入并生成新版本')):M==='pad'?(PAD.pos==='here'?'⬛ '+esc(t('插入并生成新版本')):'⬛ '+esc(PAD.adopt?t('写入转场调整并提交'):t('写入转场调整(草稿)'))):'📨 '+esc(t('发送给主创'));
   h+=`<div class="row"><span class="msg" id="cut-msg"></span><span class="sp"></span>${bv&&bv.v!==curV&&['splice','insert','import','cutout','edit','pad'].includes(bv.created_by)?`<button class="sm" id="cut-adopt" title="${esc(t('把当前指针挪到 A 这个版本(出成片用它)'))}">★ ${esc(I18N.f('v{v} 设为当前',{v:baseV}))}</button>`:''}<button class="pri sm" id="cut-go" ${canGo?'':'disabled'}>${goLbl}</button></div>`;
   box.innerHTML=h;
   if(CUT_LAST&&CUT_LAST.g===SEL&&CUT_LAST.M===M){const el=$('#cut-msg');el.textContent=CUT_LAST.m;el.className='msg '+(CUT_LAST.cls||'')}
@@ -1175,7 +1175,7 @@ async function cutPadBoundary(){
     else{toast(I18N.f('已写入 {g} 的组间转场草稿',{g:tgt.gid}));cutMsg(t('草稿在右侧「包装 › 组间转场(入)」,点「提交」生效')+extra,'ok')}
   }catch(e){CUT_BUSY=false;renderCut();cutMsg(e.message,'err');alert(I18N.f('写入失败:{e}',{e:e.message}))}
 }
-/* ④ 派单剪辑师:指令(+时间段)发给 10-editing/edit */
+/* ④ 提交剪辑要求:指令(+时间段)发给 10-editing/edit */
 async function cutDispatch(){
   const cuts=cutNorm(),baseV=VA??((grpById(SEL)||{}).current||0),instr=CUT_INSTR.trim();
   if(!instr||CUT_BUSY)return;
@@ -1183,10 +1183,10 @@ async function cutDispatch(){
   try{
     const j=await J(api('/edit-dispatch'),'POST',{group_id:SEL,base_v:baseV,instruction:instr,cuts});
     CUT_BUSY=false;CUT_INSTR='';
-    toast(I18N.f('已派单给剪辑师({g} v{v})',{g:SEL,v:baseV}));
+    toast(I18N.f('已提交给主创({g} v{v})',{g:SEL,v:baseV}));
     await load(true);
     renderCut();
-    cutMsg(t('剪辑师产物会登记为本组新版本;完成后在版本链里查看'),'ok');
+    cutMsg(t('主创产物会登记为本组新版本;完成后在版本链里查看'),'ok');
   }catch(e){CUT_BUSY=false;renderCut();cutMsg(e.message,'err');alert(I18N.f('派单失败:{e}',{e:e.message}))}
 }
 async function captureFrame(){
@@ -1196,7 +1196,7 @@ async function captureFrame(){
   b.disabled=false;
 }
 let LAST_FRAME=null;
-/* 分镜剪辑(2026-09-14;09-15 移到右栏后期调整上方;09-16 按功能分三模块;10-01 默认展开):CUT_ON 区块展开开关(只在分组模式下展开,切到整集/成片时收起但不清开关);REC_ON 后期调整板块展开开关;CUT_MODE=delete 删段|insert 插段(2026-09-30 取代换段)|pad 插黑定格|dispatch 派单剪辑师;
+/* 分镜剪辑(2026-09-14;09-15 移到右栏后期调整上方;09-16 按功能分三模块;10-01 默认展开):CUT_ON 区块展开开关(只在分组模式下展开,切到整集/成片时收起但不清开关);REC_ON 后期调整板块展开开关;CUT_MODE=delete 删段|insert 插段(2026-09-30 取代换段)|pad 插黑定格|dispatch 提交剪辑要求;
    CUTS=[{t0,t1}] 时间段(基准 A 的时间线,三模块共用);CUT_ALT=插段的插入源版本号;INS={pos:start|end|here, audio:插入块处外挂声轨策略, fit:宽高比不同时的填充方式 pad|crop|blur};INS_PROBE=插段预检缓存(键 组|基准|插入源)CUT_INSTR=派单指令草稿;CUT_BUSY=生成/派单中 */
 let CUT_ON=true,REC_ON=true,CUT_MODE='delete',CUTS=[],CUT_ALT=null,CUT_INSTR='',CUT_BUSY=false,INS={pos:'end',audio:'fade',fit:'pad'};
 /* 插黑 / 定格(2026-09-17):pos=here 当前时刻(生成本组新版本)| in 本组开头(前组→本组边界,写转场处方)| out 本组结尾(本组→下组边界);
@@ -1282,7 +1282,7 @@ function renderWaves(){
   $$('#waves .lb [data-trk]').forEach(b=>b.onclick=e=>{e.stopPropagation();trkToggle(b.dataset.trk)});
   bindWaveSel();
 }
-/* ---------- 轨道条目选中条:定位 / 打开点位表(音效)/ 去人声・去环境声(原声)/ ✏️ 修改 给修改师 ---------- */
+/* ---------- 轨道条目选中条:定位 / 打开点位表(音效)/ 去人声・去环境声(原声)/ ✏️ 修改 给主创 ---------- */
 function waveSelItem(){if(!WSEL||!D)return null;const x=((D.lanes||{})[WSEL.lane]||[])[WSEL.i];return x||null}
 function waveSelHtml(){
   const x=waveSelItem();if(!x)return '';
@@ -1292,7 +1292,7 @@ function waveSelHtml(){
   return `<div class="wsel"><span class="kd ${cls}">${esc(kd)}</span><span class="nm" title="${esc(nm)}">${esc(nm)}</span><span class="tm">${esc(tm)}</span>`+
     `<button class="xs" data-ws="seek" title="${esc(t('把播放头定位到这一段起点'))}">⏵ ${esc(t('定位'))}</button>`+
     (WSEL.lane==='sfx'?`<button class="xs" data-ws="sfx">${esc(t('点位表'))}</button>`:'')+
-    `<button class="xs pri" data-ws="edit" title="${esc(t('对这一段提修改意见,发给修改师处理'))}">✏️ ${esc(t('修改'))}</button>`+
+    `<button class="xs pri" data-ws="edit" title="${esc(t('对这一段提修改意见,发给主创处理'))}">✏️ ${esc(t('修改'))}</button>`+
     (WSEL.lane==='native'&&!x.file?`<button class="xs" data-ws="sep" data-kind="remove_vocals" title="${esc(t('新增调整 · 音效与声音:用本机人声分离模型去掉原声里的人声(立即出片)'))}">${esc(t('去人声'))}</button><button class="xs" data-ws="sep" data-kind="remove_ambience" title="${esc(t('新增调整 · 音效与声音:只留人声,去掉原声里的音效 / 环境声 / 配乐(立即出片)'))}">${esc(t('去环境声'))}</button>`:'')+
     `<button class="xs" data-ws="close" title="${esc(t('清除选中(Esc)'))}">✕</button></div>`;
 }
@@ -1307,7 +1307,7 @@ function bindWaveSel(){
 }
 const artPath=u=>u?decodeURIComponent(String(u).split('?')[0].replace(/^\/api\/v1\/projects\/([^/]+)\/artifacts\//,'data/projects/$1/').replace(/^\/projects\//,'data/projects/')):'';
 function waveSelEdit(){
-  // 结构化定位 → 修改师(00-orchestration/reviser):服务端按 kind 附代行工位 SOUL(dialogue/narration_audio/bgm/sfx)
+  // 结构化定位 → 主创:服务端按 kind 附代行工位 SOUL(dialogue/narration_audio/bgm/sfx)
   const x=waveSelItem();if(!x||!window.EditPopup)return;
   const lane=WSEL.lane,files=[];let kind,id,loc;
   if(lane==='native'){
@@ -1738,7 +1738,7 @@ function renderSfx(focus){
   }
   h+=(rows.length?'</table>':'')+`<datalist id="sfxlib">${lib.map(s=>`<option value="${esc(s.file)}">${esc(s.id)} ${esc((s.tags||[]).join(' '))}</option>`).join('')}</datalist>`;
   h+=`<div class="sfx-add"><span class="lb">${esc(t('新增点位'))}</span><select id="sa-grp">${D.groups.map(g=>`<option value="${esc(g.group_id)}">${esc(g.group_id)} · ${tc(g.cum_start_s)} · ${num(g.duration,1)}s</option>`).join('')}</select><select id="sa-shot"><option value="">${esc(t('镜(可选)'))}</option></select><input id="sa-t" type="number" min="0" step="0.1" value="0.5" title="${esc(t('组内第几秒'))}" style="width:64px"><span class="lb">s</span><input id="sa-text" type="text" placeholder="${esc(t('这一声是什么,如:女人尖叫'))}" style="flex:1;min-width:160px"><button id="sa-add">${esc(t('添加'))}</button></div>`;
-  h+=`<div style="color:var(--dim);font-size:11.5px">${esc(t('来源=选库:文件填 data/sfx/manifest.json 里的条目或项目内路径;来源=生成:留空文件,点「派单生成缺项」让音效工位产出并回填;略过=显式不做。点位时间可在调整指令里让工位微调。'))}</div>`;
+  h+=`<div style="color:var(--dim);font-size:11.5px">${esc(t('来源=选库:文件填 data/sfx/manifest.json 里的条目或项目内路径;来源=生成:留空文件,点「派单生成缺项」让主创生成并回填;略过=显式不做。点位时间可在调整指令里让主创微调。'))}</div>`;
   $('#ms-body').innerHTML=h;
   $$('#ms-body tr[data-id]').forEach(tr=>{tr.querySelectorAll('[data-k]').forEach(el=>el.onchange=()=>{const r=rows.find(x=>x.id===tr.dataset.id);r[el.dataset.k]=el.dataset.k==='gain_db'?+el.value:el.value})});
   const fillShots=()=>{const g=D.groups.find(x=>x.group_id===$('#sa-grp').value)||{};$('#sa-shot').innerHTML=`<option value="">${esc(t('镜(可选)'))}</option>`+(g.shots||[]).map(sid=>`<option value="${esc(sid)}">${esc(sid)}</option>`).join('')};
@@ -1751,7 +1751,7 @@ function renderSfx(focus){
   if(focus){const el=$(`#ms-body tr[data-id="${focus}"]`);if(el)el.scrollIntoView({block:'center'})}
 }
 $('#ms-save').onclick=async()=>{try{await J(api('/sfx'),'PUT',{rows:(SFX.sfx||{}).rows||[]});$('#ms-msg').textContent=t('已保存');SFX.saved=true;await load(true)}catch(e){$('#ms-msg').textContent=e.message;$('#ms-msg').className='msg err'}};
-$('#ms-dispatch').onclick=async()=>{try{await J(api('/sfx'),'PUT',{rows:(SFX.sfx||{}).rows||[]});const j=await J(api('/sfx/dispatch'),'POST',{});$('#ms-msg').textContent=I18N.f('已派单 {n} 条(运行 {r})',{n:j.count,r:j.run_id})}catch(e){$('#ms-msg').textContent=e.message;$('#ms-msg').className='msg err'}};
+$('#ms-dispatch').onclick=async()=>{try{await J(api('/sfx'),'PUT',{rows:(SFX.sfx||{}).rows||[]});const j=await J(api('/sfx/dispatch'),'POST',{});$('#ms-msg').textContent=I18N.f('已提交给主创 {n} 条(运行 {r})',{n:j.count,r:j.run_id})}catch(e){$('#ms-msg').textContent=e.message;$('#ms-msg').className='msg err'}};
 
 /* ---------- 版本链 / 导出 ---------- */
 function openVersions(gid){

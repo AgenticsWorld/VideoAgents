@@ -71,7 +71,9 @@ class PluginUpdate(ApiModel):
 
 
 class RunCreate(ApiModel):
-    agent: str
+    agent: str | None = None  # legacy task hint, actual recipient is the project creator
+    task_role: str | None = None
+    task_tier: Literal["high", "low", ""] | None = None
     message: str = Field(min_length=1)
     project: str = "demo"
     engine: Literal["claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
@@ -80,7 +82,7 @@ class RunCreate(ApiModel):
     force: bool = False
     source: str = "user"
     parent: str | None = None
-    target: dict[str, Any] | None = None   # 预览页修改单的结构化定位(仅修改师消费):kind/id/ep/files/agents/label/rerun_downstream
+    target: dict[str, Any] | None = None   # 预览页修改单的结构化定位(由项目主创处理):kind/id/ep/files/agents/label/rerun_downstream
 
 
 class RunCreated(ApiModel):

@@ -7,7 +7,7 @@
   event:ev0109   事件卡                    pacing:S01     场次节奏/情绪
   trim:S01/2     删减建议                  plan           分集计划
 每条随存页面的定位文本 label(与反馈按钮的定位文本同源:对象描述 + 文件路径),剧本重写后块序变了也能对回。
-「📨 提交注释」把本集全部条目拼成一张修改单发修改师并清空本文件(services/runtime/core.py api_script_notes_submit)。
+「📨 提交注释」把本集全部条目拼成一张修改单发主创并清空本文件(services/runtime/core.py api_script_notes_submit)。
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def update_note(base: Path, ep: str, key: str, text: str, label: str = "") -> di
         d["updated_at"] = now
         d["_readme"] = ("用户在「📜 剧本预览」页写的注释:键 = 页面对象(* 整集 / S01 场次 / S01/b3 场内第 3 块 / nar:ID 旁白 / "
                         "hook:ID 钩子 / event:ID 事件卡 / pacing:S01 节奏 / trim:S01/n 删减建议 / plan 分集计划),"
-                        "label = 写注释时该对象的定位文本(含文件路径)。修改师改本集剧本层文件时有则必读,按 label 对回对象逐条落实;"
+                        "label = 写注释时该对象的定位文本(含文件路径)。主创改本集剧本层文件时有则必读,按 label 对回对象逐条落实;"
                         "用户点「📨 提交注释」后本文件会被清空、内容转入修改单。")
         if not d["notes"]:
             p.unlink(missing_ok=True)

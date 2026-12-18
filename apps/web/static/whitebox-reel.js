@@ -1,6 +1,6 @@
 /* 白模样片(整集摄影机视角白模视频 + 对白/旁白字幕,2026-09-11;原名白模合辑)
    分镜预览页使用(成片发布页 2026-09-13 起不再展示白模样片板块):派单文案、运行中状态(sessionStorage 跨页保留)、运行轮询、状态行 HTML。
-   文件由白模调度 Agent 用宿主 CLI code/concat_whitebox.py 生成;按钮把指令派给该 Agent(POST /api/v1/runs)。
+   文件由主创用宿主 CLI code/concat_whitebox.py 生成;按钮将任务提交给项目主创(POST /api/v1/runs)。
    2026-10-10:H3W 签字前也能出——CLI 自动补预览版组视频(不算正式导出),状态行标「预览版」;白模在样片之后改过则提示重出。 */
 (function(){
   const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -19,7 +19,7 @@
   }
   async function dispatch(proj,ep,w){
     const r=await fetch('/api/v1/runs',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({agent:(w&&w.agent)||AGENT,message:message(proj,ep,w),project:proj,source:'user'})});
+      body:JSON.stringify({task_role:(w&&w.agent)||AGENT,message:message(proj,ep,w),project:proj,source:'user'})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.detail||j.error||r.status);
     const id=j.run_id||'?';setRun(proj,ep,id);return id;
@@ -38,7 +38,7 @@
   function statusHtml(w,running){
     w=w||{};let st='';
     const prev=(w.preview_groups||[]).length,miss=w.groups_missing||[];
-    if(running)st=`<span class="warn">⏳ ${esc(tr('已派单给白模调度 Agent,运行中…(run {id})',{id:running}))}</span>`;
+    if(running)st=`<span class="warn">⏳ ${esc(tr('已提交给主创,运行中…(run {id})',{id:running}))}</span>`;
     else if(w.error)st=`<span class="err">${esc(w.error)}</span>`;
     else if(w.stale&&w.stale_reason==='whitebox')st=`<span class="warn">⚠ ${esc(tr('白模已改({n} 组),样片需重出',{n:(w.whitebox_changed||[]).length}))}</span>`;
     else if(w.stale&&w.stale_reason==='subtitles')st=`<span class="warn">⚠ ${esc(tr('对白/旁白字幕已变,样片需重出'))}</span>`;

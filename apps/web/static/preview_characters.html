@@ -195,7 +195,7 @@ function renderNarrator(c){
   const loc=t('旁白声线(声线卡 assets/audio/voice/narrator.json,冻结样本 assets/audio/voice/refs/NARRATOR_voiceprint.mp3)');
   let h=`<h2 class="title">🎙 ${esc(t('旁白'))}<span class="id">NARRATOR</span>`
     +`<span class="badge" style="border-color:var(--dim);color:var(--dim)">narrator</span>`
-    +`<button class="editbtn" data-kind="voice" data-loc="${esc(loc)}" title="对这个音色提修改意见,发给修改师处理">✏️ 修改</button></h2>`;
+    +`<button class="editbtn" data-kind="voice" data-loc="${esc(loc)}" title="对这个音色提修改意见,发给主创处理">✏️ 修改</button></h2>`;
   h+=`<div class="meta-line">${esc(t('全片统一旁白声线:声线卡与冻结样本一经生成即固定,不随「生成模型」页 TTS 设置变'))}</div>`;
   const v=(c.voices||[])[0]||{};
   h+='<div class="voices"><div class="voice">🔊 <b>'+esc(t('旁白声线'))+'</b>'
@@ -204,7 +204,7 @@ function renderNarrator(c){
     +(v.status&&v.status!=='confirmed'?`<span class="vtag" style="color:var(--yellow);border-color:var(--yellow)">${esc(v.status)}</span>`:'')
     +(v.url?`<audio controls preload="none" src="${esc(bust(v.url))}"></audio>`
            :`<span style="color:var(--dim);font-size:12px">${t('(旁白样本未生成)')}</span>`)
-    +`<button class="editbtn" data-kind="voice" data-loc="${esc(loc)}" title="对这个音色提修改意见,发给修改师处理">✏️ 修改</button></div></div>`;
+    +`<button class="editbtn" data-kind="voice" data-loc="${esc(loc)}" title="对这个音色提修改意见,发给主创处理">✏️ 修改</button></div></div>`;
   if(Object.keys(card).length){
     h+=`<div class="doc"><h3 onclick="this.parentNode.classList.toggle('closed')">${esc(t('旁白声线卡'))} <span style="color:var(--dim);font-weight:400">narrator.json</span></h3><div class="body">${jrender(card)}</div></div>`;
   }else{
@@ -221,7 +221,7 @@ function renderDetail(c){
   let h=`<h2 class="title">${esc(c.name)}<span class="id">${esc(c.id)}</span>`
     +(m.tier?`<span class="badge">tier ${esc(m.tier)}</span>`:'')
     +(m.kind?`<span class="badge" style="border-color:var(--dim);color:var(--dim)">${esc(m.kind)}</span>`:'')
-    +`<button class="editbtn" data-kind="character" data-id="${esc(c.id)}" data-loc="${esc(I18N.f('人物 {name}({id};设定文档 bible/characters/{id}/,登记 bible/characters/index.json)',{name:c.name,id:c.id}))}" title="对这个人物的设定提修改意见,发给修改师处理">✏️ 修改</button></h2>`;
+    +`<button class="editbtn" data-kind="character" data-id="${esc(c.id)}" data-loc="${esc(I18N.f('人物 {name}({id};设定文档 bible/characters/{id}/,登记 bible/characters/index.json)',{name:c.name,id:c.id}))}" title="对这个人物的设定提修改意见,发给主创处理">✏️ 修改</button></h2>`;
   const ml=[];
   if(aliases.length)ml.push(t('别名:')+aliases.join('、'));
   if(m.first_appearance)ml.push(t('首次登场:')+(m.first_appearance.chapter||JSON.stringify(m.first_appearance)));
@@ -238,7 +238,7 @@ function renderDetail(c){
       +(v.status&&v.status!=='confirmed'?`<span class="vtag" style="color:var(--yellow);border-color:var(--yellow)">${esc(v.status)}</span>`:'')
       +(v.url?`<audio controls preload="none" src="${esc(bust(v.url))}"></audio>`
              :`<span style="color:var(--dim);font-size:12px">${t('(音色样本未生成)')}</span>`)
-      +`<button class="editbtn" data-kind="voice" data-loc="${esc(loc)}" title="对这个音色提修改意见,发给修改师处理">✏️ 修改</button></div>`;
+      +`<button class="editbtn" data-kind="voice" data-loc="${esc(loc)}" title="对这个音色提修改意见,发给主创处理">✏️ 修改</button></div>`;
     }).join('')+'</div>';
   }
   // 图库分组:角色目录根下的图直接展示;candidates/ 等子目录收成文件夹卡片,点击进入
@@ -253,7 +253,7 @@ function renderDetail(c){
   if(FOLDER&&!folders[FOLDER])FOLDER=null;
   const fig=(im,strip)=>{
     const nm=strip?im.name.slice(strip.length+1):im.name;
-    return `<figure><img src="${esc(bust(im.url))}" loading="lazy" onclick="zoom(this.src)"><figcaption title="${esc(nm)}"><span class="fn">${esc(nm)}</span><button class="editbtn" data-url="${esc(im.url)}" title="对这张图提修改意见,发给修改师处理">✏️ 修改</button>${CanvasEntry.btn({url:im.url,kind:'character',label:c.name+' · '+nm,oid:c.id})}${avCtl(im)}</figcaption></figure>`;
+    return `<figure><img src="${esc(bust(im.url))}" loading="lazy" onclick="zoom(this.src)"><figcaption title="${esc(nm)}"><span class="fn">${esc(nm)}</span><button class="editbtn" data-url="${esc(im.url)}" title="对这张图提修改意见,发给主创处理">✏️ 修改</button>${CanvasEntry.btn({url:im.url,kind:'character',label:c.name+' · '+nm,oid:c.id})}${avCtl(im)}</figcaption></figure>`;
   };
   if(FOLDER){
     const ims=folders[FOLDER];
@@ -288,7 +288,7 @@ function renderDetail(c){
         <div class="pic">${pic}</div>
         <div class="info">
           <div class="lb">${esc(x.label)}<span class="id">${esc(x.id)}</span>${x.default?`<span class="badge def">${t('默认装')}</span>`:''}${x.default&&x.url?`<span class="id">(${t('sheet.png 复用')})</span>`:''}
-            <button class="editbtn" data-kind="costume" data-id="${esc(x.id)}" data-loc="${esc(loc)}" title="${esc(t('对这套服装的设定或 sheet 提修改意见,发给修改师处理'))}">✏️ 修改</button>${x.url?CanvasEntry.btn({url:x.url,kind:'costume',label:c.name+' · '+x.label,oid:x.id}):''}</div>
+            <button class="editbtn" data-kind="costume" data-id="${esc(x.id)}" data-loc="${esc(loc)}" title="${esc(t('对这套服装的设定或 sheet 提修改意见,发给主创处理'))}">✏️ 修改</button>${x.url?CanvasEntry.btn({url:x.url,kind:'costume',label:c.name+' · '+x.label,oid:x.id}):''}</div>
           ${x.occasion||x.period?`<div class="ml">${x.occasion?esc(t('场合:')+x.occasion):''}${x.occasion&&x.period?'  ·  ':''}${x.period?esc(t('时期:')+x.period):''}</div>`:''}
           ${when?`<div class="ml">${esc(t('出场:')+when)}</div>`:''}
           ${x.variants&&x.variants.length?`<div class="ml">${esc(t('子状态:')+x.variants.join('、'))}</div>`:''}
@@ -377,7 +377,7 @@ function closeFolder(){openFolder(null)}
 function zoom(src){$('#lightbox img').src=src;$('#lightbox').style.display='flex'}
 $('#lightbox').onclick=()=>$('#lightbox').style.display='none';
 
-// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把修改对象预填进输入框,写完直接发给目标 Agent。
+// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把修改对象预填进输入框,写完直接发给主创。
 // data-url=具体媒体文件路径;data-loc=结构化位置元数据(音色等无单一文件的对象)
 document.addEventListener('click',e=>{
   const b=e.target.closest('.editbtn');
@@ -385,8 +385,8 @@ document.addEventListener('click',e=>{
   const proj=$('#project').value.trim()||'demo';
   const subject=b.dataset.loc
     ||decodeURIComponent(b.dataset.url.split('?')[0].replace(/^\/api\/v1\/projects\/([^/]+)\/artifacts\//,'data/projects/$1/').replace(/^\/projects\//,'data/projects/'));
-  const target={kind:b.dataset.kind||'character',id:b.dataset.id||'',ep:b.dataset.ep||((subject.match(/\bep\d{2,}\b/)||[''])[0]),files:b.dataset.url?[subject]:[],label:subject};   // 结构化定位→修改师(服务端拼修改单头、附代行工位 SOUL)
-  EditPopup.open({project:proj,compose:t('修改 ')+subject+'\n'+t('修改意见:'),agent:b.dataset.agent||'',target});   // data-agent=直发指定 Agent(默认修改师)
+  const target={kind:b.dataset.kind||'character',id:b.dataset.id||'',ep:b.dataset.ep||((subject.match(/\bep\d{2,}\b/)||[''])[0]),files:b.dataset.url?[subject]:[],label:subject};   // 结构化定位→主创(服务端拼修改单头、附代行工位 SOUL)
+  EditPopup.open({project:proj,compose:t('修改 ')+subject+'\n'+t('修改意见:'),taskRole:b.dataset.agent||'',target});   // data-agent=指定专业规范
 });
 
 async function load(){

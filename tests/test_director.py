@@ -185,7 +185,7 @@ def test_routing_marks_approvals(project):
     p_wb = dm.prepare_batch(base, ep, doc, episode)
     p_sc = dm.prepare_batch(base, ep, doc, episode, agent='05-scenes/scene-modeling')
     assert [n['id'] for n in p_wb['notes']] == ['N-0002'] and [n['id'] for n in p_sc['notes']] == ['N-0001']
-    assert '发给 场景建模' in p_sc['message'] and '东墙' in p_sc['message'] and p_sc['issues'] == {} and p_sc['overrides'] == {}
+    assert '任务类型 场景建模' in p_sc['message'] and '东墙' in p_sc['message'] and p_sc['issues'] == {} and p_sc['overrides'] == {}
     b = dm.commit_batch(base, ep, doc, episode, p_sc, run_id='run-sc', agent='05-scenes/scene-modeling')
     assert b['agent'] == '05-scenes/scene-modeling'
     dm.reconcile(base, ep, doc, episode, lambda r: False)

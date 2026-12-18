@@ -244,7 +244,7 @@ def test_code_video_notes_and_board_notes_route_to_code_reviser(env):
     assert info["timeline"]["frames"] == 24 and info["page"] == "/@film/cv3/index.html" and not info["has_page"]
     env.clear()
     res = asyncio.run(cva.notes_submit("cv3", {}))
-    assert res["count"] == 1 and env[0]["agent"] == core.REVISER_ID and env[0]["target"]["kind"] == "codevideo"
+    assert res["count"] == 1 and env[0]["agent"] == core.ORCHESTRATOR_AGENT and env[0]["target"]["kind"] == "codevideo"
     assert "0.85s" in env[0]["message"] and cva.load_notes(base)["notes"] == []
     from modules import storyboard_board as sbb
     sbb.update_note(base, "ep01", "S020-02", "收尾镜头换个角度")
@@ -783,9 +783,9 @@ def test_code_video_agents_default_to_high_tier():
     for aid in members:
         assert (ROOT / "agents" / aid / "SOUL.md").is_file(), aid
         for mode in ("smart_claude", "smart_codex"):
-            assert core.default_agent_model(aid, mode) == core.AM_MODE_MODELS[mode]["high"] | {}, (aid, mode)
+            assert core.default_agent_model(aid, mode, cfg={}) == core.AM_MODE_MODELS[mode]["high"] | {}, (aid, mode)
     for aid in ("11-qa/code-video-qa", "11-qa/visual-qa"):
-        assert core.default_agent_model(aid, "smart_claude")["model"] == core.AM_MODE_MODELS["smart_claude"]["low"]["model"], aid
+        assert core.default_agent_model(aid, "smart_claude", cfg={})["model"] == core.AM_MODE_MODELS["smart_claude"]["low"]["model"], aid
 
 
 def test_type_display_name_is_motion_short():

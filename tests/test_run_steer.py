@@ -643,3 +643,80 @@ def test_opencode_channel_buffers_until_session_and_cancels_undelivered(monkeypa
     assert a["delivered"] and a["ref"] == "msg_1"
     assert b.get("failed") and not b["delivered"] and cancelled == ["msg_2"]   # 会话空闲后才写入:撤回
     assert not ch.open
+
+
+_studio_sem = core.agent_sem
+
+
+@posix_only
+def test_single_creator_serializes_two_different_roles(rt, monkeypatch):
+    monkeypatch.setattr(core, "agent_sem", _studio_sem)
+    monkeypatch.setattr(core, "AGENT_SEMS", {})
+    monkeypatch.setattr(core, "resolve_cli_executable", lambda e: _script(rt.tmp, "claude", FAKE_CLAUDE))
+    monkeypatch.setenv("FAKE_TOOL_S", "0.2")
+    runs = [_run("claude", execution_mode="single", agent=core.ORCHESTRATOR_AGENT, task_role=role)
+            for role in ("12-publishing/metadata", "12-publishing/seo")]
+
+    async def go():
+        await asyncio.gather(*(core.execute_run(run, "TASK", None) for run in runs))
+
+    _loop_run(go())
+    assert [r["status"] for r in runs] == ["done", "done"]
+    assert runs[1]["started"] >= runs[0]["ended"]
+    assert len(core.STATE["sessions"]) == 1
+
+
+@posix_only
+@pytest.mark.parametrize("engine", ["codex", "claude"])
+def test_creator_resume_delivers_complete_current_role(rt, monkeypatch, engine):
+    # Use real stdin / prompt file transport and a fake CLI. Exceed POSIX argv limits.
+    role = "本轮专业规范" * 12000 + "本轮技能结束"
+    monkeypatch.setattr(core, "build_role_prompt", lambda *a, **kw: role)
+    core.STATE["sessions"][engine + "::studio/creator::demo"] = "old-session"
+    if engine == "codex":
+        body = _READER + """
+log("prompt", sys.stdin.read())
+out({"type": "item.completed", "item": {"type": "agent_message", "text": "OK"}})
+"""
+    else:
+        body = FAKE_CLAUDE.replace("mode = os.environ", """
+path = sys.argv[sys.argv.index("--append-system-prompt-file") + 1]
+log("prompt", open(path, encoding="utf-8").read())
+mode = os.environ""")
+        monkeypatch.setenv("FAKE_TOOL_S", "0.01")
+    monkeypatch.setattr(core, "resolve_cli_executable", lambda e: _script(rt.tmp, engine, body))
+    run = _run(engine, execution_mode="single", task_role="07-directing/storyboard")
+    _loop_run(core.execute_run(run, "TASK", None))
+    assert run["status"] == "done", run.get("error")
+    assert "old-session" in rt.log()[0]["text"]
+    assert role in next(r["text"] for r in rt.log() if r["kind"] == "prompt")
+    assert not list(core.RUNS_DIR.glob("*.system-prompt.txt"))
+
+
+@posix_only
+def test_creator_memory_counts_only_current_session_after_upgrade(rt, monkeypatch):
+    aid = core.ORCHESTRATOR_AGENT
+    key = "claude::studio/creator::demo"
+    old_key = f"claude::{aid}::demo"
+    core.STATE["sessions"][old_key] = "old-producer"
+    monkeypatch.setattr(core, "agent_memory_kb", lambda: 1)
+    monkeypatch.setenv("FAKE_TOOL_S", "0.01")
+    monkeypatch.setattr(core, "resolve_cli_executable", lambda e: _script(rt.tmp, "claude", FAKE_CLAUDE))
+    history = core.chat_path(aid, "demo")
+    history.write_text(json.dumps({"role": "assistant", "text": "x" * 8192}) + "\n")
+
+    def send():
+        run = _run("claude", execution_mode="single", agent=aid, task_role=aid)
+        _loop_run(core.execute_run(run, "TASK", None))
+        assert run["status"] == "done"
+        return [line["text"] for line in rt.log() if line["kind"] == "argv"][-1]
+
+    assert "old-producer" not in send()
+    assert "sess-fake" in send()
+    assert core.STATE["sessions"][old_key] == "old-producer"
+    core.STATE["studio_memory_bytes"][key] = 1025
+    assert "sess-fake" not in send()
+    assert "sess-fake" in send()
+    core._clear_agent_sessions(aid, "demo")
+    assert key not in core.STATE["studio_memory_bytes"]
+    assert history.stat().st_size > 8192

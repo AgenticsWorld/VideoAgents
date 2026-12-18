@@ -132,7 +132,8 @@ def test_publish_channels_set_and_dispatch(tmp_path, monkeypatch):
     (base / "edit" / "ep01" / "ep01_final.mp4").write_bytes(b"0")
     r = asyncio.run(core.api_publish_dispatch("p", "ep01", {"platform": "douyin"}))
     assert r["run_id"] == "r1" and r["package_ready"] is False
-    assert sent[-1]["agent"] == "12-publishing/publisher" and sent[-1]["project"] == "p"
+    assert sent[-1]["agent"] == core.ORCHESTRATOR_AGENT
+    assert sent[-1]["task_role"] == "12-publishing/publisher" and sent[-1]["project"] == "p"
     msg = sent[-1]["message"]
     assert "ep01 发布到 抖音(douyin)" in msg and "skills/skill-douyin-cdp-draft/SKILL.md" in msg
     assert "edit/ep01/ep01_final.mp4" in msg and "永不代点" in msg and "ep01_douyin_receipt.json" in msg

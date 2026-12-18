@@ -100,7 +100,7 @@ MOTION_ASPECTS = ('16:9', '9:16', '1:1', '4:3', '3:4', '21:9')
 UPSCALE_PROMPT = ('Reproduce [Image 1] exactly at a higher resolution: the same composition, framing, subjects, faces, text, '
                   'colours and lighting. Add only fine detail and sharpness that is consistent with the original; do not add, '
                   'remove, move or restyle anything.')
-# 设定卡归属:设为最终版时可勾选「把这次改动发给修改师更新设定」的类别 → 修改单 kind(core.REVISION_KIND_AGENTS)
+# 设定卡归属:设为最终版时可勾选「把这次改动发给主创更新设定」的类别 → 修改单 kind(core.REVISION_KIND_AGENTS)
 SETTING_KINDS = {'character': 'character', 'costume': 'costume', 'scene': 'scene', 'plate': 'scene',
                  'creature': 'creature', 'prop': 'prop'}
 # 各类别默认沿用哪一栏的图像模型选择(预览页顶栏,state.json image_model_prefs);封面等没有对应栏的跟随全局
@@ -1581,7 +1581,7 @@ def lineage(h: dict, vid: str) -> list[dict]:
 
 
 def describe_changes(h: dict, vid: str) -> str:
-    """修改链的文字摘要(登记背景图的 change、发给修改师同步设定用):每步一行,带用户原话。"""
+    """修改链的文字摘要(登记背景图的 change、发给主创同步设定用):每步一行,带用户原话。"""
     lines = []
     for v in lineage(h, vid):
         if v['op'] == 'edit':

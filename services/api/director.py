@@ -225,7 +225,13 @@ async def submit(project: str, ep: str, body: dict | None = None):
     out = []
     for p in prepared_all:
         try:
-            res = await core.api_chat({'agent': p['agent'], 'message': p['message'], 'project': base.name, 'source': 'user'})
+            request = {'agent': core.ORCHESTRATOR_AGENT, 'message': p['message'], 'project': base.name, 'source': 'user'}
+            if p['agent'] == core.REVISER_ID:
+                request['target'] = {'kind': 'director', 'ep': ep, 'id': ','.join(p['group_ids']),
+                                     'label': '导演台综合修改'}
+            else:
+                request['task_role'] = p['agent']
+            res = await core.api_chat(request)
         except core.ServiceError as e:
             raise HTTPException(e.status_code, e.detail) from e
 

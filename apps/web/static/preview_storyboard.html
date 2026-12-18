@@ -58,9 +58,9 @@ header .ps-info select.ov{color:var(--accent)}
 #eps{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel);flex:none}
 #eps button{flex:none;white-space:nowrap}
 #eps button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
-/* 📨 提交注释(2026-09-26):分集行靠右,把本集全部组注释一次性发修改师并清空;有注释时紫色同 📝 组注释 */
+/* 📨 提交注释(2026-09-26):分集行靠右,把本集全部组注释一次性发主创并清空;有注释时紫色同 📝 组注释 */
 #eps .notes-submit{margin-left:auto}
-/* 🖋 视频提示词签字(H3V,workflow.yaml g7p,2026-10-05):分集行靠右、「提交注释」之前;本集全部组提示词写完后总制片建签字单,签字后才出锚点包 / 组视频 */
+/* 🖋 视频提示词签字(H3V,workflow.yaml g7p,2026-10-05):分集行靠右、「提交注释」之前;本集全部组提示词写完后主创建签字单,签字后才出锚点包 / 组视频 */
 #eps .pgate{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:12px;border:1px solid var(--border2,var(--border));border-radius:14px;padding:2px 10px;color:var(--yellow);white-space:nowrap}
 #eps .pgate.ok{color:var(--green);border-color:#2b5a3c}
 #eps .pgate.idle{color:var(--dim)}
@@ -409,7 +409,7 @@ video.reelvid.tall{width:auto;max-width:100%;height:min(70vh,640px)}
 </div></div>
 <div id="cp-modal"><div class="box">
   <h3>✨ 组花字设计 — <span id="cp-grp" style="color:var(--purple)"></span></h3>
-  <div style="color:var(--dim);font-size:12.5px;margin-top:6px">花字 Agent 的设计产物(只读;点每条右上角 ✏️ 修改 可把修改意见发给修改师)</div>
+  <div style="color:var(--dim);font-size:12.5px;margin-top:6px">花字 Agent 的设计产物(只读;点每条右上角 ✏️ 修改 可把修改意见发给主创)</div>
   <div class="cp-list" id="cp-list"></div>
   <div class="actions"><button id="cp-close">关闭</button></div>
 </div></div>
@@ -485,9 +485,9 @@ const bust=u=>u.includes('?')?u:u+'?v='+LOAD_T;
 function zoom(src){$('#lightbox img').src=src;$('#lightbox').style.display='flex'}
 $('#lightbox').onclick=()=>$('#lightbox').style.display='none';
 
-// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把修改对象预填进输入框,写完直接发给目标 Agent。
+// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把修改对象预填进输入框,写完直接发给主创。
 // data-url=具体媒体文件路径;data-loc=结构化位置元数据(分镜/生成组/旁白等无单一文件的对象);
-// data-agent=改发给指定 Agent(白模面板的编辑/自定义决定直发 07-directing/whitebox-staging)
+// data-agent 只指定专业规范，白模修改由主创按 whitebox-staging 规范处理。
 // 📍 看现场:白模面板时间轴跳到该镜起点(whitebox-ui.js seekShot,不自动播放)
 document.addEventListener('click',e=>{
   const b=e.target.closest('.wb-seek');if(!b)return;
@@ -501,8 +501,8 @@ document.addEventListener('click',e=>{
   const proj=$('#project').value.trim()||'demo';
   const subject=b.dataset.loc
     ||decodeURIComponent(b.dataset.url.split('?')[0].replace(/^\/api\/v1\/projects\/([^/]+)\/artifacts\//,'data/projects/$1/').replace(/^\/projects\//,'data/projects/'));
-  const target={kind:b.dataset.kind||'group_media',id:b.dataset.id||'',ep:b.dataset.ep||(typeof EP!=='undefined'?EP:'')||((subject.match(/\bep\d{2,}\b/)||[''])[0]),files:b.dataset.url?[subject]:(b.dataset.file?[b.dataset.file]:[]),label:subject};   // 结构化定位→修改师(服务端拼修改单头、附代行工位 SOUL)
-  EditPopup.open({project:proj,compose:t('修改 ')+subject+'\n'+t('修改意见:'),agent:b.dataset.agent||'',target});   // data-agent=直发指定 Agent(默认修改师)
+  const target={kind:b.dataset.kind||'group_media',id:b.dataset.id||'',ep:b.dataset.ep||(typeof EP!=='undefined'?EP:'')||((subject.match(/\bep\d{2,}\b/)||[''])[0]),files:b.dataset.url?[subject]:(b.dataset.file?[b.dataset.file]:[]),label:subject};   // 结构化定位→主创(服务端拼修改单头、附代行工位 SOUL)
+  EditPopup.open({project:proj,compose:t('修改 ')+subject+'\n'+t('修改意见:'),taskRole:b.dataset.agent||'',target});   // data-agent=指定专业规范
 });
 
 // 🎨 手绘参考图:发起会话→二维码→手机提交线稿后服务端后台生图(线稿为构图底、
@@ -934,7 +934,7 @@ async function openCaption(grp){
       ];
       const cloc=I18N.f('花字 {ep}/{cid}(组 {gid} {s}s–{e}s,位置 {pos},文案「{txt}」;数据 edit/{ep}/captions.json 中 captions id={cid})',
         {ep:EP,cid:c.id||'',gid:c.group_id||grp,s:c.local_start,e:c.local_end,pos:c.position||'',txt:c.text||''});
-      return `<div class="cp-item"><button class="editbtn cp-edit" data-kind="caption" data-id="${esc(c.id||'')}" data-loc="${esc(cloc)}" title="${t('对这条花字提修改意见,发给修改师处理')}">✏️ ${t('修改')}</button><div class="cp-text">${esc(c.text||'')}</div><div class="cp-meta">${rows.join('<br>')}</div></div>`;
+      return `<div class="cp-item"><button class="editbtn cp-edit" data-kind="caption" data-id="${esc(c.id||'')}" data-loc="${esc(cloc)}" title="${t('对这条花字提修改意见,发给主创处理')}">✏️ ${t('修改')}</button><div class="cp-text">${esc(c.text||'')}</div><div class="cp-meta">${rows.join('<br>')}</div></div>`;
     }).join('');
   }catch(e){$('#cp-list').innerHTML='<div class="cp-meta">'+esc(String(e.message||e))+'</div>'}
 }
@@ -1377,7 +1377,7 @@ $('#gs-ok').onclick=async()=>{
 
 // 集行:≤12 集逐集按钮,更多时收成一行下拉(/static/ep-picker.js,2026-09-12)
 function renderEps(episodes){EpPicker.render($('#eps'),episodes,EP,ep=>{EP=ep;load()});const pg=promptGateBox();if(pg)$('#eps').appendChild(pg);$('#eps').appendChild(notesSubmitBtn())}
-/* 🖋 视频提示词签字(H3V,workflow.yaml g7p,2026-10-05):本集全部组的视频提示词写完后总制片建签字单(与控制台签字卡同一条),
+/* 🖋 视频提示词签字(H3V,workflow.yaml g7p,2026-10-05):本集全部组的视频提示词写完后主创建签字单(与控制台签字卡同一条),
    在这里看完各组提示词直接签;签字前本集不出锚点包、不生成组视频(genmedia video 另有 video_prompt_signed 硬校验)。
    DAG 里没有该闸门且没签过的集(改版前已展开的存量集)不显示 */
 function promptGateBox(){
@@ -1395,14 +1395,14 @@ function promptGateBox(){
     el.innerHTML=`✅ ${esc(t('视频提示词已签字'))}${g.signed_at?' · '+esc(g.signed_at):''}${chg.length?` <span class="chg">· ${esc(I18N.f('签字后 {n} 组有改动',{n:chg.length}))}</span>`:''}`;
   }else{
     el.classList.add('idle');
-    el.title=t('等总制片建签字单(本集全部组的视频提示词写完后自动);建好后这里出现「签字确认」按钮。签字前不生成本集组视频');
+    el.title=t('等主创建签字单(本集全部组的视频提示词写完后自动);建好后这里出现「签字确认」按钮。签字前不生成本集组视频');
     el.innerHTML=`${esc(t('视频提示词签字'))} · ${esc(g.state||'pending')}`;
   }
   return el;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('#pgate .signbtn');if(!b||b.disabled||!EP)return;
-  if(b.dataset.answer==='签字'&&!confirm(t('确认签字放行本集视频提示词?签字后总制片开始派本集的锚点包与组视频生成。')))return;
+  if(b.dataset.answer==='签字'&&!confirm(t('确认签字放行本集视频提示词?签字后主创开始本集的锚点包与组视频生成。')))return;
   const proj=$('#project').value.trim()||'demo';
   document.querySelectorAll('#pgate .signbtn').forEach(x=>x.disabled=true);
   try{
@@ -1417,25 +1417,25 @@ document.addEventListener('click',async e=>{
   }
 });
 /* 📨 提交注释(2026-09-26):分集行靠右;本集全部组注释(assets/notes/<ep>/<grp>.json,含组定位:场次/场景/镜号/时长/节拍/prompt 路径)
-   由服务端拼成一张修改单发修改师,派单成功后逐组清空(同「清空保存」,Director's note 句从 video_prompt 移除);无注释时禁用 */
+   由服务端拼成一张修改单发主创,派单成功后逐组清空(同「清空保存」,Director's note 句从 video_prompt 移除);无注释时禁用 */
 function notesSubmitBtn(){
   const n=((LAST_DATA&&LAST_DATA.generation_groups)||[]).filter(g=>(g.user_note||'').trim()).length,b=document.createElement('button');
   b.className='notes-submit editbtn'+(n?' has':'');b.id='notes-submit';b.disabled=!n;
   b.innerHTML=`📨 ${esc(t('提交注释'))}${n?`<span class="st">${n}</span>`:''}`;
-  b.title=n?I18N.f('把本集 {n} 条组注释(含组定位信息)一次性发给修改师处理;提交后清空注释',{n}):t('本集暂无组注释');
+  b.title=n?I18N.f('把本集 {n} 条组注释(含组定位信息)一次性发给主创处理;提交后清空注释',{n}):t('本集暂无组注释');
   b.onclick=submitNotes;
   return b;
 }
 async function submitNotes(){
   const n=((LAST_DATA&&LAST_DATA.generation_groups)||[]).filter(g=>(g.user_note||'').trim()).length;
   if(!n||!EP)return;
-  if(!confirm(I18N.f('把本集 {n} 条组注释一次性发给修改师处理,并清空这些注释?',{n})))return;
+  if(!confirm(I18N.f('把本集 {n} 条组注释一次性发给主创处理,并清空这些注释?',{n})))return;
   const proj=$('#project').value.trim()||'demo',b=$('#notes-submit');if(b)b.disabled=true;
   try{
     const r=await fetch('/api/v1/storyboard/notes/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:proj,ep:EP})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.detail||j.error||r.status);
-    JumpAnchor.toast(I18N.f('✅ 已把 {n} 条组注释发给修改师,注释已清空',{n:j.count??n}));
+    JumpAnchor.toast(I18N.f('✅ 已把 {n} 条组注释发给主创,注释已清空',{n:j.count??n}));
     KEEP_SCROLL=true;load(true);
   }catch(err){JumpAnchor.toast(t('提交失败:')+err.message);if(b)b.disabled=false}
 }
@@ -1504,9 +1504,9 @@ function shotCard(s,grp){
   const loc=I18N.f('分镜 {ep}/{sid}(场次 {sc}{grp};数据 directing/{ep}/shot_list.json 中 shot_id={sid},镜级 prompt assets/prompts/{ep}/{sid}.json)',
     {ep:EP,sid:s.shot_id,sc:s.scene_no||'?',grp:grp?I18N.f(' · 生成组 {g}',{g:grp}):''});
   const imgs=(s.keyframes||[]).map(k=>
-    `<div><img src="${esc(bust(k.url))}" loading="lazy" onclick="zoom(this.src)"><div class="cap" title="${esc(k.name)}"><span class="fn">${esc(k.name)}</span><button class="editbtn" data-url="${esc(k.url)}" title="对这张图提修改意见,发给修改师处理">✏️ 修改</button></div></div>`);
+    `<div><img src="${esc(bust(k.url))}" loading="lazy" onclick="zoom(this.src)"><div class="cap" title="${esc(k.name)}"><span class="fn">${esc(k.name)}</span><button class="editbtn" data-url="${esc(k.url)}" title="对这张图提修改意见,发给主创处理">✏️ 修改</button></div></div>`);
   const vids=(s.clips||[]).map(c=>
-    `<div><video controls preload="metadata" src="${esc(bust(c.url))}"></video><div class="cap" title="${esc(c.name)}"><span class="fn">▶ ${esc(c.name)}</span><button class="editbtn" data-url="${esc(c.url)}" title="对这段视频提修改意见,发给修改师处理">✏️ 修改</button></div></div>`);
+    `<div><video controls preload="metadata" src="${esc(bust(c.url))}"></video><div class="cap" title="${esc(c.name)}"><span class="fn">▶ ${esc(c.name)}</span><button class="editbtn" data-url="${esc(c.url)}" title="对这段视频提修改意见,发给主创处理">✏️ 修改</button></div></div>`);
   const chars=(s.characters||[]).join('、');
   const cres=(s.creatures||[]).join('、');
   // 分镜背景图(2026-09-09):directing/<ep>/shot_plates.json 关联到本镜的背景图,全部显示、宽 100px、点击放大
@@ -1529,7 +1529,7 @@ function shotCard(s,grp){
     const upTip=!up||up.state!=='interpolated'?'':(up.reason?I18N.f('放大没成,沿用插值格:{r}',{r:up.reason}):t('还没放大,生成视频前会自动放大'));
     const how=(p.manual_needed?how0+' · ⚠ '+t('待手动补图'):p.fill_pending?how0+' · ⚠ '+t('待画板补图'):how0)+upTxt;
     const tip=[role,how,p.key||'',upTip].filter(Boolean).join(' · ');
-    // ✏️ 修改:带上镜号/起止/文件/库 key 与修订命令,发给修改师处理这张背景图的问题(2026-09-26:以当前图为参考按意见新出一张替换本镜,原图不动;
+    // ✏️ 修改:带上镜号/起止/文件/库 key 与修订命令,发给主创处理这张背景图的问题(2026-09-26:以当前图为参考按意见新出一张替换本镜,原图不动;
     // 不再给 render_shot_plates --force——那是按机位重新决策,用户的意见进不去)
     const loc=I18N.f('分镜背景图 {ep}/{sid}({role};文件 {file};库 key {key};修订命令 python code/revise_shot_plate.py --project {proj} --ep {ep} --shot {sid} --role {r} --change "<英文修改要求>":以当前图为参考按意见新出一张并替换本镜该背景图,原图不动)',
       {ep:EP,sid:s.shot_id,role,r:p.role||'start',file:p.file||'',key:p.key||'',proj:$('#project').value.trim()||'demo'});
@@ -1537,7 +1537,7 @@ function shotCard(s,grp){
     const sid=p.scene_id||((p.file||'').match(/assets\/concepts\/scenes\/([^/]+)\/plates\//)||[])[1]||'';
     const label=`${esc(role)} · ${esc(how)}`;
     const lab=sid&&p.key?`<a class="pl-link" href="/preview/scenes?project=${encodeURIComponent($('#project').value.trim()||'demo')}&id=${encodeURIComponent(sid)}#plate=${encodeURIComponent(p.key)}" title="${esc(t('在场景预览中查看这张背景图'))} · ${esc(sid)} · ${esc(p.key)}">${label}</a>`:label;
-    return `<div title="${esc(tip)}"><img src="${esc(bust(p.url))}" loading="lazy" onclick="zoom(this.src)" alt="${esc(tip)}"><div class="pl">${lab}</div><div class="pl"><button class="editbtn plswap" data-shot="${esc(s.shot_id)}" data-role="${esc(p.role||'start')}" data-key="${esc(p.key||'')}" title="${esc(t('从本场景的背景图库里另选一张,替换这张分镜背景图(改集索引并同步本组 prompt 参考图)'))}">🔁 ${esc(t('换图'))}</button> <button class="editbtn" data-kind="shot_plate" data-id="${esc(s.shot_id)}" data-file="${esc(p.file||'')}" data-loc="${esc(loc)}" title="${esc(t('对这张分镜背景图提修改意见,发给修改师处理:以这张图为参考按意见新出一张替换本镜背景图,原图不动'))}">✏️ ${esc(t('修改'))}</button></div></div>`;
+    return `<div title="${esc(tip)}"><img src="${esc(bust(p.url))}" loading="lazy" onclick="zoom(this.src)" alt="${esc(tip)}"><div class="pl">${lab}</div><div class="pl"><button class="editbtn plswap" data-shot="${esc(s.shot_id)}" data-role="${esc(p.role||'start')}" data-key="${esc(p.key||'')}" title="${esc(t('从本场景的背景图库里另选一张,替换这张分镜背景图(改集索引并同步本组 prompt 参考图)'))}">🔁 ${esc(t('换图'))}</button> <button class="editbtn" data-kind="shot_plate" data-id="${esc(s.shot_id)}" data-file="${esc(p.file||'')}" data-loc="${esc(loc)}" title="${esc(t('对这张分镜背景图提修改意见,发给主创处理:以这张图为参考按意见新出一张替换本镜背景图,原图不动'))}">✏️ ${esc(t('修改'))}</button></div></div>`;
   });
   return `<div class="shot" id="a-s-${aid(s.shot_id)}">
     ${imgs.length?`<div class="media">${imgs.join('')}</div>`:''}
@@ -1547,7 +1547,7 @@ function shotCard(s,grp){
         ${s.size?`<span class="tag">${esc(s.size)}</span>`:''}
         ${chars?`<span class="tag">${esc(chars)}</span>`:''}
         ${cres?`<span class="tag" title="${esc(t('本镜出场生物(creatures)'))}">🐎 ${esc(cres)}</span>`:''}
-        <button class="editbtn" data-kind="shot" data-id="${esc(s.shot_id)}" data-loc="${esc(loc)}" title="对这个分镜提修改意见,发给修改师处理">✏️ 修改</button>${
+        <button class="editbtn" data-kind="shot" data-id="${esc(s.shot_id)}" data-loc="${esc(loc)}" title="对这个分镜提修改意见,发给主创处理">✏️ 修改</button>${
           JumpAnchor.group([
             s.board_key?JumpAnchor.link('board',$('#project').value.trim()||'demo',EP,'shot',s.board_key):''])}</div>
       <div class="content">${esc(s.content||'')}</div>
@@ -1837,7 +1837,7 @@ function transCard(tr){
       <button class="editbtn trbtn" data-act="reject" data-bid="${esc(tr.id)}" title="${t('裁定保持硬切(原有导演设计则恢复)')}">⏭ ${t('保持硬切')}</button>
       ${editable?`<button class="editbtn trbtn" data-act="edit" data-bid="${esc(tr.id)}" title="${t('改字卡 / 叠字幕文字')}">✎ ${t('改字')}</button>`:''}
       <button class="editbtn trbtn" data-act="preview" data-bid="${esc(tr.id)}" title="${t('渲染边界预览小片:前组尾 2s + 过场 + 本组首 2s,与成片同一滤镜链(约 10–40 秒)')}">▶ ${t('出预览')}</button>
-      <button class="editbtn" data-kind="transition" data-id="${esc(tr.id)}" data-loc="${esc(loc)}" title="${t('对这处过场提修改意见,发给修改师处理')}">✏️ ${t('修改')}</button>
+      <button class="editbtn" data-kind="transition" data-id="${esc(tr.id)}" data-loc="${esc(loc)}" title="${t('对这处过场提修改意见,发给主创处理')}">✏️ ${t('修改')}</button>
       <span class="tredit" style="display:none" data-bid="${esc(tr.id)}">${[0,1,2].map(i=>`<input placeholder="${esc(I18N.f('第 {n} 行',{n:i+1}))}" value="${esc(cardLines[i]||'')}">`).join('')}<button class="editbtn trbtn" data-act="save-lines" data-bid="${esc(tr.id)}">💾</button><button class="editbtn trbtn" data-act="cancel-edit" data-bid="${esc(tr.id)}">✕</button></span>
       <span class="trmsg" style="color:var(--dim);font-size:11.5px"></span>
     </div>${fb}
@@ -2015,17 +2015,17 @@ function groupCard(g,inner){
       <div class="cap" title="${esc(refTip(k))}"><span class="fn">📎 [Image ${esc(k.idx)}] ${esc(k.name)}</span></div></div>`
     :`<div><img src="${esc(bust(k.url))}" loading="lazy" onclick="zoom(this.src)">
       <div class="cap" title="${esc(refTip(k))}">${refFn('📎',k)}${avMark(k.ref)}
-      <button class="editbtn" data-url="${esc(k.url)}" title="对这张参考图提修改意见,发给修改师处理">✏️ 修改</button></div></div>`);
+      <button class="editbtn" data-url="${esc(k.url)}" title="对这张参考图提修改意见,发给主创处理">✏️ 修改</button></div></div>`);
   const anchors=(g.anchors||[]).map(k=>
-    `<div><img src="${esc(bust(k.url))}" loading="lazy" onclick="zoom(this.src)"><div class="cap" title="${esc(k.name)}"><span class="fn">${esc(k.name)}</span><button class="editbtn" data-url="${esc(k.url)}" title="对这张锚点图提修改意见,发给修改师处理">✏️ 修改</button></div></div>`);
+    `<div><img src="${esc(bust(k.url))}" loading="lazy" onclick="zoom(this.src)"><div class="cap" title="${esc(k.name)}"><span class="fn">${esc(k.name)}</span><button class="editbtn" data-url="${esc(k.url)}" title="对这张锚点图提修改意见,发给主创处理">✏️ 修改</button></div></div>`);
   const vids=(g.clips||[]).map(c=>
-    `<div><video controls preload="metadata" src="${esc(bust(c.url))}"></video><div class="cap" title="${esc(c.name)}"><span class="fn">▶ ${esc(c.name)}</span><button class="editbtn" data-url="${esc(c.url)}" title="对这段组视频提修改意见,发给修改师处理">✏️ 修改</button></div></div>`);
+    `<div><video controls preload="metadata" src="${esc(bust(c.url))}"></video><div class="cap" title="${esc(c.name)}"><span class="fn">▶ ${esc(c.name)}</span><button class="editbtn" data-url="${esc(c.url)}" title="对这段组视频提修改意见,发给主创处理">✏️ 修改</button></div></div>`);
   // 花字版(2026-09-27):本组有花字版视频时只显示花字版、原版隐藏(花字版=原版叠花字,同屏双显只会重复);
   // 「✏️ 修改」仍指向同名原版组视频,修改意见落到源片而非叠字产物
   const stem=n=>String(n||'').split('/').pop().replace(/\.[^.]+$/,'');
   const capvids=(g.caption_clips||[]).map(c=>{
     const src=(g.clips||[]).find(v=>stem(v.name)===stem(c.name))||(g.clips||[])[0];
-    return `<div><video controls preload="metadata" src="${esc(bust(c.url))}"></video><div class="cap" title="${esc(c.name)}"><span class="fn">✨ ${t('花字版')} ${esc(c.name)}</span>${src?`<button class="editbtn" data-url="${esc(src.url)}" title="对这段组视频提修改意见,发给修改师处理">✏️ 修改</button>`:''}</div></div>`;});
+    return `<div><video controls preload="metadata" src="${esc(bust(c.url))}"></video><div class="cap" title="${esc(c.name)}"><span class="fn">✨ ${t('花字版')} ${esc(c.name)}</span>${src?`<button class="editbtn" data-url="${esc(src.url)}" title="对这段组视频提修改意见,发给主创处理">✏️ 修改</button>`:''}</div></div>`;});
   const bounds=(g.boundaries_s||[]).length?`<div class="blabel">${t('✂ 切变边界:')}${g.boundaries_s.map(x=>(+x).toFixed(1)+'s').join(' / ')}</div>`:'';
   // 左栏参考图(锚点 → 流水线 refs → 用户 refs → 线稿)| 右栏输出的组视频(有花字版则只显示花字版 + 切变边界),同 .gshots 左右排版
   const refsHtml=[anchors,prefs,urefs,sketches].filter(a=>a.length).map(a=>`<div class="anchors">${a.join('')}</div>`).join('');
@@ -2046,7 +2046,7 @@ function groupCard(g,inner){
       <button class="editbtn refpickbtn" data-grp="${esc(g.group_id)}" title="从人物/场景/道具资产选图,加入本组参考图"${g.refs_blocked?' style="color:var(--yellow);border-color:var(--yellow)"':''}>🖼 图片${nRefsHead?`<span> ${nRefsHead}</span>`:''}</button>
       <button class="editbtn vrefbtn" data-grp="${esc(g.group_id)}" title="查看/播放/删除/上传本组参考视频(video_refs,[Video N] 编号与 prompt 正文同号),并核对总时长是否超过本组生效模型上限"${g.vrefs_blocked?' style="color:var(--yellow);border-color:var(--yellow)"':''}>🎬 视频${(g.video_refs||[]).length?`<span> ${g.video_refs.length}</span>`:''}</button>
       <button class="editbtn capbtn" data-grp="${esc(g.group_id)}" title="查看本组花字设计(文案/字体/动画/音效)">✨ 花字${g.caption_count?`<span> ${g.caption_count}</span>`:''}</button>
-      <button class="editbtn" data-kind="group" data-id="${esc(g.group_id)}" data-loc="${esc(gloc)}" title="对这个生成组提修改意见,发给修改师处理">✏️ 修改</button>
+      <button class="editbtn" data-kind="group" data-id="${esc(g.group_id)}" data-loc="${esc(gloc)}" title="对这个生成组提修改意见,发给主创处理">✏️ 修改</button>
       <button class="editbtn gnotebtn" data-grp="${esc(g.group_id)}" title="给本组写导演注释,注入 prompt 随重出生效">📝 注释</button></div>
     ${(chars||cosChips||creChips)?`<div class="gcast">${chars?`<span class="tag">${chars}</span>`:''}${cosChips}${creChips}</div>`:''}
     ${lightHtml(g)}
@@ -2066,7 +2066,7 @@ let WB_INVALIDATE=true;
 // 关闭时组卡不渲染右侧白模面板、不挂载 3D,分镜信息单栏铺满
 let WB_ON=true;
 /* ---------- 白模样片(2026-09-11):整集摄影机视角白模视频 + 对白/旁白字幕,assets/whitebox/<ep>/<ep>-camera.mp4 ----------
-   与视频预览页同一板块(共用 /static/whitebox-reel.js):按钮派单给白模调度 Agent 跑宿主 CLI code/concat_whitebox.py,
+   与视频预览页同一板块(共用 /static/whitebox-reel.js):按钮交给主创跑宿主 CLI code/concat_whitebox.py,
    轮询运行结束后只重拉本集数据刷新本块(不整页重绘);运行中状态跨页保留。 */
 const WBREEL_POLLING=new Set();
 // 样片元数据到了按实际宽高校正(清单没记宽高的旧样片靠这一步判竖屏)
@@ -2077,8 +2077,8 @@ function wbReelHtml(w,ep){
   const sub=w.subtitles||{},vw=+w.width||0,vh=+w.height||0;
   const meta=w.exists?I18N.f('{d}s · {n} 组 · 字幕 {s} 条',{d:Math.round(w.duration_s||0),n:w.groups??'—',s:sub.cues||0}):t('尚未生成');
   const ready=`${w.groups_ready||0}/${w.groups_total||0}`;
-  let h=`<div class="doc closed wbreel"><h3 onclick="if(!event.target.closest('button'))this.parentNode.classList.toggle('closed')">🧊 ${esc(t('白模样片'))} <span class="meta">${esc(meta)} · ${esc(I18N.f('分镜组白模视频 {ready} 组就绪',{ready}))}${w.subtitle_cues?' · '+esc(I18N.f('可烧字幕 {n} 条',{n:w.subtitle_cues})):''}</span><span class="tail">${WhiteboxReel.statusHtml(w,run)}<button class="wbreelbtn" ${run?'disabled':''} title="${esc(t('把本集各组白模摄影机视角视频按组序拼成整集样片并烧入对白/旁白字幕;派单给白模调度 Agent 用宿主 CLI 生成。H3W 签字前也可以出:缺失或已过期的组先渲染预览版(本机渲染,不算正式导出)'))}">🔄 ${esc(t('重新生成白模样片'))}</button></span></h3>`;
-  h+=`<div class="body">${w.exists?`<video class="reelvid${vw&&vh>vw?' tall':''}" controls preload="metadata" onloadedmetadata="reelFit(this)" src="${esc(w.url)}"${vw&&vh?` style="aspect-ratio:${vw}/${vh}"`:''}></video><div style="color:var(--dim);font-size:12px;margin-top:6px">${esc(w.path||'')} · ${WhiteboxReel.metaList(w).map(esc).join(' · ')}</div>`:`<div style="color:var(--dim);font-size:13px">${esc(I18N.f('该集还没有白模样片(assets/whitebox/{ep}/{ep}-camera.mp4),点「重新生成白模样片」派单给白模调度 Agent 生成',{ep}))}</div>`}</div></div>`;
+  let h=`<div class="doc closed wbreel"><h3 onclick="if(!event.target.closest('button'))this.parentNode.classList.toggle('closed')">🧊 ${esc(t('白模样片'))} <span class="meta">${esc(meta)} · ${esc(I18N.f('分镜组白模视频 {ready} 组就绪',{ready}))}${w.subtitle_cues?' · '+esc(I18N.f('可烧字幕 {n} 条',{n:w.subtitle_cues})):''}</span><span class="tail">${WhiteboxReel.statusHtml(w,run)}<button class="wbreelbtn" ${run?'disabled':''} title="${esc(t('把本集各组白模摄影机视角视频按组序拼成整集样片并烧入对白/旁白字幕;交给主创用宿主 CLI 生成。H3W 签字前也可以出:缺失或已过期的组先渲染预览版(本机渲染,不算正式导出)'))}">🔄 ${esc(t('重新生成白模样片'))}</button></span></h3>`;
+  h+=`<div class="body">${w.exists?`<video class="reelvid${vw&&vh>vw?' tall':''}" controls preload="metadata" onloadedmetadata="reelFit(this)" src="${esc(w.url)}"${vw&&vh?` style="aspect-ratio:${vw}/${vh}"`:''}></video><div style="color:var(--dim);font-size:12px;margin-top:6px">${esc(w.path||'')} · ${WhiteboxReel.metaList(w).map(esc).join(' · ')}</div>`:`<div style="color:var(--dim);font-size:13px">${esc(I18N.f('该集还没有白模样片(assets/whitebox/{ep}/{ep}-camera.mp4),点「重新生成白模样片」交给主创生成',{ep}))}</div>`}</div></div>`;
   if(run)pollWbReel(run,proj,ep);
   return h;
 }
@@ -2194,8 +2194,8 @@ function render(d){
     `<div class="narr">🎙 <span class="nid">${esc(n.id)}</span>${esc(n.text)}<span class="nest">≈${n.est_s}s · ${t('旁白(后期轨,起于本镜位、riding over 后续镜)')} · ${n.pinned
       ?t('挂点定稿:')+esc(n.pinned.anchor_group||'')+(n.pinned.window_s?esc(I18N.f(' 窗口{w}s',{w:n.pinned.window_s})):'')
       :esc(I18N.f('⚠ 场景级锚({a}),挂点未定稿,按 beat 首镜近似显示',{a:n.anchor}))}</span>
-     <button class="editbtn" data-kind="narration" data-id="${esc(n.id)}" data-loc="${esc(I18N.f('旁白 {ep}/{id}(anchor: {a};数据 story/episodes/{ep}/narration.md 条目 {id})',{ep:EP,id:n.id,a:n.anchor}))}" title="对这条旁白提修改意见,发给修改师处理">✏️ 修改</button>${
-      n.audio?`<span class="aud"><audio controls preload="none" src="${esc(bust(n.audio))}"></audio><button class="editbtn" data-kind="narration_audio" data-id="${esc(n.id)}" data-url="${esc(n.audio)}" title="对这段旁白配音提修改意见,发给修改师处理">✏️ 修改</button></span>`:''}</div>`).join('');
+     <button class="editbtn" data-kind="narration" data-id="${esc(n.id)}" data-loc="${esc(I18N.f('旁白 {ep}/{id}(anchor: {a};数据 story/episodes/{ep}/narration.md 条目 {id})',{ep:EP,id:n.id,a:n.anchor}))}" title="对这条旁白提修改意见,发给主创处理">✏️ 修改</button>${
+      n.audio?`<span class="aud"><audio controls preload="none" src="${esc(bust(n.audio))}"></audio><button class="editbtn" data-kind="narration_audio" data-id="${esc(n.id)}" data-url="${esc(n.audio)}" title="对这段旁白配音提修改意见,发给主创处理">✏️ 修改</button></span>`:''}</div>`).join('');
   // 配乐 cue 对位:covers_groups 首组的首镜 → beat_ref 首个命中镜 → scene 中 SCN-xxxx 匹配场景首镜 → 集首
   const musByShot={},musTop=[];
   (d.bgm_cues||[]).forEach(c=>{
@@ -2220,7 +2220,7 @@ function render(d){
     `<div class="mus">🎵 <span class="mid">${esc(c.cue_id)}</span>${esc(c.mood||'')}<span class="mest">${
        c.in_s!=null&&c.out_s!=null?esc(c.in_s+'s–'+c.out_s+'s')+' · ':''}${
        top?t('⚠ 未对位到分镜,按 cue_sheet 顺序显示在集首'):t('BGM(后期配乐轨,起于本镜位)')}${c.loop_fill?' · loop':''}</span>
-     <button class="editbtn" data-kind="bgm" data-id="${esc(c.cue_id)}" data-loc="${esc(I18N.f('配乐 {ep}/{cid}(scene: {sc};数据 assets/audio/bgm/{ep}/cue_sheet.json 条目 {cid})',{ep:EP,cid:c.cue_id,sc:c.scene||''}))}" title="${t('对这条配乐提修改意见,发给修改师处理')}">✏️ 修改</button>${
+     <button class="editbtn" data-kind="bgm" data-id="${esc(c.cue_id)}" data-loc="${esc(I18N.f('配乐 {ep}/{cid}(scene: {sc};数据 assets/audio/bgm/{ep}/cue_sheet.json 条目 {cid})',{ep:EP,cid:c.cue_id,sc:c.scene||''}))}" title="${t('对这条配乐提修改意见,发给主创处理')}">✏️ 修改</button>${
       c.audio?`<span class="aud"><audio controls preload="none" src="${esc(bust(c.audio))}"></audio></span>`:`<span class="mest">${t('(音频未生成)')}</span>`}</div>`).join('');
   if(musTop.length)h+=musBlock(musTop,true);
   NAV=[];

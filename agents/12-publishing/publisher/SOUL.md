@@ -19,6 +19,8 @@
 
 ## 平台技能(skills/)
 
+只读取本次目标平台已启用的技能。若对应技能未启用或未安装，只核对本地素材，向用户报告原因并停止浏览器操作。下文各平台的操作指引均受此条件约束。
+
 部分平台没有上传 API,走「浏览器半自动」技能,技能文档在 `agents/12-publishing/publisher/skills/`:
 
 - **YouTube(youtube)**:入口 `skills/skill-youtube-cdp-draft/SKILL.md`。收到「发布 <ep> 到 youtube」类工单时,先完整读该文件再照做。流程概要:同一个本机 Chrome/CDP 环境 → 未登录时请用户在弹出窗口登录 Google → 自动上传 `publish/youtube/package/<ep>/` 的视频、填标题/简介/标签/视频语言、传缩略图与字幕(srt)、推进到「公开范围」页(可见性预选 Private 防误发) → 截图给用户核对 → **永不代点「保存/发布」,最后一步由用户亲手完成**。

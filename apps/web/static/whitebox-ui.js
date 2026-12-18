@@ -68,7 +68,7 @@ async function mount(host,project,scene,group=null,ep='') {
   // 剧情道具覆盖(2026-11-05,prop_coverage.messages,服务端文案)与编译 warnings 同列;它不进 warnings 是为了不改视频指纹
   // 串珠提醒(2026-11-08,shape_hints:同名几何体首尾相接拼连续物体)同理不进 warnings
   const checkLines=[...(group?.review_errors||[]),...(group?.warnings||scene.warnings),...(group?.prop_coverage?.messages||[]),...(group?.shape_hints||[])];
-  host.innerHTML=`<div class="wb-toolbar"><div class="wb-heading"><strong>${esc(t('3D 白模'))} · ${esc(scene.scene_id)}${group?' / '+esc(group.group_id):''}</strong>${group?`<button class="editbtn wb-edit" data-loc="${esc(editLocation)}" data-agent="07-directing/whitebox-staging" title="${esc(t('对这组3D白模提修改意见，直接发消息给白模调度 Agent'))}">${esc(t('✏️ 编辑'))}</button>`:''}</div><div class="wb-statuswrap"><button type="button" class="wb-statusbtn" aria-expanded="false" title="${esc(t('查看场景模型 / 调度计划 / 预览文件 / 参考视频的文件状态'))}">${esc(t('状态'))}</button><div class="wb-statuspop" role="status">${statusItems.map(item=>`<span>${esc(item)}</span>`).join('')}${!scene.artifact_status||(group&&!group.artifact_status)?`<span class="wb-statusnote">${esc(t('文件状态未知，请重启服务后刷新。'))}</span>`:''}</div></div><select aria-label="${esc(t('空间视角'))}"><option value="overview" selected>${esc(t('旋转视角'))}</option><option value="top">${esc(t('俯视图'))}</option><option value="real">${esc(t('实景图'))}</option></select></div>
+  host.innerHTML=`<div class="wb-toolbar"><div class="wb-heading"><strong>${esc(t('3D 白模'))} · ${esc(scene.scene_id)}${group?' / '+esc(group.group_id):''}</strong>${group?`<button class="editbtn wb-edit" data-loc="${esc(editLocation)}" data-agent="07-directing/whitebox-staging" title="${esc(t('对这组3D白模提修改意见，直接发消息给主创'))}">${esc(t('✏️ 编辑'))}</button>`:''}</div><div class="wb-statuswrap"><button type="button" class="wb-statusbtn" aria-expanded="false" title="${esc(t('查看场景模型 / 调度计划 / 预览文件 / 参考视频的文件状态'))}">${esc(t('状态'))}</button><div class="wb-statuspop" role="status">${statusItems.map(item=>`<span>${esc(item)}</span>`).join('')}${!scene.artifact_status||(group&&!group.artifact_status)?`<span class="wb-statusnote">${esc(t('文件状态未知，请重启服务后刷新。'))}</span>`:''}</div></div><select aria-label="${esc(t('空间视角'))}"><option value="overview" selected>${esc(t('旋转视角'))}</option><option value="top">${esc(t('俯视图'))}</option><option value="real">${esc(t('实景图'))}</option></select></div>
     <div class="wb-status">${esc(t('{width} × {depth} m · 高 {height} m · 网格 1 m · 画幅 {aspect}',{width:scene.dimensions_m[0],depth:scene.dimensions_m[2],height:scene.dimensions_m[1],aspect:format.aspect_ratio}))} · ${esc(t(scene.inferred?'推断尺寸':'已标定尺寸'))} · ${esc(t('切换旋转视角后拖动=转头、滚轮=前进；点画面后 W/S 前后 · A/D 左右 · Q/E 升降 · Shift 加速'))}</div>
     <div class="wb-views"><figure><canvas class="wb-space" aria-label="${esc(t('场景白模'))}"></canvas><figcaption>${esc(t('空间与摄像机位置'))}</figcaption></figure>${group?`<figure><canvas class="wb-camera" aria-label="${esc(t('摄像机白模'))}"></canvas><figcaption>${esc(t('摄像机视角'))}</figcaption></figure>`:''}</div>
     ${group?`<div class="wb-transport"><button class="wb-play">${esc(t('播放'))}</button><input type="range" aria-label="${esc(t('白模时间'))}" min="0" max="${group.duration_s}" step="0.01" value="0"><span class="wb-time"></span></div><div class="wb-cast" data-no-i18n>${[...group.actors,...(group.extras||[])].map(a=>`<span><i class="wb-color" style="background:${esc(a.color)}"></i>${esc(a.label)} (${esc(a.id)}) · ${a.size_m[1]} m</span>`).join('')}</div>`:''}
@@ -202,7 +202,7 @@ async function buildGroup(host,project,ep){
     host.className='wb-panel wb-host wb-unplanned';host.style.minHeight='';
     host.innerHTML=`<div class="wb-heading"><strong>${esc(t('3D 白模'))} · ${esc(scene.scene_id)} / ${esc(gid)}</strong></div>
       <div class="wb-unplanned-msg">${esc(t('本组尚未白模调度，当前没有可审看的白模。'))}</div>
-      <div class="wb-unplanned-hint">${esc(t('白模调度 Agent 完成本集工单后这里会显示正式白模；在此之前无需对白模提修改意见。'))}</div>
+      <div class="wb-unplanned-hint">${esc(t('主创完成本集工单后这里会显示正式白模；在此之前无需对白模提修改意见。'))}</div>
       <div><button type="button" class="editbtn wb-draft-open" title="${esc(t('系统按分镜与动线自动推断的粗略白模，机位、走位、朝向多为估计值，不是白模调度的交付物'))}">${esc(t('查看自动推断草稿（仅供参考，不接受修改）'))}</button></div>`;
     host.querySelector('.wb-draft-open').onclick=()=>{host.dataset.wbDraftOpen='1';retryGroup(host);};
     return st;
@@ -220,7 +220,7 @@ async function buildGroup(host,project,ep){
   const draftTag=esc(t('自动推断草稿'));
   // 机位审查失效(2026-11-05):组照常显示,横幅说明不能导出、需复核,下面列出失效镜头与原因(服务端文案)
   const review=(group.review_errors||[]).length?`<div class="wb-draft-banner wb-review-banner">${esc(t('机位审查未通过：本组白模可以查看，但不能导出；需白模调度复核取景后重打审查指纹。'))}<div data-no-i18n>${group.review_errors.map(e=>esc(wbMessage(e))).join('<br>')}</div></div>`:'';
-  host.innerHTML=`${draft?`<div class="wb-draft-banner">${esc(t('自动推断草稿：本组未经白模调度，以下画面由系统按分镜与动线粗略推断，仅供参考；修改入口在白模调度完成后开放。'))}</div>`:''}${review}<div class="wb-toolbar"><div class="wb-heading"><strong>${esc(t('3D 白模'))} · ${esc(scene.scene_id)} / ${esc(gid)}</strong>${draft?'':`<button class="editbtn wb-edit" data-loc="${esc(editLocation)}" data-agent="07-directing/whitebox-staging" title="${esc(t('对这组3D白模提修改意见，直接发消息给白模调度 Agent'))}">${esc(t('✏️ 编辑'))}</button><a class="editbtn wb-director" href="/preview/director?project=${encodeURIComponent(project)}&ep=${encodeURIComponent(ep)}&grp=${encodeURIComponent(gid)}" title="${esc(t('到导演台:大视窗看白模,逐对象写修改注释,批量提交并按版本 A|B 比对'))}">${esc(t('📺 导演台'))}</a>`}</div><div class="wb-statuswrap"><button type="button" class="wb-statusbtn" aria-expanded="false" title="${esc(t('查看场景模型 / 调度计划 / 预览文件 / 参考视频的文件状态'))}">${esc(t('状态'))}</button><div class="wb-statuspop" role="status">${statusItems.map(item=>`<span>${esc(item)}</span>`).join('')}${!scene.artifact_status||!group.artifact_status?`<span class="wb-statusnote">${esc(t('文件状态未知，请重启服务后刷新。'))}</span>`:''}</div></div></div>
+  host.innerHTML=`${draft?`<div class="wb-draft-banner">${esc(t('自动推断草稿：本组未经白模调度，以下画面由系统按分镜与动线粗略推断，仅供参考；修改入口在白模调度完成后开放。'))}</div>`:''}${review}<div class="wb-toolbar"><div class="wb-heading"><strong>${esc(t('3D 白模'))} · ${esc(scene.scene_id)} / ${esc(gid)}</strong>${draft?'':`<button class="editbtn wb-edit" data-loc="${esc(editLocation)}" data-agent="07-directing/whitebox-staging" title="${esc(t('对这组3D白模提修改意见，直接发消息给主创'))}">${esc(t('✏️ 编辑'))}</button><a class="editbtn wb-director" href="/preview/director?project=${encodeURIComponent(project)}&ep=${encodeURIComponent(ep)}&grp=${encodeURIComponent(gid)}" title="${esc(t('到导演台:大视窗看白模,逐对象写修改注释,批量提交并按版本 A|B 比对'))}">${esc(t('📺 导演台'))}</a>`}</div><div class="wb-statuswrap"><button type="button" class="wb-statusbtn" aria-expanded="false" title="${esc(t('查看场景模型 / 调度计划 / 预览文件 / 参考视频的文件状态'))}">${esc(t('状态'))}</button><div class="wb-statuspop" role="status">${statusItems.map(item=>`<span>${esc(item)}</span>`).join('')}${!scene.artifact_status||!group.artifact_status?`<span class="wb-statusnote">${esc(t('文件状态未知，请重启服务后刷新。'))}</span>`:''}</div></div></div>
     <div class="wb-transport"><button class="wb-play">${esc(t('播放'))}</button><input type="range" aria-label="${esc(t('白模时间'))}" min="0" max="${group.duration_s}" step="0.01" value="0"><span class="wb-time"></span></div>
     <figure data-draft="${draftTag}"><canvas class="wb-camera" aria-label="${esc(t('摄像机白模'))}"></canvas><figcaption>${esc(t('摄像机视角'))}</figcaption></figure>
     <figure data-draft="${draftTag}"><canvas class="wb-space" aria-label="${esc(t('场景白模'))}"></canvas><figcaption><span>${esc(t('空间与摄像机位置'))}</span>${scene.layout_top?`<select aria-label="${esc(t('空间视角'))}"><option value="overview" selected>${esc(t('旋转视角'))}</option><option value="real">${esc(t('场景俯视图'))}</option></select>`:''}</figcaption></figure>
@@ -265,10 +265,10 @@ export async function seekShot(gid,shotId){
   return true;
 }
 
-// ---- 待决项(docs/whitebox.md「待决项与用户裁决」,2026-09-09):白模调度 Agent 拿不准的取舍列在组面板,
+// ---- 待决项(docs/whitebox.md「待决项与用户裁决」,2026-09-09):主创拿不准的取舍列在组面板,
 // 用户「▶ 看现场」跳到对应时刻后点选项;答复写 directing/<ep>/whitebox/decisions.json,
 // 「应用决定并重编译」派单给 whitebox-staging 套用;「自定义…」与面板「✏️ 编辑」走预览页 ✏️ 修改同款编辑浮窗(edit-popup.js)通道,
-// 但带 data-agent 直发 07-directing/whitebox-staging(2026-09-09 起不再经总制片) ----
+// data-agent 标识 07-directing/whitebox-staging 专业规范 ----
 const kindLabel=k=>({facing:t('朝向'),occlusion:t('遮挡'),timing:t('时长'),presence:t('进退场'),source_conflict:t('设定冲突'),model_gap:t('模型缺口'),missing_info:t('缺信息'),continuity:t('连续性')})[k]||t('其他');
 function renderIssues(st){
   const box=st.issues;if(!box)return;
@@ -284,7 +284,7 @@ function renderIssues(st){
     const chosen=i.decision?.choice;
     const opts=[...i.options.map(o=>`<button type="button" class="wb-opt${chosen===o.id?' on':''}${i.recommended===o.id?' rec':''}" data-issue="${esc(i.issue_id)}" data-choice="${esc(o.id)}" title="${esc([o.consequence,o.cost].filter(Boolean).join(' · '))}">${esc(o.id)}. ${esc(o.label)}${i.recommended===o.id?' <em>'+esc(t('推荐方案'))+'</em>':''}</button>`),
       i.provisional&&!i.options.some(o=>o.id==='provisional')?`<button type="button" class="wb-opt${chosen==='provisional'?' on':''}" data-issue="${esc(i.issue_id)}" data-choice="provisional">${esc(t('默认取舍'))}</button>`:'',
-      `<button type="button" class="editbtn wb-custom" data-loc="${esc(t('白模待决项 {marker} {question} 我的决定:',{marker:`[whitebox-issue:${st.project}/${st.ep}/${st.group.group_id}/${i.issue_id}]`,question:i.question}))}" data-agent="07-directing/whitebox-staging" title="${esc(t('对这条白模待决项给出自定义决定,直接发消息给白模调度 Agent'))}">${esc(t('自定义…'))}</button>`].join('');
+      `<button type="button" class="editbtn wb-custom" data-loc="${esc(t('白模待决项 {marker} {question} 我的决定:',{marker:`[whitebox-issue:${st.project}/${st.ep}/${st.group.group_id}/${i.issue_id}]`,question:i.question}))}" data-agent="07-directing/whitebox-staging" title="${esc(t('对这条白模待决项给出自定义决定,直接发消息给主创'))}">${esc(t('自定义…'))}</button>`].join('');
     let state='';
     if(i.status==='applied')state=`<div class="wb-issue-state ok">✅ ${esc(t('已套用'))}${i.applied?.choice?' · '+esc(i.applied.choice):''}</div>`;
     else if(i.status==='decided')state=`<div class="wb-issue-state ok">☑ ${esc(t('已选「{choice}」· {by}',{choice:i.decision.choice,by:i.decision.by||''}))}${i.decision.note?' · '+esc(i.decision.note):''}</div>`;
@@ -327,8 +327,8 @@ async function applyDecisions(st,button){
   button.disabled=true;
   const msg=button.parentElement.querySelector('.wb-apply-msg');
   try{
-    const r=await json('/api/v1/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agent:'07-directing/whitebox-staging',message,project:proj,source:'user'})});
-    msg.textContent=t('已派单给白模调度 Agent(运行 {run}),套用后刷新本页',{run:r.run_id||'?'});
+    const r=await json('/api/v1/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task_role:'07-directing/whitebox-staging',message,project:proj,source:'user'})});
+    msg.textContent=t('已提交给主创(运行 {run}),套用后刷新本页',{run:r.run_id||'?'});
     episodeCache=null;
   }catch(e){button.disabled=false;msg.textContent=t('派单失败:{e}',{e:wbMessage(e.message)});}
 }

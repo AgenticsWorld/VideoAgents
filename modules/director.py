@@ -36,13 +36,13 @@ LEDGER_REL = DIR_REL + "/notes.json"
 OVERRIDES_REL = DIR_REL + "/overrides.json"
 OVERRIDE_KINDS = ("actors", "extras", "props", "cameras")
 AGENT_ID = "07-directing/whitebox-staging"
-# 部门路由(v3):注释可发给不同工位;白模调度是默认,也是唯一会带待决项与覆盖层、并按编译指纹回收版本的路由
+# 旧台账键保留为任务类型。白模调度批次负责待决项、覆盖层和按编译指纹回收版本。
 ROUTES = {
     "07-directing/whitebox-staging": "白模调度",
     "05-scenes/scene-modeling": "场景建模",
     "07-directing/shot-planning": "分镜",
     "08-video-gen/prompt": "提示词",
-    "00-orchestration/reviser": "修改师",
+    "00-orchestration/reviser": "综合修改",
 }
 MARKS_SCHEMA = "director_marks.v1"
 MARKS_REL = DIR_REL + "/marks.json"
@@ -344,13 +344,13 @@ def _prepare_generic(base: Path, ep: str, doc: dict, episode: dict, agent: str, 
         gs = set(group_ids)
         notes = [n for n in notes if n.get("group_id") in gs]
     if not notes:
-        raise ValueError(f"没有发给「{ROUTES[agent]}」的待提交注释")
+        raise ValueError(f"没有「{ROUTES[agent]}」类型的待提交注释")
     groups = sorted({n["group_id"] for n in notes})
     compiled = {g["group_id"]: g for g in episode.get("groups", [])}
     proj = base.name
-    lines = [f"导演台注释批次(项目 {proj} · {ep} · 组 {', '.join(groups)} · 发给 {ROUTES[agent]}):",
-             "用户在导演台 3D 白模现场看着分镜组逐对象写下的修改要求,按本工位规约处理并回写你负责的产物;",
-             "对象 id 为人物/生物/道具/摄影机(镜号)/场景 id,t 为组内秒;超出本工位职责的条目回执说明并建议转给哪个工位。",
+    lines = [f"导演台注释批次(项目 {proj} · {ep} · 组 {', '.join(groups)} · 任务类型 {ROUTES[agent]}):",
+             "用户在导演台 3D 白模现场看着分镜组逐对象写下的修改要求,按本批次的专业规范处理并回写对应产物;",
+             "对象 id 为人物/生物/道具/摄影机(镜号)/场景 id,t 为组内秒;超出本批次范围的条目在回执中说明。",
              "回执按注释 id 逐条列出「做了什么 / 改了哪些文件」;不要改 directing/{ep}/whitebox/director/ 下任何文件(宿主台账)。".format(ep=ep), ""]
     for gid in groups:
         g = compiled.get(gid) or {}

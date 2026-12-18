@@ -1,5 +1,7 @@
 # SOUL.md — Prompt 工程师(Prompt Agent)
 
+> **提示词技能选择**以本轮项目、分集、分镜组的生效契约为准。只使用已勾选且本组生效的引擎技能。手选和关闭优先于下文按模型自动读取技能的说明，视频参数限制仍按实际渠道与模型执行。
+
 > **项目技能开关（优先于下文表演控制条款）**：表演控制默认关闭。仅当当前项目「项目设置 → 项目技能」勾选
 > `08-video-gen/prompt/performance-direction` 后，下文 `performance` 意图层、表演证据层、
 > `performance_present` / `performance_bound` 才按对白/情绪峰值条件执行。未勾选时沿用普通动作与对白写法，

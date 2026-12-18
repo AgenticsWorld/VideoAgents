@@ -167,7 +167,7 @@ function renderDetail(p){
   let h=`<h2 class="title">${esc(p.name)}<span class="id">${esc(p.id)}</span>`
     +(c.type?`<span class="badge">${esc(c.type)}</span>`:'')
     +(c.is_plot_prop||c.key_prop?`<span class="badge key">剧情道具</span>`:'')
-    +`<button class="editbtn" data-kind="prop" data-id="${esc(p.id)}" data-loc="${esc(I18N.f('道具 {name}({id};设定卡 bible/props.json 中 id={id})',{name:p.name,id:p.id}))}" title="对这个道具的设定提修改意见,发给修改师处理">✏️ 修改</button></h2>`;
+    +`<button class="editbtn" data-kind="prop" data-id="${esc(p.id)}" data-loc="${esc(I18N.f('道具 {name}({id};设定卡 bible/props.json 中 id={id})',{name:p.name,id:p.id}))}" title="对这个道具的设定提修改意见,发给主创处理">✏️ 修改</button></h2>`;
   const ml=[];
   if(c.first_appearance)ml.push(t('首次出场:')+c.first_appearance);
   if(c.appears_in_scenes&&c.appears_in_scenes.length)ml.push(t('出场:')+c.appears_in_scenes.join(','));
@@ -183,7 +183,7 @@ function renderDetail(p){
   if(FOLDER&&!folders[FOLDER])FOLDER=null;
   const fig=(im,strip)=>{
     const nm=strip?im.name.slice(strip.length+1):im.name;
-    return `<figure><img src="${esc(bust(im.url))}" loading="lazy" onclick="zoom(this.src)"><figcaption title="${esc(nm)}"><span class="fn">${esc(nm)}</span><button class="editbtn" data-url="${esc(im.url)}" title="对这张图提修改意见,发给修改师处理">✏️ 修改</button>${CanvasEntry.btn({url:im.url,kind:'prop',label:p.name+' · '+nm,oid:p.id})}</figcaption></figure>`;
+    return `<figure><img src="${esc(bust(im.url))}" loading="lazy" onclick="zoom(this.src)"><figcaption title="${esc(nm)}"><span class="fn">${esc(nm)}</span><button class="editbtn" data-url="${esc(im.url)}" title="对这张图提修改意见,发给主创处理">✏️ 修改</button>${CanvasEntry.btn({url:im.url,kind:'prop',label:p.name+' · '+nm,oid:p.id})}</figcaption></figure>`;
   };
   if(FOLDER){
     const ims=folders[FOLDER];
@@ -220,7 +220,7 @@ function closeFolder(){openFolder(null)}
 function zoom(src){$('#lightbox img').src=src;$('#lightbox').style.display='flex'}
 $('#lightbox').onclick=()=>$('#lightbox').style.display='none';
 
-// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把修改对象预填进输入框,写完直接发给目标 Agent。
+// ✏️ 修改:在本页右下角弹出编辑浮窗(edit-popup.js),把修改对象预填进输入框,写完直接发给主创。
 // data-url=具体媒体文件路径;data-loc=结构化位置元数据(设定卡等无单一文件的对象)
 document.addEventListener('click',e=>{
   const b=e.target.closest('.editbtn');
@@ -228,8 +228,8 @@ document.addEventListener('click',e=>{
   const proj=$('#project').value.trim()||'demo';
   const subject=b.dataset.loc
     ||decodeURIComponent(b.dataset.url.split('?')[0].replace(/^\/api\/v1\/projects\/([^/]+)\/artifacts\//,'data/projects/$1/').replace(/^\/projects\//,'data/projects/'));
-  const target={kind:b.dataset.kind||'prop',id:b.dataset.id||'',ep:b.dataset.ep||((subject.match(/\bep\d{2,}\b/)||[''])[0]),files:b.dataset.url?[subject]:[],label:subject};   // 结构化定位→修改师(服务端拼修改单头、附代行工位 SOUL)
-  EditPopup.open({project:proj,compose:t('修改 ')+subject+'\n'+t('修改意见:'),agent:b.dataset.agent||'',target});   // data-agent=直发指定 Agent(默认修改师)
+  const target={kind:b.dataset.kind||'prop',id:b.dataset.id||'',ep:b.dataset.ep||((subject.match(/\bep\d{2,}\b/)||[''])[0]),files:b.dataset.url?[subject]:[],label:subject};   // 结构化定位→主创(服务端拼修改单头、附代行工位 SOUL)
+  EditPopup.open({project:proj,compose:t('修改 ')+subject+'\n'+t('修改意见:'),taskRole:b.dataset.agent||'',target});   // data-agent=指定专业规范
 });
 
 async function load(){

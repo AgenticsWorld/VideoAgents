@@ -55,7 +55,7 @@ header input{cursor:text;width:220px}
 #eps button{flex:none;white-space:nowrap}
 #eps button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 #eps button .st{font-size:10px;margin-left:4px;opacity:.75}
-/* 📨 提交注释(2026-09-26):分集行靠右,把本集全部注释一次性发修改师并清空;有注释时黄色 */
+/* 📨 提交注释(2026-09-26):分集行靠右,把本集全部注释一次性发主创并清空;有注释时黄色 */
 #eps .notes-submit{margin-left:auto}
 #eps .notes-submit.has{color:var(--yellow);border-color:rgba(251,191,36,.55)}
 #eps .notes-submit:disabled{opacity:.45;cursor:default}
@@ -204,7 +204,7 @@ td.c .ln.un .v{color:var(--yellow);white-space:pre-wrap}
 @media(max-width:900px){td.s{width:234px}.skbox{width:210px}td.no{width:90px}}
 /* 动效短片(cv-mode):隐藏图像模型出草图 / 手绘 / 画风 / 草图模型入口 */
 .cv-mode .sk-gen,.cv-mode .sk-draw,.cv-mode #skm,.cv-mode #sks{display:none!important}
-/* 修改 / 改草图 / 画板会改 storyboard.json 或草图本身(sync 会覆盖、草图是代码渲染的);只留「注释」(提交走代码修改师) */
+/* 修改 / 改草图 / 画板会改 storyboard.json 或草图本身(sync 会覆盖、草图是代码渲染的);只留「注释」(提交后由主创改代码) */
 .cv-mode .editbtn:not(.notebtn),.cv-mode .cvbtn{display:none!important}
 </style>
 <link rel="stylesheet" href="/static/va-theme.css?v=20261211b">
@@ -228,7 +228,7 @@ td.c .ln.un .v{color:var(--yellow);white-space:pre-wrap}
 </div>
 <div id="lb"><img alt=""><div class="cap"></div></div>
 <div id="sd"><div class="box"><h3>✍️ 手绘分镜草图 — <span id="sd-key" data-no-i18n style="color:var(--accent)"></span></h3><div class="hint">手机扫码打开画布(同一局域网);画好提交后由 AI 按分镜草图风格重绘作为该分镜的草图;画布页取消勾选「AI 加工」则手绘原图直接作为草图</div><div class="qr" id="sd-qr"></div><div class="url" id="sd-url" data-no-i18n></div><div class="st" id="sd-st">等待手机提交…</div><button class="editbtn sd-close">关闭</button></div></div>
-<div id="np"><div class="box"><h3>🗒 故事板注释</h3><div class="loc" data-no-i18n></div><textarea data-no-i18n placeholder="写下你对这里的想法:镜头意图、构图、节奏、必须保留或避免的处理…(Shift+Enter 保存)"></textarea><div class="hint">注释存到 directing/&lt;ep&gt;/storyboard_notes.json;分镜师、镜头表工位、修改师重做本集分镜时必读,作为分镜设计的参考</div><div class="btns"><span class="err"></span><span class="sp"></span><button class="np-clear">清除</button><button class="np-cancel">取消</button><button class="pri np-save">保存</button></div></div></div>
+<div id="np"><div class="box"><h3>🗒 故事板注释</h3><div class="loc" data-no-i18n></div><textarea data-no-i18n placeholder="写下你对这里的想法:镜头意图、构图、节奏、必须保留或避免的处理…(Shift+Enter 保存)"></textarea><div class="hint">注释存到 directing/&lt;ep&gt;/storyboard_notes.json;分镜师、镜头表工位、主创重做本集分镜时必读,作为分镜设计的参考</div><div class="btns"><span class="err"></span><span class="sp"></span><button class="np-clear">清除</button><button class="np-cancel">取消</button><button class="pri np-save">保存</button></div></div></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -270,15 +270,15 @@ function aChip(kind,id,icon){
   const img=rec.url?`<img src="${esc(rec.url)}" alt="" loading="lazy">`:`<span class="ph">${icon}</span>`;
   return `<span class="achip ${kind==='scenes'?'sc':''}" title="${esc(id)}${rec.url?'':' · '+esc(t('尚无概念图'))}" data-img="${esc(rec.url||'')}" data-cap="${esc((rec.name||id)+' '+id)}" data-href="${esc(assetHref(kind,id))}">${img}<span>${esc(rec.name||id)}</span>${rec.name&&rec.name!==id?`<span class="cid">${esc(id)}</span>`:''}</span>`;
 }
-/* ✏️ 修改:默认发修改师(一人改完,牵涉上下游时由总制片按变更记录标脏);草图修改另发草图工位(data-agent) */
+/* ✏️ 修改:默认发主创(一人改完,牵涉上下游时由主创按变更记录标脏);草图通过 data-agent 指定重绘规范 */
 function editBtn(loc,cls,label,agent){
-  return `<button class="editbtn ${cls||''}" data-ep="${esc(EP)}" data-loc="${esc(loc)}"${agent?` data-agent="${esc(agent)}"`:''} title="${esc(agent?t('对这张草图提修改意见,由分镜草图工位重绘'):t('对这一块提修改意见,发给修改师处理(牵涉上下游时由总制片按变更记录标脏)'))}">✏️ ${esc(label||t('修改'))}</button>`;
+  return `<button class="editbtn ${cls||''}" data-ep="${esc(EP)}" data-loc="${esc(loc)}"${agent?` data-agent="${esc(agent)}"`:''} title="${esc(agent?t('对这张草图提修改意见,由主创按草图规范重绘'):t('对这一块提修改意见,发给主创处理(牵涉上下游时由主创按变更记录标脏)'))}">✏️ ${esc(label||t('修改'))}</button>`;
 }
 /* 🗒 注释(2026-09-15):用户对整集(*)/场次(S01)/镜(S01-03)写的设计意见,存 directing/<ep>/storyboard_notes.json,
-   分镜师 / 镜头表工位 / 修改师重做分镜时必读;按钮放在 ✏️ 修改 后面 */
+   分镜师 / 镜头表工位 / 主创重做分镜时必读;按钮放在 ✏️ 修改 后面 */
 function noteBtn(key,cls){
   const n=NOTES[key];
-  return `<button class="editbtn notebtn ${cls||''} ${n?'has':''}" data-note="${esc(key)}" title="${esc(n?t('注释:')+n.text:t('对这一块加注释:存到 directing/<ep>/storyboard_notes.json,分镜师 / 镜头表工位 / 修改师重做本集分镜时作为设计参考'))}">🗒 ${esc(t('注释'))}</button>`;
+  return `<button class="editbtn notebtn ${cls||''} ${n?'has':''}" data-note="${esc(key)}" title="${esc(n?t('注释:')+n.text:t('对这一块加注释:存到 directing/<ep>/storyboard_notes.json,分镜师 / 镜头表工位 / 主创重做本集分镜时作为设计参考'))}">🗒 ${esc(t('注释'))}</button>`;
 }
 function epNoteHtml(){const n=NOTES['*'];return n?`<div class="epnote" data-no-i18n>🗒 ${esc(n.text)}</div>`:''}
 function noteLabel(key){
@@ -337,12 +337,13 @@ document.addEventListener('click',e=>{
   const proj=$('#project').value.trim()||'demo';
   if(b.dataset.agent&&b.dataset.key){
     const key=b.dataset.key;
-    EditPopup.open({project:proj,agent:b.dataset.agent,compose:b.dataset.loc+'\n'+t('修改意见:'),
+    EditPopup.open({project:proj,taskRole:b.dataset.agent,compose:b.dataset.loc+'\n'+t('修改意见:'),
+      target:{kind:'sketch',ep:EP,id:key,label:b.dataset.loc},
       onSent:j=>{LOCAL_REDRAW[key]=Date.now();REDRAW[key]=j.run_id||'?';renderCell(key);startPoll()}});
     return;
   }
   const loc=b.dataset.loc, target={kind:'storyboard',id:'',ep:b.dataset.ep||EP||(loc.match(/\bep\d{2,}\b/)||[''])[0],files:[],label:loc};
-  EditPopup.open({project:proj,compose:t('修改 ')+loc+'\n'+t('修改意见:'),agent:b.dataset.agent||'',target});   // 无 data-agent → 修改师
+  EditPopup.open({project:proj,compose:t('修改 ')+loc+'\n'+t('修改意见:'),taskRole:b.dataset.agent||'',target});   // 无 data-agent → 主创
 });
 // 资产大图下方文字 → 该资产的预览页(同剧本预览页;场景/人物/生物页都认 ?project&id 定位);草图无 href 仍为纯文字
 function showLb(url,cap,href){
@@ -396,7 +397,7 @@ function renderNav(d){
   });
   PreviewNav.render('📑 场次 / 分镜',items);
 }
-/* ---------- H3S 故事板签字(workflow.yaml g6s):答复总制片发的签字卡,与控制台同一条 ---------- */
+/* ---------- H3S 故事板签字(workflow.yaml g6s):答复主创发的签字卡,与控制台同一条 ---------- */
 function gateHtml(){
   const g=GATE||{},ep=LAST.ep;
   if(!g.in_dag&&!(g.pending||[]).length&&!g.signed)return '';
@@ -406,18 +407,18 @@ function gateHtml(){
     h+=`<b>${esc(t('故事板签字'))}</b> · ${esc(I18N.f('H3S 签字卡待答复:看完本集分镜草案(草图可选)后签字,签字后才派镜头表定稿(shot-planning)',{}))}`;
     h+=`</span><button class="signbtn pri" data-cid="${esc(c.id)}" data-answer="签字" title="${esc(c.question||'')}">✅ ${esc(t('签字确认'))}</button><button class="signbtn" data-cid="${esc(c.id)}" data-answer="暂缓" title="${esc(t('先不放行,继续提修改意见'))}">⏸ ${esc(t('暂缓'))}</button>`;
   }else if(g.signed&&g.stale){
-    h+=`⚠ <b>${esc(t('签字已过期'))}</b> · ${esc(t('签字后 storyboard.json 又改动过;等总制片重新建签字单,或在控制台确认'))}${g.signed_at?` · ${esc(g.signed_at)}`:''}</span>`;
+    h+=`⚠ <b>${esc(t('签字已过期'))}</b> · ${esc(t('签字后 storyboard.json 又改动过;等主创重新建签字单,或在控制台确认'))}${g.signed_at?` · ${esc(g.signed_at)}`:''}</span>`;
   }else if(g.signed){
     h+=`✅ <b>${esc(t('故事板已签字'))}</b>${g.signed_at?` · ${esc(g.signed_at)}`:''}${g.state?` · ${esc(g.gate_id||'')} ${esc(g.state)}`:''}</span>`;
   }else{
-    h+=`${esc(t('故事板签字点'))} ${esc(g.gate_id||'g6s')} · ${esc(g.state||'pending')} · ${esc(t('等总制片建签字单(分镜交付后自动);建好后这里出现「签字确认」按钮'))}</span>`;
+    h+=`${esc(t('故事板签字点'))} ${esc(g.gate_id||'g6s')} · ${esc(g.state||'pending')} · ${esc(t('等主创建签字单(分镜交付后自动);建好后这里出现「签字确认」按钮'))}</span>`;
   }
   return h+`</div>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('.signbtn');if(!b||b.disabled||!LAST)return;
   const proj=$('#project').value.trim()||'demo',ep=LAST.ep;
-  if(b.dataset.answer==='签字'&&!confirm(t('确认签字放行本集故事板?签字后总制片将派发镜头表定稿(shot-planning)。')))return;
+  if(b.dataset.answer==='签字'&&!confirm(t('确认签字放行本集故事板?签字后主创将派发镜头表定稿(shot-planning)。')))return;
   b.disabled=true;
   try{
     const r=await fetch(`/api/v1/projects/${encodeURIComponent(proj)}/board/${encodeURIComponent(ep)}/signoff`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm_id:b.dataset.cid,answer:b.dataset.answer})});
@@ -750,13 +751,13 @@ function renderEps(episodes){
     optTag:glyph});
   $('#eps').appendChild(notesSubmitBtn());   // EpPicker.render 会清空整行,📨 提交注释 必须在这里补回(refreshSketches 轮询/SSE 也走本函数,2026-09-27 修)
 }
-/* 📨 提交注释(2026-09-26):分集行靠右;本集全部注释(整集/场次/镜,含对象定位信息)由服务端拼成一张修改单发修改师,
+/* 📨 提交注释(2026-09-26):分集行靠右;本集全部注释(整集/场次/镜,含对象定位信息)由服务端拼成一张修改单发主创,
    派单成功后 storyboard_notes.json 清空;无注释时禁用 */
 function notesSubmitBtn(){
   const n=Object.keys(NOTES||{}).length,b=document.createElement('button');
   b.className='notes-submit editbtn'+(n?' has':'');b.id='notes-submit';b.disabled=!n;
   b.innerHTML=`📨 ${esc(t('提交注释'))}${n?`<span class="st">${n}</span>`:''}`;
-  b.title=n?I18N.f('把本集 {n} 条注释(含对象定位信息)一次性发给修改师处理;提交后清空注释',{n}):t('本集暂无注释');
+  b.title=n?I18N.f('把本集 {n} 条注释(含对象定位信息)一次性发给主创处理;提交后清空注释',{n}):t('本集暂无注释');
   b.onclick=submitNotes;
   return b;
 }
@@ -764,13 +765,13 @@ function refreshNotesSubmit(){const old=$('#notes-submit');if(old)old.replaceWit
 async function submitNotes(){
   if(!LAST||!LAST.ep)return;
   const n=Object.keys(NOTES||{}).length;if(!n)return;
-  if(!confirm(I18N.f('把本集 {n} 条注释一次性发给修改师处理,并清空这些注释?',{n})))return;
+  if(!confirm(I18N.f('把本集 {n} 条注释一次性发给主创处理,并清空这些注释?',{n})))return;
   const proj=$('#project').value.trim()||'demo',b=$('#notes-submit');if(b)b.disabled=true;
   try{
     const r=await fetch(`/api/v1/projects/${encodeURIComponent(proj)}/board/${encodeURIComponent(LAST.ep)}/notes/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.detail||j.error||r.status);
-    NOTES={};JumpAnchor.toast(I18N.f('✅ 已把 {n} 条注释发给修改师,注释已清空',{n:j.count??n}));
+    NOTES={};JumpAnchor.toast(I18N.f('✅ 已把 {n} 条注释发给主创,注释已清空',{n:j.count??n}));
     load(true);
   }catch(err){JumpAnchor.toast(t('提交失败:')+err.message);refreshNotesSubmit()}
 }

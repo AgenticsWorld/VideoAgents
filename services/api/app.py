@@ -245,6 +245,11 @@ async def project_skill_records(project: str, offset: int = 0, limit: int = 50) 
     return await core.api_project_skill_records(project, offset, limit)
 
 
+@api.post("/runs/{run_id}/task-context", tags=["automation"])
+async def task_context(run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    return await core.api_task_context(run_id, body)
+
+
 @api.post("/runs/{run_id}/skills", tags=["automation"])
 async def skill_report(run_id: str, body: dict[str, Any]) -> dict[str, Any]:
     return await core.api_skill_report(run_id, body)
@@ -454,7 +459,7 @@ async def script_note(project: str, ep: str, body: dict[str, Any]) -> dict[str, 
 
 @api.post("/projects/{project}/script/{ep}/notes/submit", tags=["artifacts"])
 async def script_notes_submit(project: str, ep: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """剧本预览页「📨 提交注释」(2026-09-27):本集全部注释一张修改单发修改师,派单成功后清空;{rerun_downstream?}。"""
+    """剧本预览页「📨 提交注释」(2026-09-27):本集全部注释一张修改单发主创,派单成功后清空;{rerun_downstream?}。"""
     return await core.api_script_notes_submit(project, ep, body or {})
 
 
@@ -466,7 +471,7 @@ async def board_note(project: str, ep: str, body: dict[str, Any]) -> dict[str, A
 
 @api.post("/projects/{project}/board/{ep}/notes/submit", tags=["artifacts"])
 async def board_notes_submit(project: str, ep: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """故事板页「📨 提交注释」(2026-09-26):本集全部注释(含对象定位信息)拼成一张修改单发修改师,派单成功后清空注释;{rerun_downstream?}。"""
+    """故事板页「📨 提交注释」(2026-09-26):本集全部注释(含对象定位信息)拼成一张修改单发主创,派单成功后清空注释;{rerun_downstream?}。"""
     return await core.api_board_notes_submit(project, ep, body or {})
 
 
@@ -894,8 +899,18 @@ async def agent_soul(agent: str) -> dict[str, Any]:
 
 
 @api.get("/projects/{project}/agents/{agent:path}/messages", tags=["runs"])
-async def history(project: str, agent: str, limit: int = 200) -> list[dict[str, Any]]:
-    return await core.api_history(agent, project, limit)
+async def history(project: str, agent: str, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+    return await core.api_history(agent, project, limit, offset)
+
+
+@api.get("/projects/{project}/studio/archives", tags=["runs"])
+async def studio_archives(project: str) -> list[dict[str, Any]]:
+    return await core.api_studio_archives(project)
+
+
+@api.get("/projects/{project}/studio/tasks", tags=["runs"])
+async def studio_tasks(project: str) -> dict[str, Any]:
+    return await core.api_studio_tasks(project)
 
 
 @api.get("/runs", tags=["runs"])
@@ -905,7 +920,7 @@ async def runs() -> list[dict[str, Any]]:
 
 @api.get("/projects/{project}/revisions", tags=["runs"])
 async def revisions(project: str, limit: int = 100) -> list[dict[str, Any]]:
-    """修改师(00-orchestration/reviser)完成的修改记录,最新在前(runs/revisions/*.json)。"""
+    """项目主创完成的修改记录,最新在前(runs/revisions/*.json)。"""
     return await core.api_revisions(project, limit)
 
 
@@ -1317,7 +1332,7 @@ async def codevideo_note(project: str, body: dict[str, Any]) -> dict[str, Any]:
 
 @api.post("/projects/{project}/codevideo/notes/submit", tags=["artifacts"])
 async def codevideo_notes_submit(project: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """代码预览页「📨 提交注释」:全部注释一张修改单发修改师(kind=codevideo),派单成功后清空。"""
+    """代码预览页「📨 提交注释」:全部注释一张修改单发主创(kind=codevideo),派单成功后清空。"""
     return await codevideo_api.notes_submit(project, body or {})
 
 
@@ -1556,7 +1571,7 @@ async def storyboard_note(body: dict[str, Any]) -> dict[str, Any]:
 
 @api.post("/storyboard/notes/submit", tags=["storyboard"])
 async def storyboard_notes_submit(body: dict[str, Any]) -> dict[str, Any]:
-    """分镜预览页「📨 提交注释」(2026-09-26):{project, ep, rerun_downstream?} 本集全部组注释一次性发修改师,派单成功后逐组清空。"""
+    """分镜预览页「📨 提交注释」(2026-09-26):{project, ep, rerun_downstream?} 本集全部组注释一次性发主创,派单成功后逐组清空。"""
     return await core.api_grpnotes_submit(body)
 
 

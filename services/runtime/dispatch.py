@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dispatch.py — Director 派单工具(也可人工使用)。
+"""dispatch.py — 主创的确认与查询工具。外部命令行可按专业规范提交一轮任务。
 
 用法:
   python3 services/runtime/dispatch.py "<agent_id>" "<工作指令>" [--project demo] [--wait]
@@ -21,7 +21,7 @@
                                                   # 项目开了「全自动模式」时宿主建卡即代答(签字类「签字」、其余默认项);
                                                   # 代签被签字前置机检拦下则 stdout 输出「自动签字未通过:<原因>」
 
-零依赖(仅标准库)。通过公开 API 派单,所以所有客户端都能实时看到。
+零依赖(仅标准库)。运行中的主创不可创建子运行。
 """
 import argparse
 import json
@@ -294,6 +294,8 @@ def main():
     if not args.agent or not args.instruction:
         ap.error("需要 <agent_id> 和 <工作指令>,或使用 --list/--runs/--status")
 
+    if PARENT:
+        ap.error("单主创模式禁止派发子 Agent。请读取任务对应的 SOUL.md 并直接执行。")
     resp = api("/runs", {
         "agent": args.agent, "message": args.instruction,
         "project": args.project, "model": args.model,

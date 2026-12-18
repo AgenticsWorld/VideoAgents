@@ -465,7 +465,7 @@ function gateHtml(){
   if((g.pending||[]).length){const c=g.pending[0];
     return `<span class="gate">🖋 ${esc(t('H3W 白模签字 · 待答复'))} <button class="signbtn pri" data-cid="${esc(c.id)}" data-answer="签字" title="${esc(c.question||'')}">✅ ${esc(t('签字确认'))}</button><button class="signbtn" data-cid="${esc(c.id)}" data-answer="暂缓">⏸ ${esc(t('暂缓'))}</button></span>`}
   if(g.signed)return `<span class="gate ok">✅ ${esc(t('H3W 已签字'))}</span>`;
-  return `<span class="gate idle" title="${esc(t('等总制片建签字单(白模调度交付后自动);建好后这里出现「签字确认」按钮。阻断级待决项未清时宿主拒签'))}">${esc(t('H3W 白模签字'))} · ${esc(g.state||'pending')}</span>`;
+  return `<span class="gate idle" title="${esc(t('等主创建签字单(白模调度交付后自动);建好后这里出现「签字确认」按钮。阻断级待决项未清时宿主拒签'))}">${esc(t('H3W 白模签字'))} · ${esc(g.state||'pending')}</span>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('.signbtn');if(!b||b.disabled||!DD)return;
@@ -504,7 +504,7 @@ function renderLeft(){
       const iss=groupIssues(g.group_id),pend=iss.filter(i=>i.status==='open'||i.status==='stale').length,blk=iss.filter(i=>i.severity==='blocking'&&(i.status==='open'||i.status==='stale')).length;
       const cast=[...(g.actors||[]),...(g.extras||[])];
       h+=`<div class="grp ${g.group_id===SEL?'sel':''}" data-g="${esc(g.group_id)}">
-        <div><div class="id">${esc(g.group_id)}</div><div class="sub">${num(g.duration_s,1)}s · ${(g.cameras||[]).length}${esc(t('镜'))}${unplanned(g.group_id)?` <span class="unpl" title="${esc(UNPLANNED_MSG())}">${esc(t('未调度'))}</span>`:''}${blk?` <i class="dot r" title="${esc(t('有阻断级待决项'))}"></i>`:pend?` <i class="dot y" title="${esc(t('有待决项'))}"></i>`:''}${sub?` <i class="dot b" title="${esc(t('已提交,等 Agent 处理'))}"></i>`:''}</div></div>
+        <div><div class="id">${esc(g.group_id)}</div><div class="sub">${num(g.duration_s,1)}s · ${(g.cameras||[]).length}${esc(t('镜'))}${unplanned(g.group_id)?` <span class="unpl" title="${esc(UNPLANNED_MSG())}">${esc(t('未调度'))}</span>`:''}${blk?` <i class="dot r" title="${esc(t('有阻断级待决项'))}"></i>`:pend?` <i class="dot y" title="${esc(t('有待决项'))}"></i>`:''}${sub?` <i class="dot b" title="${esc(t('已提交,等主创处理'))}"></i>`:''}</div></div>
         <div class="n">${(DD.approvals||{})[g.group_id]?`<span class="apv ${(DD.approvals||{})[g.group_id].stale?'stale':''}" title="${esc((DD.approvals||{})[g.group_id].stale?t('批准后白模又变过'):t('已批准'))}">✓</span> `:''}${maxV(g.group_id)?'v'+maxV(g.group_id):'—'}${drafts?`<br>✎ ${drafts}`:''}</div>
         <div class="cast">${cast.map(a=>`<i style="background:${esc(a.color)}" title="${esc(a.label)}"></i>`).join('')}</div></div>`;
       h+=`<div class="shots">${(g.cameras||[]).map(c=>`<div class="sh" data-sh="${esc(c.shot_id)}" data-t="${c.start}"><span>${esc(c.shot_id)}</span><span class="dur">${num(c.start,1)}–${num(c.start+c.duration_s,1)}s${c.movement?' · '+esc(c.movement):''}</span></div>`).join('')}</div>`;
@@ -1504,7 +1504,7 @@ function renderRight(){
   if(draftOnly)h+=`<div class="unpl-bar">${esc(t('自动推断草稿'))} · ${esc(UNPLANNED_MSG())}</div>`;
   // 1. Agent 提问
   h+=acc('iss',`⚠ ${esc(t('Agent 提问'))}`,issues.length?`${issues.length}${pend.length?' · '+esc(I18N.f('待答 {n}',{n:pend.length})):''}${decided.length?' · '+esc(I18N.f('已选 {n},提交时套用',{n:decided.length})):''}`:'0',
-    issues.length?issues.map(issueHtml).join(''):`<div class="bat">${esc(t('本组没有待决项(白模调度 Agent 没有拿不准的取舍)'))}</div>`);
+    issues.length?issues.map(issueHtml).join(''):`<div class="bat">${esc(t('本组没有待决项(主创没有拿不准的取舍)'))}</div>`);
   // 2. 我的修改
   const ovAll=Object.keys((DD.overrides||{})).filter(k=>NOTE_SCOPE==='all'||k===gid);
   const ovRow=ovAll.map(k=>{const o=(DD.overrides||{})[k]||{};const list=Object.values(KIND_KEY).flatMap(kk=>Object.keys(o[kk]||{}).map(id=>kk+'/'+id));return list.length?`<div class="note ${k!==gid?'other':''}"><div class="r1"><span class="tg"><i style="background:var(--yellow)"></i>${esc(t('覆盖层'))}</span>${k!==gid?`<button class="xs" data-gsel="${esc(k)}">${esc(k)}</button>`:''}<span class="sp"></span><span class="st submitted">${esc(t('未固化'))}</span></div><div class="txt" data-no-i18n>${esc(I18N.f('{n} 个对象已在 3D 里直接改定:{list}',{n:list.length,list:list.join(', ')}))}</div><div class="r2"><span>${esc(t('提交时随批次一起固化进 Agent 计划;编辑栏可丢弃'))}</span></div></div>`:''}).join('');
@@ -1513,12 +1513,12 @@ function renderRight(){
   const draftBody=`${ovRow}${notes.length?notes.slice().reverse().map(noteHtml).join(''):ovRow?'':`<div class="bat">${esc(t('还没有注释:点 3D 里的对象或下方对象卡,写下修改要求'))}</div>`}
     <div class="nform" id="nform"${draftOnly?' style="display:none"':''}>
       <div class="row"><label>${esc(t('对象'))}</label><select id="nf-target"></select></div>
-      <div class="row"><label>${esc(t('发给'))}</label><select id="nf-agent">${Object.entries(DD.routes||{}).map(([a,l])=>`<option value="${esc(a)}">${esc(t(l))}${a===DD.agent?' · '+esc(t('默认')):''}</option>`).join('')}</select></div>
+      <div class="row"><label>${esc(t('任务类型'))}</label><select id="nf-agent">${Object.entries(DD.routes||{}).map(([a,l])=>`<option value="${esc(a)}">${esc(t(l))}${a===DD.agent?' · '+esc(t('默认')):''}</option>`).join('')}</select></div>
       <div class="row"><label>${esc(t('镜/时刻'))}</label><div style="display:flex;gap:6px;align-items:center"><select id="nf-shot" style="width:auto"></select><label style="display:inline-flex;gap:4px;align-items:center;color:var(--dim)"><input type="checkbox" id="nf-uset" checked> t=</label><input type="number" id="nf-t" step="0.1" min="0" style="width:70px"> s</div></div>
       <div class="row"><label>${esc(t('要求'))}</label><textarea id="nf-text" placeholder="${esc(t('例:何香在 3 秒时往北挪 1 米,面向王三合;机位降到 1.2 m 平视'))}"></textarea></div>
       <div class="btns"><span class="msg" id="nf-msg"></span><button class="sm" id="nf-clear">${esc(t('清空'))}</button><button class="sm pri" id="nf-save">${esc(t('加入队列'))}</button></div>
     </div>
-    <div class="subrow"><span class="msg" id="sub-msg">${runningBatches().some(b=>b.group_ids.includes(gid))?esc(t('本组有批次运行中,等回收后再提交')):esc(t('提交 = 一次派单给白模调度 Agent = 一个新版本'))}</span>
+    <div class="subrow"><span class="msg" id="sub-msg">${runningBatches().some(b=>b.group_ids.includes(gid))?esc(t('本组有批次运行中,等回收后再提交')):esc(t('每次提交由主创生成一个新版本'))}</span>
       <button class="sm pri" id="sub-go" ${subN?'':'disabled'} title="${esc(NOTE_SCOPE==='all'?t('提交全集所有待提交内容;切到「本组」只提交当前组'):t('只提交当前组;切到「全集」一次提交所有组的待提交内容'))}">${esc(I18N.f(NOTE_SCOPE==='all'?'提交全集 ({n})':'提交本组 ({n})',{n:subN}))}</button></div>`;
   h+=acc('notes',`✎ ${esc(t('我的修改'))}`,`${notes.length}${drafts.length?' · '+esc(I18N.f('待提交 {n}',{n:drafts.length})):''}`,draftBody);
   // 3. 已提交版本
@@ -1660,7 +1660,7 @@ async function submitBatch(body,btn){
   const eb=$('#ep-submit');if(eb){eb.dataset.busy='1';eb.disabled=true}
   try{
     const r=await J(api('/submit'),'POST',body);
-    toast(I18N.f('已派单 {n} 个批次:{list};白模批次完成后自动加载新版本',{n:(r.batches||[]).length,list:(r.batches||[]).map(b=>((DD.routes||{})[b.agent]||b.agent)+' '+b.batch.id).join(', ')}),7000);
+    toast(I18N.f('主创已接收 {n} 个批次:{list};白模批次完成后自动加载新版本',{n:(r.batches||[]).length,list:(r.batches||[]).map(b=>((DD.routes||{})[b.agent]||b.agent)+' '+b.batch.id).join(', ')}),7000);
     if((r.skipped||[]).length)console.log('skipped',r.skipped);
     await load(true);
   }catch(e){const msg=t('派单失败:')+e.message;if(sm)sm.textContent=msg;toast(msg,7000);btn.disabled=false;if(eb){eb.dataset.busy='';renderEpSubmit()}}
