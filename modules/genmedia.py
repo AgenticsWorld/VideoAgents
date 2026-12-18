@@ -2273,10 +2273,17 @@ def _image_rhapi(cfg, prompt, negative, refs, width, height, seed, output, aspec
 def _video_rhapi(cfg, prompt, first, last, duration, resolution, aspect, seed, output,
                  refs=None, audio_refs=None, gen_audio=None, return_last_frame="",
                  video_refs=None):
-    from modules import rh_models
+    from modules import happywan, rh_models
     refs, audio_refs, video_refs = list(refs or []), list(audio_refs or []), list(video_refs or [])
     entry = rh_models.pick_video_entry(cfg["site"], cfg["model"], bool(first), bool(last),
                                        len(refs), len(video_refs), len(audio_refs))
+    if happywan.is_happywan(entry["id"]):
+        prompt = happywan.rh_prompt(prompt)
+        for label, paths in (("参考视频", video_refs), ("参考音频", audio_refs)):
+            durations = [_audio_duration_s(str(path)) for path in paths]
+            known = [d for d in durations if d is not None]
+            if any(d < 2 for d in known) or sum(known) > happywan.MAX_REF_SECONDS:
+                raise RuntimeError(f"RH HappyWan {label}每段至少 2s，合计最多 {happywan.MAX_REF_SECONDS}s")
     up = lambda p: rh_models.upload(cfg["site"], cfg["api_key"], p)   # noqa: E731
     body, notes = rh_models.build_body(
         entry, prompt=prompt, image_urls=[up(p) for p in refs],

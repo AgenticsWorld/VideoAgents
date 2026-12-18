@@ -32,6 +32,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from modules import happywan
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("VIDEOAGENTS_DATA_DIR", ROOT / "data")).expanduser().resolve()
 RUNTIME_DIR = Path(os.environ.get(
@@ -418,6 +420,10 @@ def find_entry(site: str, model_id: str) -> dict:
 def _need(entry: dict, first: bool, last: bool, refs: int, videos: int, audios: int) -> str:
     """该端点收不下本次输入时返回原因,收得下返回空串。"""
     c = entry["caps"]
+    # HappyWan 的 schema 只把时长和分辨率列为必填，实际参考/首尾帧端点还需要素材。
+    if (not (first or last or refs or videos or audios) and happywan.is_happywan(entry["id"])
+            and entry["task"] != "text-to-video"):
+        return "纯文本需使用文生视频端点"
     props, req, _ = _normalize(entry["schema"])
     if first and not (c.get("first") or c.get("image_single") or (c.get("images") and not refs)):
         return "不支持首帧图"

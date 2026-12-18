@@ -32,7 +32,7 @@ from pathlib import Path
 import base64
 
 from modules.output_format import OUTPUT_ASPECTS, ratio_value, resolve_letterbox, resolve_output
-from modules import skill_records
+from modules import happywan, skill_records
 from modules.prompt_layout import paragraphize
 from modules import caption_catalog as _ccat
 from modules import id_scheme
@@ -1259,7 +1259,7 @@ DEFAULT_GENCONFIG = {
     #   决定 prompt 工位(08-video-gen/prompt)写组级 video_prompt 时必须套用的官方提示词技能。
     #   mode=auto(默认):按真正跑视频生成的模型(video-generation 工位渠道覆盖优先)解析——
     #     Seedance 2.5→sd25-pe / Seedance 2.0 系列→sd20-pe / MiniMax H3(任意渠道)→
-    #     h3-pe / 阿里 Wan 3.0(Fal 托管)→wan3-pe / Kling 4.0(Fal 托管 kling/v4)→kling4-pe,
+    #     h3-pe / 阿里 Wan 3.0(Fal 托管)→wan3-pe / HappyWan→happywan-pe / Kling 4.0(Fal 托管 kling/v4)→kling4-pe,
     #     解析不到(ComfyUI 工作流无模型 id、新模型无对应技能)
     #     = 无技能并提醒手选;
     #   mode=manual:skill_id 为用户从该工位已安装技能里指定的一项(与生效模型不匹配只告警不阻塞);
@@ -1707,6 +1707,7 @@ def is_fal_kling4(model: str) -> bool:
     return bool(re.match(r"(?:fal-ai/)?kling(?:-video)?/v4(?:/|$)", (model or "").strip().lower()))
 
 
+HAPPYWAN_PE_SKILL = "agents/08-video-gen/prompt/skills/happywan-pe/SKILL.md"
 # 阿里 Wan 3.0 官方请求整理 skill(wan3-pe,2026-09-17):仅当生效视频模型为 Wan 3.0(Fal 托管
 # alibaba/wan-3.0 系列)时注入加载指令给 prompt agent;随仓库分发
 WAN30_PE_SKILL = "agents/08-video-gen/prompt/skills/wan3-pe/SKILL.md"
@@ -1799,6 +1800,8 @@ SKILL_ACTIVATIONS: dict[str, dict] = {
         "kind": "conditional", "condition": "生效视频模型为 Seedance 2.0 系列"},
     "08-video-gen/prompt/h3-pe": {
         "kind": "conditional", "condition": "生效视频模型/工作流名含 minimax 与 h3(任意渠道)"},
+    "08-video-gen/prompt/happywan-pe": {
+        "kind": "conditional", "condition": "生效视频模型为 HappyWan (RH Standard / Prime)"},
     "08-video-gen/prompt/wan3-pe": {
         "kind": "conditional", "condition": "生效视频模型为阿里 Wan 3.0(Fal 托管 alibaba/wan-3.0 系列)"},
     "08-video-gen/prompt/kling4-pe": {
@@ -2297,6 +2300,7 @@ PROMPT_SKILL_CHECK = "code/prompt_skill_check.py"
 PROMPT_SKILL_SD25 = f"{PROMPT_AGENT_ID}/sd25-pe"
 PROMPT_SKILL_SD20 = f"{PROMPT_AGENT_ID}/sd20-pe"
 PROMPT_SKILL_H3 = f"{PROMPT_AGENT_ID}/h3-pe"
+PROMPT_SKILL_HAPPYWAN = f"{PROMPT_AGENT_ID}/happywan-pe"
 PROMPT_SKILL_WAN30 = f"{PROMPT_AGENT_ID}/wan3-pe"
 PROMPT_SKILL_KLING4 = f"{PROMPT_AGENT_ID}/kling4-pe"
 # 2026-09-17 改名:sd20-prompt-writing→sd20-pe、h3-prompt-writing→h3-pe(与 sd25-pe/wan3-pe 同一命名口径)。
@@ -2354,6 +2358,8 @@ def auto_prompt_skill_for_model(model: str) -> str:
         return PROMPT_SKILL_SD25
     if is_seedance20(model):
         return PROMPT_SKILL_SD20
+    if happywan.is_happywan(model):
+        return PROMPT_SKILL_HAPPYWAN
     if is_wan30(model):
         return PROMPT_SKILL_WAN30
     if is_fal_kling4(model):
@@ -2827,21 +2833,23 @@ def _validate_transitions(t: dict) -> dict:
         raise ServiceError(400, f"Invalid transitions settings: {ex}") from None
 
 
-SHOT_GROUP_PRESETS = ("sd20", "sd25", "sd25f", "mmh3", "wan30", "kling4")   # 与 index.html SG_PRESETS 同步
+REF_CAP_HARD_MAX = happywan.MAX_IMAGES   # 手动加图/手绘生成也用此上限
+SHOT_GROUP_PRESETS = ("sd20", "sd25", "sd25f", "mmh3", "wan30", "happywan", "kling4")   # 与 index.html SG_PRESETS 同步
 
 
 def _validate_shot_group(g: dict):
-    """视频模型设置:数值范围按当前支持的最强模型口径(Seedance 2.5)封顶。"""
+    """视频模型设置:数值范围按各项已支持的最大值封顶。"""
     try:
         gs = float(g.get("max_group_s", 15))
         ni = int(g.get("max_ref_images", 9))
         nv = int(g.get("max_ref_videos", 3))
         na = int(g.get("max_ref_audios", 3))
-        assert 4 <= gs <= 30 and 0 <= ni <= 30 and 0 <= nv <= 10 and 0 <= na <= 10
-    except (TypeError, ValueError, AssertionError):
-        raise ServiceError(400, "Invalid shot_group settings: max_group_s must be 4-30; "
-                                "max_ref_images 0-30; max_ref_videos 0-10; max_ref_audios 0-10") from None
-    # preset:界面点选的模型预设 key(sd20/sd25/sd25f/mmh3/wan30/kling4),仅用于还原按钮高亮——数值相同的预设
+        if not (4 <= gs <= happywan.MAX_SECONDS and 0 <= ni <= REF_CAP_HARD_MAX and 0 <= nv <= 10 and 0 <= na <= 10):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise ServiceError(400, f"Invalid shot_group settings: max_group_s must be 4-{happywan.MAX_SECONDS}; "
+                                f"max_ref_images 0-{REF_CAP_HARD_MAX}; max_ref_videos 0-10; max_ref_audios 0-10") from None
+    # preset:界面点选的模型预设 key(sd20/sd25/sd25f/mmh3/wan30/happywan/kling4),仅用于还原按钮高亮——数值相同的预设
     # (Seedance 2.0 与 MiniMax H3、Seedance 2.5 Flash 与 Wan 3.0)靠它区分;空串/缺省=未点选
     if g.get("preset") not in (None, "", *SHOT_GROUP_PRESETS):
         raise ServiceError(400, f"shot_group.preset must be one of {SHOT_GROUP_PRESETS} or empty")
@@ -4604,9 +4612,9 @@ def build_role_prompt(agent_id: str, project: str,
 - 每集目标时长:{ep_line}
 - 单个分镜时长范围:{shot_min}–{shot_max} 秒 —— storyboard 的每镜时长建议与 shot-planning 的每镜终稿时长必须落在该区间。**对白承载(§7D ①/①′,2026-10-03 改按时间尺)**:台词估时 = 0.7s 起止余量 + 有效字符 ÷(角色 voice.json speed_cpm 中点 ÷60 × 语速档倍率 fast 1.19 / medium 1 / slow 0.81)+ 0.4s × 句中停顿数(英文等拉丁文字的句子按词数 ÷ speed_wpm 词速,宿主自动判),语速档取对白行 `pace`(dialogue-rewrite 随情绪写);**对白镜镜长 ≥ Σ台词估时 + 开口前 0.4s + 说完后 0.3s**(新集 FAIL;前科 fengshen3 ep07:镜长 = 估时,5 秒台词被模型整句丢掉),每组 Σ台词估时 ≤ 组时长×0.7、单句 ≤ {shot_max}×0.7 秒;storyboard 起草分组、shot-planning 定镜时长都要按此装得下台词,定稿 shot_list 后由固定节点 p6-dialogue-fit(dialogue-rewrite)跑宿主 CLI `python3 code/check_dialogue_fit.py --project <slug> --ep epNN` 校验,超限按报告 trim_targets 只动对白文本层精简并 `--write-est` 复检;该节点 PASS 前不派 blocking、不发起 H3A,严禁靠压语速放行
 - **时间尺与可加长单集(2026-10-03,docs/time_cost.md,`python3 code/check_time_budget.py --project <slug> --ep epNN --scope script|shots|blocking|prompt`)**:动作也按秒算——每个动作节拍按单价表取最短用时(转头 0.5 / 掷出 0.7 / 撞墙滑倒 1.2 / 起身 1.5 / 法宝亮起 1.0…,缺省 0.7,保持 0.3);**pacing 分配每场时长前先算该场需求 = Σ台词估时(含开口前后余量)+ Σ动作节拍**,Σ需求 > 每集预算时按用户拍板顺序处理:① **加长单集**——本集预算最多上调 **{extend_pct}%**(项目设置「视频节奏 → 可加长单集」,写 pacing.json `duration_budget_s` + `duration_policy{{kind: time_budget_extension, base_budget_s, extend_pct, need_s, reason}}`,shot-planning / edit 以调整后预算为基准);② 仍超 → **精简台词**(报告 trim_targets 回派 dialogue-rewrite);③ 仍超 → **合并动作短镜 / 删次要拍**(报告 merge_candidates 交 storyboard)。镜级:每镜镜长 ≥ Σ节拍单价 + 台词估时 + 余量;**密集组(平均镜长 < 1.5s)总时长 ≤ 15s**(按节拍链拆组,机检 group_density_ok);blocking 的 beats[] 单价之和 ≤ 镜长 − 台词估时、同人相邻节拍 ≥ 0.3s(beat_budget_ok / beat_spacing_ok);prompt 只把 blocking 的节拍写细,不加新的顺序动作(prompt_beats_bound:顺序连接词数 ≤ 节拍数 + 1)。存量集(产物日期早于 2026-10-03)这些机检只 WARN
-- 生成组(generation group)总时长上限:{sg_max} 秒(整数)—— storyboard 分组草案与 shot-planning 定稿的每组 Σ镜头时长必须 ≤{sg_max}s(项目「视频模型设置」,已由用户按所选视频模型的单次生成上限配置:Seedance 2.0 系列 15s、Seedance 2.5 30s;文档中出现的 15s 示例值一律以本设定为准,见 WORKFLOW.md §7A)
+- 生成组(generation group)总时长上限:{sg_max} 秒(整数)—— storyboard 分组草案与 shot-planning 定稿的每组 Σ镜头时长必须 ≤{sg_max}s(项目「视频模型设置」,已由用户按所选视频模型的单次生成上限配置:Seedance 2.0 系列 15s、Seedance 2.5 30s、HappyWan 45s;文档中出现的 15s 示例值一律以本设定为准,见 WORKFLOW.md §7A)
 - 长镜头(时长设置「长镜头」开关 + 「连接方式」尾帧图片/尾段视频):{long_take_line}
-- 每组参考素材数量上限(项目「视频模型设置」,优先级高于文档示例值):参考图 ≤{sg_img} 张、参考视频 ≤{sg_vid} 个、参考音频 ≤{sg_aud} 段 —— 这是**全局视频模型**的口径;模型侧硬限(Seedance 2.0:9图/3视频/3音频、参考音视频总时长各≤15s;Seedance 2.5:30图/10视频/10音频、总时长各≤30s)由 genmedia 提交前强制校验。**refs 按实际需要挂齐(2026-08-30 改):必挂项(每角色 sheet、每生物 sheet、场景干净俯视图+9 宫格、道具图 main_01.png——每道具一张,不挂比例锚图 scale_ref_01.png,道具尺寸靠 prompt_token 文字)与本组确需的按需项(额外脸部锚/道具细节图/手绘渲染图/前组尾帧)一律写入 refs,不得为凑上限省略必挂图、不得自行拆组;张数超过本组生效上限时照常落盘完整 refs 并标 `status: "blocked_refs_cap"` + `blocked_reason`(逐张路径与所属实体、上限值、超出张数),上报 orchestrator 转告用户——由用户在分镜预览决定:①「🎛 模型」给该组单独换参考图上限更高的视频模型(如 Seedance 2.5 ≤30 张,渠道不变),或 ②手动删减该组参考图;用户拍板后重派本组。视频生成工位对 `blocked_refs_cap` 或 refs 超本组生效上限的组禁开跑(refs_mandatory_le_cap);组级覆盖了模型的组,上限以该组模型硬限为准(见下方「组级覆盖」段,如有)**
+- 每组参考素材数量上限(项目「视频模型设置」,优先级高于文档示例值):参考图 ≤{sg_img} 张、参考视频 ≤{sg_vid} 个、参考音频 ≤{sg_aud} 段 —— 这是**全局视频模型**的口径;模型侧硬限(Seedance 2.0:9图/3视频/3音频、参考音视频总时长各≤15s;Seedance 2.5:30图/10视频/10音频、总时长各≤30s;RH HappyWan:50图/10视频/10音频、总时长各≤45s)由 genmedia 提交前强制校验。**refs 按实际需要挂齐(2026-08-30 改):必挂项(每角色 sheet、每生物 sheet、场景干净俯视图+9 宫格、道具图 main_01.png——每道具一张,不挂比例锚图 scale_ref_01.png,道具尺寸靠 prompt_token 文字)与本组确需的按需项(额外脸部锚/道具细节图/手绘渲染图/前组尾帧)一律写入 refs,不得为凑上限省略必挂图、不得自行拆组;张数超过本组生效上限时照常落盘完整 refs 并标 `status: "blocked_refs_cap"` + `blocked_reason`(逐张路径与所属实体、上限值、超出张数),上报 orchestrator 转告用户——由用户在分镜预览决定:①「🎛 模型」给该组单独换参考图上限更高的视频模型(如 Seedance 2.5 ≤30 张,渠道不变),或 ②手动删减该组参考图;用户拍板后重派本组。视频生成工位对 `blocked_refs_cap` 或 refs 超本组生效上限的组禁开跑(refs_mandatory_le_cap);组级覆盖了模型的组,上限以该组模型硬限为准(见下方「组级覆盖」段,如有)**
 
 ## 用户输出设定(Web 客户端项目设置,当前项目实时生效,优先级高于文档示例与项目内旧规范)
 - 输出画幅:{aspect}({aspect_name})—— 画幅规范(aspect_ratio.json)、分镜构图、关键帧、视频生成、剪辑成片一律按该画幅执行(生成时 genmedia 传 --aspect {aspect});发现项目内既有产物或规范与此冲突,新产出以本设定为准并在汇报中注明。**例外(2026-10-09):场景图(正向 main_01 / 反向 / 光照变体)、俯视布局图、九宫格、分镜背景图(母图 / 补图 / 手工截取)、全景重投影与世界模型截图一律 16:9,不随本画幅**——场景图 `--size 2560x1440`,其余由宿主脚本定尺寸,不得手传 --aspect 改画幅
@@ -4790,6 +4798,13 @@ def build_role_prompt(agent_id: str, project: str,
 - **优先级边界(冲突时以本团队规范为准)**:结构锚点(`Overall visual style:`/`Shot N:`/`Global constraints:`/`[Image N]`/`[Audio N]` 引用)、SOUL.md 机检清单、上游逐字拼入片段(风格串/光照 prompt_fragment_en/站位 space_fragment_en/道具 prompt_token)与冻结版台词一律保持不动——skill 的情节节点按团队 `Shot N:` 顺序落地,不得以 skill 模板为由拆掉团队锚点结构;skill「只整理不丰富」的原则在本岗对应「只按 shot_list/blocking 既定内容写,不自行加戏」
 - skill 的「参数分离」原则与本仓库一致:画幅/时长/分辨率/帧率由 genmedia 命令行参数传递,不写进 prompt 正文
 - **镜次时长(2026-09-23)**:shot_list 每镜 duration_s 一律按官方 `镜头N xx-xx秒` 口径写成连续整数秒时间段,标在各段第一镜的 Shot 段头后(中文界面 `Shot 1: 0-3秒：`、亚秒快切合并段 `Shot 5: 8-10秒（Shot 5–Shot 8）：`;非中文界面 `0-3s:`),自 0 起、首尾相接、末段止于 round(total_duration_s);写完 prompt 后必跑 `python3 code/sync_shot_timing.py --project {project} --ep epNN --write` 由宿主机器写入/校正,机检 `shot_timing_bound`"""
+    if psk_id == PROMPT_SKILL_HAPPYWAN:
+        p += f"""
+
+## HappyWan 提示词优化 Skill(项目「提示词技能」设定:{psk_how},当前已生效)
+撰写或优化组级 video_prompt 前,先 Read `{HAPPYWAN_PE_SKILL}` 全文,按其中的素材分工、跨镜一致性、逐镜动作与声音规则执行。
+- 保留团队结构锚点、冻结台词与上游逐字片段。素材用 `[Image N]` / `[Video N]` / `[Audio N]`,RH 提交时自动换成图N / 视频N / 音频N,不要手动重复标号。
+- 按 shot_list 写连续整数秒时间段,用 `python3 code/sync_shot_timing.py --project {project} --ep epNN --write` 校正。"""
     if psk_id == PROMPT_SKILL_KLING4:
         p += f"""
 
@@ -4803,7 +4818,7 @@ def build_role_prompt(agent_id: str, project: str,
 - 参数分离与本仓库一致:画幅/时长/分辨率由 genmedia 命令行参数传递,不写进 prompt 正文
 - **镜次时长**:shot_list 每镜 duration_s 按官方「0–X s」事件序列写成连续整数秒时间段,标在各段第一镜的 Shot 段头后(中文界面 `Shot 1: 0-3秒：`、亚秒快切合并段 `Shot 5: 8-10秒（Shot 5–Shot 8）：`;非中文界面 `0-3s:`),自 0 起、首尾相接、末段止于 round(total_duration_s);写完 prompt 后必跑 `python3 code/sync_shot_timing.py --project {project} --ep epNN --write` 由宿主机器写入/校正,机检 `shot_timing_bound`"""
     if psk_id and psk_id not in (PROMPT_SKILL_SD25, PROMPT_SKILL_SD20, PROMPT_SKILL_H3, PROMPT_SKILL_WAN30,
-                                 PROMPT_SKILL_KLING4):
+                                 PROMPT_SKILL_HAPPYWAN, PROMPT_SKILL_KLING4):
         p += f"""
 
 ## 提示词技能 `{psk['dir']}`(项目「提示词技能」设定:{psk_how},当前已生效)
@@ -4832,7 +4847,7 @@ def build_role_prompt(agent_id: str, project: str,
 - 交付前必跑 `python3 {PROMPT_SKILL_CHECK} --project {project} --ep epNN`(机检 `prompt_skill_applied`:字段齐全、id 与项目快照一致、sha256 与当前 SKILL.md 一致、checklist 无 false;不过=不交付),结果写进回执
 - 生效技能为 sd25-pe(Seedance 2.5)时,同一脚本还会执行 `sd25_prompt_structure`:正文必须按 2.5 官方结构写(【人物】/【动作与声音】逐份素材职责、每个 Shot 段「使用：/不采用：」清单、【未采用素材】、【保持一致】;背景图【场景】槽位由 code/sync_shot_plates.py --write 写入),自述 checklist 不能替代结构;写完 prompt 后必跑一次 `python3 code/sync_shot_plates.py --project {project} --ep epNN --write` 再机检
 - 生效技能为 h3-pe(MiniMax H3)时同理执行 `h3_prompt_structure`:Ref2VA 六段依序齐全、subject_definitions 每张角色图 `<Subject N> … <Picture i>`、retention_analysis 逐份、台词 `<d>`、`<Audio N>` 绑 `(Sx)`;背景图 `<Picture N>` 构图锚与 `Plate anchor:` 句由 sync_shot_plates --write 写入
-- **镜次时长(shot_timing_bound,2026-09-23)**:写完 prompt 后另跑 `python3 code/sync_shot_timing.py --project {project} --ep epNN --write`——宿主按 shot_list 每镜 duration_s 与本组生效模型写法机器写入(Seedance 2.5 / Wan 3.0 / Kling 4.0 连续整数秒时间段标在段首镜段头后;MiniMax H3 Shot k≥2 切点 `At MM:SS.mmm,`;Seedance 2.0 不写、剔除),再不带 --write 机检:标签齐全、连续不重叠、末段止于 round(total_duration_s)、Σ duration_s = total_duration_s;不过=不交付"""
+- **镜次时长(shot_timing_bound,2026-09-23)**:写完 prompt 后另跑 `python3 code/sync_shot_timing.py --project {project} --ep epNN --write`——宿主按 shot_list 每镜 duration_s 与本组生效模型写法机器写入(Seedance 2.5 / Wan 3.0 / HappyWan / Kling 4.0 连续整数秒时间段标在段首镜段头后;MiniMax H3 Shot k≥2 切点 `At MM:SS.mmm,`;Seedance 2.0 不写、剔除),再不带 --write 机检:标签齐全、连续不重叠、末段止于 round(total_duration_s)、Σ duration_s = total_duration_s;不过=不交付"""
     if "08-video-gen/upscale" in roles:
         ups = upscale_settings()
         p += f"""
@@ -6863,11 +6878,11 @@ MAX_SKETCH_REFS = 9   # 方舟多参考图上限(Seedance 2.0 口径;项目可�
 
 
 def max_group_ref_images(project: str) -> int:
-    """每组参考图数量上限:项目「视频模型设置」max_ref_images(Seedance 2.5 最高 30),
+    """每组参考图数量上限:项目「视频模型设置」max_ref_images,
     读不到回落 MAX_SKETCH_REFS=9(Seedance 2.0 口径)。"""
     try:
         sg = load_project_settings(project).get("shot_group") or {}
-        return max(0, min(30, int(sg.get("max_ref_images", MAX_SKETCH_REFS))))
+        return max(0, min(REF_CAP_HARD_MAX, int(sg.get("max_ref_images", MAX_SKETCH_REFS))))
     except Exception:
         return MAX_SKETCH_REFS
 
@@ -6886,7 +6901,6 @@ def max_group_ref_images(project: str) -> int:
 # 消费:genmedia video/info 按 --group 或 --output 路径(clips/epNN/grpNNN.mp4)自动找到该文件
 # 并改用组模型;prompt 工位系统提示词列出全部覆盖组;预览页组卡按组生效上限判 refs 超限。
 GROUP_SKILL_MODES = ("global", "auto", "manual", "off")
-REF_CAP_HARD_MAX = 30   # 任何视频模型的参考图上限极值(Seedance 2.5);手动加图/手绘生成以此兜底
 # 各渠道可选视频模型目录(与 apps/web/static/models.html 的 VOLC_MODELS/BP_VIDEO_MODELS/
 # FAL_VIDEO_MODELS/MINIMAX_VIDEO_MODELS/OR_RECOMMENDED.video 同步维护;comfyui 无模型 id,组级不可覆盖)
 VIDEO_MODEL_CATALOG: dict[str, list[tuple[str, str]]] = {
@@ -6992,6 +7006,10 @@ def video_model_caps(model: str) -> dict | None:
     if is_minimax_h3(model):
         return {"max_ref_images": 9, "max_ref_videos": 3, "max_ref_audios": 3, "max_group_s": 15,   # 2026-09-07:参考视频/音频各 3(白模参考视频可挂)
                 "max_ref_video_s": 15}
+    if happywan.is_happywan(model):
+        return {"max_ref_images": happywan.MAX_IMAGES, "max_ref_videos": happywan.MAX_VIDEOS,
+                "max_ref_audios": happywan.MAX_AUDIOS, "max_group_s": happywan.MAX_SECONDS,
+                "max_ref_video_s": happywan.MAX_REF_SECONDS}
     if is_wan30(model):
         # Fal alibaba/wan-3.0 官方 OpenAPI(2026-09-10):参考图 ≤10、视频 ≤5(合计 ≤15s)、音频 ≤5(合计 ≤15s),单段 2-30s
         return {"max_ref_images": 10, "max_ref_videos": 5, "max_ref_audios": 5, "max_group_s": 30,
@@ -18545,7 +18563,7 @@ async def api_globalmodel_get():
 
 
 def video_family_for(*names: str) -> str:
-    """按模型 id / 名称 / 工作流名关键字归入「模型限制」预设口径(2026-10-09):sd25f / sd25 / sd20 / mmh3 / wan30 / kling4,
+    """按模型 id / 名称 / 工作流名关键字归入「模型限制」预设口径(2026-10-09):sd25f / sd25 / sd20 / mmh3 / wan30 / happywan / kling4,
     不命中返 ""。kling4 先按原样比对 Fal 的 ID 写法(is_fal_kling4:kling/v4[/…]、fal-ai/kling-video/v4[/…]);
     其余先小写、非字母数字一律折成 "-" 再按序匹配,先中先得。各渠道实际写法:
       mmh3  名字同时含 minimax 与 h3(minimax/h3[-max]、MiniMax-H3、minimax/hailuo-h3/…、
@@ -18554,6 +18572,7 @@ def video_family_for(*names: str) -> str:
       sd25f seedance-2.5-flash 各写法(doubao-/dreamina-seedance-2-5-flash-…;2026-11-26):参考上限 10 图/5 视频/5 音频
       sd25  其余 seedance-2.5 写法(doubao-/dreamina-seedance-2-5-…、bytedance/seedance-2.5[-global]-token/…)
       sd20  其余 seedance-2.x(含 fast/mini/global),及 RunningHub 给 Seedance 2.0 起的别名 sparkvideo-2.0
+      happywan RH alibaba/happywan-{standard,prime}/…
       wan30 wan-3.x(alibaba/wan-3.0[-prime]/…)
       kling4 Fal 托管 Kling 4.0(RunningHub 的 kling-v4/omni-video 只收 1 段参考视频,上限与预设不符,不命中)
     Seedance 1.x、Hailuo 2.3、Wan 2.x、Kling 3.0 及以前、Veo、Vidu、PixVerse、LTX 等不命中。"""
@@ -18568,6 +18587,8 @@ def video_family_for(*names: str) -> str:
         return "sd25"
     if re.search(r"(?:seedance|sparkvideo)-?v?2(?![0-9])", t):
         return "sd20"
+    if happywan.is_happywan(t):
+        return "happywan"
     if re.search(r"(?<![a-z])wan-?3(?![0-9])", t):
         return "wan30"
     return ""

@@ -572,12 +572,12 @@ $('#gn-ok').onclick=async()=>{
   }catch(e){$('#gn-err').textContent='保存失败:'+e.message}
 };
 
-// 🖼 图片:按 人物/场景/道具/生物 分类浏览资产概念图,或按本集分镜浏览故事板草图(🖊 草图,2026-09-15),点选一张加入本组 refs(上限 9 张,与手绘线稿共用)
+// 🖼 图片:按 人物/场景/道具/生物 分类浏览资产概念图,或按本集分镜浏览故事板草图(🖊 草图,2026-09-15),点选一张加入本组 refs(与手绘线稿共用上限)
 // 每组参考图上限展示值:本组生效上限(组级覆盖模型的硬限,否则项目「模型限制」),随预览数据 refs_cap 取;
 // 2026-08-30 起不再按它硬拦添加——按实际需要加,超限由组卡黄条提示、用户决定「🎛 模型」换模型或删图;
-// 只以任何模型的极值 AR_HARD=30 兜底(与服务端 REF_CAP_HARD_MAX 同口径)
+// 只以任何模型的极值 AR_HARD=50 兜底(与服务端 REF_CAP_HARD_MAX 同口径)
 let AR_MAX=9;
-const AR_HARD=30;
+const AR_HARD=50;
 async function arLoadMax(proj){
   const g=(LAST_DATA&&LAST_DATA.generation_groups||[]).find(x=>x.group_id===AR_GRP);
   if(g&&Number.isInteger(g.refs_cap)){AR_MAX=g.refs_cap;return}
@@ -1317,7 +1317,8 @@ function gsHint(){
   const mods=d.models||{},rows=gsRows();
   const model=m||mods.base_model||mods.global_model;
   const lbl=id=>t((!m&&mods.base_label)||(rows.find(c=>c.id===id)||{}).label||id||'—');   // 跟随时用基准短标签
-  const cap=/seedance-2[-.]5/i.test(model)?30:/seedance-2/i.test(model)?9:/minimax.*h3|h3.*minimax/i.test(model)?9:d.project_ref_cap;
+  const cap=/happy[-_ .]?wan/i.test(model)?(m||mods.base_source==='episode'?50:d.project_ref_cap)
+    :/seedance-2[-.]5/i.test(model)?30:/seedance-2/i.test(model)?9:/minimax.*h3|h3.*minimax/i.test(model)?9:d.project_ref_cap;
   let sTxt;
   if(sk==='global')sTxt=I18N.f('跟随全局:{s}',{s:(d.episode_skill||{}).skill_dir||t('不套用')})+(m?' → '+t('(本组换了模型,实际按本组模型自动解析)'):'');
   else if(sk==='auto')sTxt=t('按本组模型自动解析');

@@ -83,7 +83,7 @@ except Exception:  # pragma: no cover
     _osl = None
 
 MAX_GROUP_S = 15              # 默认=Seedance 2.0 单次生成上限;实际以项目「视频模型设置」
-                              # settings.json 的 shot_group.max_group_s 为准(main 里覆盖,4-30)
+                              # settings.json 的 shot_group.max_group_s 为准(main 里覆盖,4-45)
 MIN_GROUP_S = 4
 MAX_CHARS = 4
 MAX_SPEAKERS = 3              # §8A:组内画内说话人 ≤3(Seedance reference_audio 上限;画外 / V.O. 句不计,2026-10-03)
@@ -173,7 +173,7 @@ def project_max_group_s(shot_list_path: Path) -> int:
     try:
         st = json.loads((shot_list_path.resolve().parents[2] / "settings.json").read_text())
         v = int(round(float((st.get("shot_group") or {})["max_group_s"])))
-        return v if 4 <= v <= 30 else 15
+        return v if 4 <= v <= 45 else 15
     except Exception:
         return 15
 

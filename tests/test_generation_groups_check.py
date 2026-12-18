@@ -180,7 +180,7 @@ def test_project_max_group_s_is_read_from_settings(cgg, tmp_path):
     path.parent.mkdir(parents=True)
     path.write_text("{}")
     assert cgg.project_max_group_s(path) == 15                       # 没有 settings.json
-    for value, expected in ((10, 10), (30, 30), (4, 4), (3, 15), (31, 15), ("x", 15)):
+    for value, expected in ((10, 10), (30, 30), (4, 4), (3, 15), (31, 31), (45, 45), (46, 15), ("x", 15)):
         (tmp_path / "settings.json").write_text(json.dumps({"shot_group": {"max_group_s": value}}))
         assert cgg.project_max_group_s(path) == expected, value
 

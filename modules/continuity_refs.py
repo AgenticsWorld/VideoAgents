@@ -16,6 +16,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from modules import happywan
 from modules.prompt_layout import paragraphize, same_layout_insensitive, through_shot
 from modules.whitebox import component, read
 
@@ -75,6 +76,8 @@ def video_caps(model, provider, cfg=None):
         except (RuntimeError, KeyError, ValueError, OSError):
             return None
     if provider == 'rhapi':   # RunningHub 标准模型 API:按所选端点(或同系列)参数表的 videoUrls 上限
+        if happywan.is_happywan(m):  # 可自动切到同系列 reference-to-video
+            return happywan.MAX_VIDEOS, float(happywan.MAX_REF_SECONDS)
         from modules import rh_models
         try:
             c = rh_models.find_entry(rh_models.site_of((cfg or {}).get('site')), model)['caps']

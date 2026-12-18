@@ -75,11 +75,11 @@ HARD_MAX_GROUP_S = 15        # 默认=Seedance 2.0 绝对上限(check_generation
 
 def project_max_group_s(proj: Path) -> int:
     """项目「视频模型设置」的生成组时长上限(settings.json shot_group.max_group_s,
-    4-30;读不到回落 HARD_MAX_GROUP_S=15 的 Seedance 2.0 口径)。"""
+    4-45;读不到回落 HARD_MAX_GROUP_S=15 的 Seedance 2.0 口径)。"""
     try:
         st = json.loads((proj / "settings.json").read_text())
         v = int(round(float((st.get("shot_group") or {})["max_group_s"])))
-        return v if 4 <= v <= 30 else HARD_MAX_GROUP_S
+        return v if 4 <= v <= 45 else HARD_MAX_GROUP_S
     except Exception:
         return HARD_MAX_GROUP_S
 

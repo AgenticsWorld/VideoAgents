@@ -34,6 +34,7 @@ import os
 import re
 from pathlib import Path
 
+from modules import happywan
 from modules.prompt_layout import paragraphize
 from modules.whitebox import bible_props, component, prop_state, read, sample
 from modules.whitebox_shapes import legend_note, legend_shape, prop_spheres
@@ -426,6 +427,8 @@ def _model_caps(model: str):
         return {'max_ref_videos': 0, 'max_total_s': 0}
     if 'minimax' in m and 'h3' in m:
         return {'max_ref_videos': 3, 'max_total_s': 15}
+    if happywan.is_happywan(m):
+        return {'max_ref_videos': happywan.MAX_VIDEOS, 'max_total_s': happywan.MAX_REF_SECONDS}
     if 'wan-3' in m or 'wan3' in m:
         return {'max_ref_videos': 5, 'max_total_s': 15}   # Fal alibaba/wan-3.0:参考视频 ≤5,合计 ≤15s
     return None
