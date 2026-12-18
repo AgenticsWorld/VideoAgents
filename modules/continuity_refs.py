@@ -257,12 +257,17 @@ def plan(base, ep, gid, prepare=False, budget=None):
 
 
 def remap(text, kind, old, new):
-    rx = re.compile(r'\['+kind+r'\s*(\d+)\]|@'+kind+r'\s*(\d+)(?!\d)')
+    pattern = r'\['+kind+r'\s*(\d+)\]|@'+kind+r'\s*(\d+)(?!\d)'
+    if kind == 'Image':
+        pattern += r'|<Picture\s*(\d+)>'
+    rx = re.compile(pattern)
     def replace(m):
-        n = int(m.group(1) or m.group(2))
+        n = int(m.group(m.lastindex))
         if n < 1 or n > len(old) or old[n-1] not in new:
             raise ValueError(f'正文仍引用已移除/越界素材 {m.group(0)}，请先调整 prompt')
         index = new.index(old[n-1]) + 1
+        if m.lastindex == 3:
+            return f'<Picture {index}>'
         return f'[{kind} {index}]' if m.group(1) else f'@{kind} {index}'
     return rx.sub(replace, text)
 

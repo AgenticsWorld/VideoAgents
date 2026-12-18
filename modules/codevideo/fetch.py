@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -77,14 +78,15 @@ def _download(url: str, tmp: Path, size: int | None, progress=None):
                             last = time.time()
                     if progress:
                         progress(done, size)
+            # HTTPResponse.read(amt) may report EOF without raising IncompleteRead.
+            if size is not None and done < size:
+                raise OSError(f"下载不完整: {done}/{size} bytes")
             return
         except urllib.error.HTTPError as e:
             fails += 1
-            if e.code == 416:      # 已经下完
-                return
             if e.code < 500 or fails > 3:
                 raise CodeVideoError(f"下载失败 HTTP {e.code}:{url}") from e
-        except (urllib.error.URLError, OSError, TimeoutError) as e:
+        except (OSError, http.client.IncompleteRead) as e:
             fails += 1
             if fails > 3:
                 raise CodeVideoError(f"下载失败({e}):{url};网络恢复后重跑同一条命令会断点续传") from e

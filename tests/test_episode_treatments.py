@@ -228,3 +228,10 @@ def test_cli_derivative_without_events_json(tmp_path):
     r = subprocess.run([sys.executable, str(REPO / "code" / "verify_episode_plan.py"), "--out-root", str(tmp_path)],
                        capture_output=True, text=True, cwd=REPO)
     assert r.returncode == 2
+
+
+def test_one_minute_episode_allows_both_required_hooks():
+    plan = _plan(GOOD, budget=60)
+    assert et.verify_plan(plan, _events(), None)["episodes"][0]["cap"] == 2
+    plan["episodes"][0]["hook_point"]["cliffhanger"] = "ev0001"
+    assert et.verify_plan(plan, _events(), None)["episodes"][0]["cap"] == 1

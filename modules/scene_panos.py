@@ -1052,6 +1052,7 @@ def openings_rule(scheme: dict, apertures: list, time_of_day: str | None = None)
     """(提示词句, 负面词):夜间方案且主光不是窗/门外来光 → 全部洞口写成不透光暗面;否则 ('', '')。"""
     tod = str(((scheme.get('condition') or {}).get('time_of_day')) or time_of_day or '').lower()
     blob = ' '.join(str(scheme.get(k) or '') for k in ('key_source', 'direction')).lower()
+    blob = blob.replace("日光灯", "")
     if not apertures or not any(w in tod for w in NIGHT_WORDS) or any(w in blob for w in WINDOW_SOURCE_WORDS):
         return '', ''
     names = ', '.join(dict.fromkeys(a['name'] for a in apertures))

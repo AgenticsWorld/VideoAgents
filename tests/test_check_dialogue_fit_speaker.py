@@ -128,3 +128,16 @@ def test_name_index_registers_id_and_original_name(tmp_path):
     assert names["Hari Seldon"] == "CHAR-hari-seldon" and names["哈里・谢顿"] == "CHAR-hari-seldon"
     assert names["cao-cao"] == "cao-cao"
     assert dialogue_tts.resolve_speaker({"speaker": "Hari Seldon"}, names)[0] == "CHAR-hari-seldon"
+
+
+def test_numbered_dialogue_mirror_timing_and_partial_screenplay(tmp_path):
+    base = _project(tmp_path, [{"speaker": "CHAR-0008", "text": "马上来。"}],
+                    "【对白】\n- **王掌柜(CHAR-0007)**: 快来。\n")
+    dm = base / "story/episodes/ep01/dialogue.md"
+    dm.write_text("### [LN-001] 小伙计(CHAR-0008)\n- **定稿**: 马上来。 {pace: slow, est_duration_s: 99}\n")
+    cdf.run(base, "ep01", write_est=True)
+    assert "est_duration_s: 99" not in dm.read_text()
+    assert "马上来。 {pace: slow," in dm.read_text()
+    rep = cdf.run(base, "ep01")
+    assert rep["source_lines_total"] == 2
+    assert not any("lines_text_match_source" in e or "line_est_consistent" in e for e in rep["errors"])

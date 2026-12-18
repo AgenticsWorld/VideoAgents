@@ -261,3 +261,11 @@ def test_line_est_ignores_outer_quotes():
         assert tc.line_est(quoted, "fast", 220) == tc.line_est("木吒!", "fast", 220), quoted
     assert tc.inner_pauses("「你来,我走。」") == tc.inner_pauses("你来,我走。") == 1
     assert tc.inner_pauses("「走!」他喊,「快!」") == 2            # 句中的引号收尾仍是停顿
+
+
+def test_prompt_cues_and_referenced_speech():
+    import check_time_budget as ctb
+    assert tc.count_sequence_connectors(ctb._action_body("没有再落下。音效：<最后再响>。然后再走。")) == 1
+    lines = ctb._shot_lines({"dialogue_ref": "LN-1"}, {"cpm": {}, "wpm": {}}, {},
+                            index={"LN-1": {"text": "我们走。", "speaker": "CHAR-0001"}})
+    assert len(lines) == 1 and lines[0]["est"] > 0

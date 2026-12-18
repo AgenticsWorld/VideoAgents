@@ -6209,15 +6209,33 @@ def rel_path(p: str) -> str:
         return p
 
 
+def _codex_reconnect(run: dict, message: str):
+    # Allow Codex's normal WebSocket-to-HTTPS fallback unless an explicit
+    # connection retry budget is configured. HTTP failures use CLI backoff.
+    attempt = run["_codex_retries"] = run.get("_codex_retries", 0) + 1
+    run_progress(run, f"🔌 Codex 正在重新连接（第 {attempt} 次）")
+    limit = os.environ.get("VIDEOAGENTS_CODEX_NET_RETRY_LIMIT", os.environ.get("VIDEOAGENTS_NET_RETRY_LIMIT", ""))
+    if (limit.isdecimal() and len(limit) <= 6 and attempt > int(limit)
+            and re.search(r"timeout|timed out|connection reset|connection refused", message, re.I)
+            and not re.search(r"\b[45]\d\d\b", message)):
+        run["net_error"] = True
+        run["error"] = f"🔌 Codex 连接失败，已超过重试上限 {limit}"
+        run_progress(run, run["error"])
+
+
 def handle_codex_event(run: dict, obj: dict):
     """解析 codex exec --json 的 JSONL 事件。"""
     t = obj.get("type")
+    if t in ("item.started", "turn.completed", "turn.started"):
+        run.pop("_codex_retries", None)
     if t == "thread.started":
         run["session_id"] = obj.get("thread_id")
     elif t in ("item.started", "item.completed"):
         item = obj.get("item") or {}
         it = item.get("type")
-        if it == "agent_message" and t == "item.completed":
+        if it == "error" and t == "item.completed":
+            run_progress(run, str(item.get("message") or "Codex 连接异常")[:180])
+        elif it == "agent_message" and t == "item.completed":
             txt = item.get("text") or ""
             if txt:
                 run["text"] = run.get("text", "") + txt
@@ -6268,7 +6286,11 @@ def handle_codex_event(run: dict, obj: dict):
             (u.get("input_tokens") or 0) + (u.get("output_tokens") or 0)
         run_progress(run, None)
     elif t in ("turn.failed", "error"):
-        run["error"] = str(obj.get("error") or obj.get("message") or obj)[:500]
+        message = str(obj.get("error") or obj.get("message") or obj)
+        if t == "error" and message.lower().startswith("reconnecting"):
+            _codex_reconnect(run, message)
+            return
+        run["error"] = message[:500]
 
 
 def handle_kimi_event(run: dict, obj: dict):
@@ -7977,7 +7999,7 @@ def _sketchgen_worker(project: str, ep: str, grp: str, png: Path, text: str):
         prompt = SKETCHGEN_PROMPT_TMPL
         if text.strip():
             prompt += f" Director's note: {text.strip()}"
-        style = str(st.get("style_anchor_string_en") or "").strip()
+        style = str(st.get("style_fragment_ui") or st.get("style_fragment_en") or st.get("style_anchor_string_en") or "").strip()
         if style:
             prompt += f" Overall visual style: {style}"
         aspect, _, _ = resolve_output(load_project_settings(project))
@@ -7989,7 +8011,8 @@ def _sketchgen_worker(project: str, ep: str, grp: str, png: Path, text: str):
         cmd = [sys.executable, str(ROOT / "modules" / "genmedia.py"), "image",
                "--prompt", prompt, "--output", str(out),
                "--size", _sketchgen_size(aspect), "--ref", *refs]
-        neg = str(st.get("negative_prompt_string_en") or "").strip()
+        neg = st.get("negative_prompt_en") or st.get("negative_prompt_string_en") or ""
+        neg = ", ".join(map(str, neg)) if isinstance(neg, list) else str(neg).strip()
         if neg:
             cmd += ["--negative", neg]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=IMAGE_SUBPROCESS_TIMEOUT, cwd=str(ROOT))
@@ -13809,7 +13832,8 @@ def _post_scene_catalog(base: Path, ep: str) -> dict:
     idx = _read_json_safe(base / "bible" / "scenes" / "index.json") or {}
     for s in idx.get("scenes", []) or []:
         if isinstance(s, dict) and s.get("id"):
-            t = str(s.get("type") or "")
+            t = str(s.get("int_ext") or s.get("type") or "")
+            t = {"INT": "内", "EXT": "外"}.get(t.strip().upper().rstrip("."), t)
             out[s["id"]] = {"name": s.get("name") or s["id"], "type": "内" if "内" in t else ("外" if "外" in t else t), "tod": ""}
     sb = _read_json_safe(base / "directing" / ep / "storyboard.json") or {}
     for sc in sb.get("scenes", []) or []:

@@ -166,3 +166,19 @@ def test_present_does_not_override_later_keyframed_departure():
                           {g['group_id']: g for g in data['generation_groups']}, errors)
     assert not errors
     assert all(k['visible'] is False for k in groups[1]['actors'][1]['keyframes'])
+
+
+def test_appearing_cast_is_group_local_and_remote_needs_no_sheet(tmp_path):
+    data = source()
+    data["generation_groups"][0]["refs_cast_scope"] = "appearing"
+    data["generation_groups"][1]["scene_presence"] = {"CHAR-A": {"state": "remote", "reason": "phone"}}
+    ctx = scene_cast_groups(data)
+    rows = scene_reference_rows(tmp_path, "ep01", data, ctx)
+    assert ctx["g1"]["actor_ids"] == ["CHAR-A", "CHAR-B"]
+    assert rows["g1"][1]["offscreen"]
+    assert [row["id"] for row in rows["g2"]] == ["CHAR-B"]
+    prompt = {"refs": ["assets/concepts/characters/CHAR-B/sheet.png", "prop.png"],
+              "video_prompt": "prop <Picture 2> ([Image 2])"}
+    updated = complete_prompt_cast(prompt, rows["g1"])
+    assert updated["refs"] == ["prop.png"]
+    assert "<Picture 1> ([Image 1])" in updated["video_prompt"]

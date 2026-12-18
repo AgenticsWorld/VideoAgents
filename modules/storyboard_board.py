@@ -895,7 +895,10 @@ def load_board(base: Path, ep: str, catalog: dict | None = None) -> dict:
             cast = [c for c in _as_list(_first(d, "cast", "characters", "cast_ids", default=[])) if isinstance(c, str)]
             finals = slmap.get((scene_no, order)) or []
             # 本场出场生物(2026-09-17):组草案之外,镜草案 / 镜头表定稿镜上登记的也算(有的项目只在镜上写 creatures)
+            shot_creatures = []
             for c in _as_list(d.get("creatures")) + [x for f in finals for x in _as_list(f.get("creatures"))]:
+                if isinstance(c, str) and c not in shot_creatures:
+                    shot_creatures.append(c)
                 if isinstance(c, str) and c not in creatures:
                     creatures.append(c)
             # 镜草案显式写了空的出场名单(键存在、值为 [])= 刻意的空镜/插入镜,不回退到镜头表或组草案的人物(#105)
@@ -924,7 +927,7 @@ def load_board(base: Path, ep: str, catalog: dict | None = None) -> dict:
                         dialogue.append({"speaker": sp, "name": names.get(sp, sp), "text": ln["text"],
                                          **_line_delivery(ln)})
             if not dialogue:
-                dialogue = parse_dialogue_ref(_first(d, "dialogue_ref", "dialogue", "lines", default=None), names)
+                dialogue = parse_dialogue_ref(_first(d, "dialogue_ref", "dialogue", "dialogue_lines", "lines", default=None), names)
             key = shot_key(scene_no, order)
             shots.append({
                 "key": key, "order": order,
@@ -935,6 +938,7 @@ def load_board(base: Path, ep: str, catalog: dict | None = None) -> dict:
                 "sketch": str(_first(d, "sketch", "composition_sketch", "camera_intent", "camera_movement_intent", default="")),
                 "duration_hint_s": _first(d, "duration_hint_s", "duration_s", default=None),
                 "cast": cast,
+                "creatures": shot_creatures,
                 "poses": normalize_poses(_first(d, "poses", "figure_states", default=None)),
                 "extras": str(_first(d, "extras", default="")),
                 # NPC 参与构图(2026-10-09,modules/npc_staging):无名氛围层 [{layer: fg|mg|bg, what}],与剧本点名的群演 extras 分开
@@ -1403,7 +1407,8 @@ def pose_offscreen(rec) -> bool:
 def frame_cast(shot: dict) -> list:
     """本镜入画的出场人物/生物 id:shot.cast 去掉 poses 标了「画外」的。草图提示词的出场句、姿态句、参考图都按它取。"""
     poses = shot.get("poses") or {}
-    return [c for c in shot.get("cast") or [] if not pose_offscreen(poses.get(c))]
+    ids = [c for c in (shot.get("cast") or []) + (shot.get("creatures") or []) if isinstance(c, str)]
+    return [c for c in dict.fromkeys(ids) if not pose_offscreen(poses.get(c))]
 
 
 def pose_hint(shot: dict, names: dict | None = None) -> str:
@@ -1694,7 +1699,7 @@ def sketch_plain_style(provider: str) -> bool:
 
 def ref_cast_ids(base: Path, shot: dict, catalog: dict, limit: int | None = None) -> list[str]:
     """单镜参考图对应的出场人物/生物 id(collect_refs 同序同上限)。"""
-    cap = MAX_CAST_REFS if limit is None else min(MAX_CAST_REFS, limit)
+    cap = MAX_CAST_REFS if limit is None else max(0, limit)
     ids: list[str] = []
     for cid in frame_cast(shot):
         rec = catalog["characters"].get(cid) or catalog["creatures"].get(cid) or {}
@@ -1824,7 +1829,7 @@ def _shrink(src: Path, cache: Path) -> Path:
 
 
 def collect_refs(base: Path, ep: str, scene: dict, shot: dict, catalog: dict, limit: int | None = None) -> list[Path]:
-    """只带出场人物 sheet(≤MAX_CAST_REFS,limit 再封顶——comfyui / agentics 图生图能收的张数),缩小后返回绝对路径。
+    """只带出场人物 sheet(默认 MAX_CAST_REFS,有 limit 时以渠道容量为准——comfyui / agentics 图生图能收的张数),缩小后返回绝对路径。
     不带场景图(俯视图会误导模型,场景靠文字)、不带风格参考图。"""
     cache = sketch_dir(base, ep) / "_refcache"
     out = []
@@ -1992,6 +1997,8 @@ def collect_grid_refs(base: Path, ep: str, panels: list[tuple[dict, dict]], cata
     """宫格模式参考图:各格(≤4)出场人物并集,按出场格数降序取前 GRID_MAX_CAST_REFS 张 sheet(缩小后);
     limit 再封顶(agentics 图生图 profile 能收的张数)。"""
     cap = GRID_MAX_CAST_REFS if limit is None else min(GRID_MAX_CAST_REFS, limit)
+    if cap <= 0:
+        return []
     cache = sketch_dir(base, ep) / "_refcache"
     freq: dict[str, int] = {}
     for _, shot in panels:

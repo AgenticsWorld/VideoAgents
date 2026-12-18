@@ -3215,7 +3215,7 @@ _MAPONLY_RE = re.compile(r',?\s*and use the map only to keep [^.,;]*? consistent
 _TILE_RE = re.compile(r',?\s*framed like tile\s*\d+\s*of\s*\[Image\s*\d+\]', re.I)
 # 段落以自带结尾句终止(三种口径各一句),兜底到 Shot 1 段头或文末;H3 段内含「[Shot 1]」字样,不能拿段头当终止符
 _BLOCK_RE = re.compile(r'\s*Shot plates:.*?(?:described in each [Ss]hot\.|按各 Shot 段描述。|(?=\n?\[?Shot\s*1\s*[:：｜|])|$)', re.S)
-_IMG_RE = re.compile(r'\[Image\s*(\d+)\]|@Image\s*(\d+)(?!\d)')
+_IMG_RE = re.compile(r'\[Image\s*(\d+)\]|@Image\s*(\d+)(?!\d)|<Picture\s*(\d+)>')
 
 
 def _group_or_episode_settings(base: Path, ep: str, gid: str) -> dict:
@@ -3756,14 +3756,16 @@ def build_block(plates: list, openings_en: str = '') -> str:
 
 
 def _remap_images(text: str, old: list, new: list) -> tuple[str, list]:
-    """按路径映射重排 [Image N]/@Image N;引用已移除素材的 token 直接删除并记入 warnings。"""
+    """按路径映射重排 [Image N]/@Image N/<Picture N>;引用已移除素材的 token 直接删除并记入 warnings。"""
     warns = []
     def replace(m):
-        n = int(m.group(1) or m.group(2))
+        n = int(m.group(1) or m.group(2) or m.group(3))
         if n < 1 or n > len(old) or old[n-1] not in new:
             warns.append(f'正文引用已移除的素材 {m.group(0)}(已删除该引用,请核对上下文)')
             return ''
         i = new.index(old[n-1]) + 1
+        if m.group(3):
+            return f'<Picture {i}>'
         return f'[Image {i}]' if m.group(1) else f'@Image {i}'
     return _IMG_RE.sub(replace, text), warns
 

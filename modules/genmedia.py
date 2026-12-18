@@ -1251,6 +1251,22 @@ def _agentics_fixed_value(kind: str, name: str, value: object,
     return value
 
 
+AGENTICS_FILE_LIMIT = 10
+
+
+def _check_agentics_files(*groups):
+    count = sum(1 for group in groups for path in (group or []) if path)
+    if count > AGENTICS_FILE_LIMIT:
+        raise RuntimeError(f"AgenticsLLM 单个任务最多支持 {AGENTICS_FILE_LIMIT} 个参考文件，实际 {count} 个（含首尾帧、图像、音频和视频）")
+
+
+def _agentics_target_conflict(mapping, fields):
+    # Reject known incompatible target names without guessing workflow node IDs.
+    return any(isinstance(value, str) and value.rsplit(".", 1)[-1] in fields
+               for target in mapping.get("targets") or [] if isinstance(target, dict)
+               for value in target.values())
+
+
 def _agentics_payload(profile: dict, values: dict,
                        available_files: dict[str, list[str]]) -> tuple[dict, list[dict]]:
     schema = profile.get("token_schema") or {}
@@ -1272,6 +1288,8 @@ def _agentics_payload(profile: dict, values: dict,
         if name not in _AGENTICS_FIXED_PARAMETERS[kind]:
             raise RuntimeError(f"AgenticsLLM profile 包含未知的 {kind} 参数:{name}")
         value = values.get(name)
+        if kind == "music" and name == "duration" and _agentics_target_conflict(mapping, {"top_k", "cfg_scale"}):
+            raise RuntimeError("AgenticsLLM 音乐 profile 将 duration 绑定到采样参数，请修正服务端映射后重试")
         allow_empty_prompt = kind == "digital_human" and name == "prompt"
         if value is not None and (allow_empty_prompt or not (isinstance(value, str) and not value)):
             parameters[name] = _agentics_fixed_value(kind, name, value, mapping)
@@ -1308,8 +1326,7 @@ def _agentics_payload(profile: dict, values: dict,
         raise RuntimeError(
             f"AgenticsLLM profile {profile.get('profile_code')} 缺少必填参数/参考文件:"
             + ", ".join(sorted(missing)))
-    if sum(len(paths) for paths in prepared_files.values()) > 10:
-        raise RuntimeError("AgenticsLLM 单个任务最多支持 10 个参考文件")
+    _check_agentics_files(*prepared_files.values())
 
     files: list[dict] = []
     uploaded_files: dict[str, dict] = {}
@@ -1360,7 +1377,7 @@ def _agentics_download(task_id: str, artifact_url: str, deadline: float) -> byte
         time.sleep(delay)
 
 
-def _agentics_wait(kind: str, task_id: str, task: dict | None = None) -> bytes:
+def _agentics_wait(kind: str, task_id: str, task: dict | None = None, *, metadata=None) -> bytes:
     """Wait for one existing task; transport failures never create a replacement task."""
     timeout = {"video": AGENTICS_VIDEO_TIMEOUT, "digital_human": AGENTICS_VIDEO_TIMEOUT,
                "upscale": AGENTICS_VIDEO_TIMEOUT,
@@ -1403,6 +1420,18 @@ def _agentics_wait(kind: str, task_id: str, task: dict | None = None) -> bytes:
                     if not artifact:
                         raise RuntimeError(
                             f"AgenticsLLM 任务 {task_id} 成功但未返回可下载产物")
+                    if metadata is not None:
+                        # Never persist the task payload, prompts, or signed artifact URLs.
+                        metadata["task_id"] = task_id
+                        if isinstance(task.get("profile_code"), str):
+                            metadata["model"] = task["profile_code"]
+                        usage = task.get("usage") or result.get("usage") or {}
+                        for key in ("completion_tokens", "total_tokens", "cost_usd", "consume_coins", "provider_task_cost_time"):
+                            value = task.get(key)
+                            if value is None and isinstance(usage, dict):
+                                value = usage.get(key)
+                            if isinstance(value, (int, float)) or (isinstance(value, str) and re.fullmatch(r"-?\d+(?:\.\d+)?", value)):
+                                metadata[key] = value
                     return _agentics_download(
                         task_id, str(artifact["url"]), max(deadline, time.time() + 600))
                 if status in (3, 4):
@@ -1447,7 +1476,7 @@ def _agentics_wait(kind: str, task_id: str, task: dict | None = None) -> bytes:
 
 def _agentics_generate(kind: str, cfg: dict, values: dict,
                         available_files: dict[str, list[str]], profile: dict | None = None,
-                        on_submit=None) -> bytes:
+                        on_submit=None, metadata=None) -> bytes:
     """创建一个 Agentics 媒体任务并等待产物;on_submit(task_id) 在任务创建后立即回调
     (数字人台账据此记录 task_id,进程中断后可接着轮询同一任务)。"""
     configured = str(cfg.get("model") or cfg.get("profile_code") or "")
@@ -1503,6 +1532,9 @@ def _agentics_generate(kind: str, cfg: dict, values: dict,
           f" (profile={profile['profile_code']})", file=sys.stderr, flush=True)
     if on_submit is not None:
         on_submit(task_id)
+    if metadata is not None:
+        metadata["model"] = profile["profile_code"]
+        return _agentics_wait(kind, task_id, task, metadata=metadata)
     return _agentics_wait(kind, task_id, task)
 
 
@@ -2601,7 +2633,7 @@ def _rh_create_backoff(value, attempt: int) -> tuple[float, str] | None:
 
 
 def _rh_run(cfg, workflow: dict, output: str, want_video: bool,
-            task_id: str | None = None, on_submit=None, on_status=None) -> str:
+            task_id: str | None = None, on_submit=None, on_status=None, *, cancel_on_timeout=True) -> str:
     """RunningHub 建任务/恢复轮询并下载首个匹配产物。
 
     ``task_id`` 与回调供数字人等按片段持久化远端任务的调用方使用；普通生成调用
@@ -2716,6 +2748,8 @@ def _rh_run(cfg, workflow: dict, output: str, want_video: bool,
         if st.get("code") != 0:
             raise RuntimeError(f"RunningHub 状态查询失败(code={st.get('code')}):"
                                f"{str(st.get('msg'))[:400]}")
+    if not cancel_on_timeout:
+        raise RuntimeError(f"RunningHub 查询超时，任务未取消，可继续认领(taskId={task_id})")
     try:
         _rh_post(base, key, "/task/openapi/cancel", {"taskId": task_id}, timeout=30)
     except RuntimeError:
@@ -5134,7 +5168,7 @@ def _record_image_usage(output, cfg, usage, width, height):
 
 
 def _record_video_usage(output, task_id, cfg, usage, resolution, duration):
-    """成功生成后把方舟查询接口返回的 usage 落盘,双写:
+    """成功生成后把查询接口返回的 usage 落盘,双写:
     ① 同名 .meta.json 的 usage 字段(合并写,已有内容保留;下游 agent 重写 meta 时应保留该字段)
     ② 输出目录 usage_ledger.jsonl 追加一行累计台账——重roll/覆盖/删档都不丢历史,
        是项目级 token 消耗统计(工作流预览 API workflow preview)的权威数据源。
@@ -5145,6 +5179,10 @@ def _record_video_usage(output, task_id, cfg, usage, resolution, duration):
            "completion_tokens": usage.get("completion_tokens"),
            "total_tokens": usage.get("total_tokens"),
            "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    if cfg.get("provider") == "agentics":
+        rec.update({k: usage[k] for k in ("cost_usd", "consume_coins", "provider_task_cost_time") if k in usage})
+        rec["usage_status"] = "reported" if any(rec.get(k) is not None for k in
+            ("cost_usd", "consume_coins", "completion_tokens", "total_tokens")) else "unavailable"
     try:
         ledger = Path(output).parent / "usage_ledger.jsonl"
         with open(ledger, "a", encoding="utf-8") as f:
@@ -7424,7 +7462,7 @@ def _seedaudio_char_desc(character: str, variant: str, project: str, output: str
                 break
         if not sel:
             raise RuntimeError(f"声纹卡 age_variants 无匹配形态 {variant!r}({vp})")
-    gender = str(v.get("presented_gender") or v.get("gender") or "").strip()
+    gender = str(sel.get("presented_gender") or v.get("presented_gender") or v.get("gender") or "").strip()
     parts = []
     if gender:
         parts.append({"男": "男性", "女": "女性", "male": "男性", "female": "女性"}.get(gender.casefold(), gender))
@@ -7466,7 +7504,7 @@ def _seedaudio_char_brief(character: str, variant: str, project: str, output: st
     pitch_raw = str(sel.get("pitch") or "")
     pitch = re.split(r"[。,,;;]", (pitch_raw if pitch_raw and "同本卡" not in pitch_raw else str(v.get("pitch") or "")).strip())[0].strip()
     gender = {"男": "男声", "女": "女声", "male": "男声", "female": "女声"}.get(
-        str(v.get("presented_gender") or v.get("gender") or "").strip().casefold(), "")
+        str(sel.get("presented_gender") or v.get("presented_gender") or v.get("gender") or "").strip().casefold(), "")
     parts = [timbre or gender]
     if pitch and len(pitch) <= 8 and pitch not in parts[0]:
         parts.append(f"音高{pitch}")
@@ -8113,6 +8151,19 @@ def _generate_image(prompt: str, output: str, negative: str = "",
         return _generate_image_with(alt, prompt, output, negative, refs, aspect, size, seed, region)
 
 
+def _check_output_size(width, height, *, aspect="", resolution="", size=""):
+    mismatch = False
+    if size:
+        mismatch = f"{width}x{height}" != size.lower()
+    if re.fullmatch(r"[1-9]\d*:[1-9]\d*", aspect or ""):
+        w, h = map(int, aspect.split(":"))
+        mismatch |= abs(width * h / (height * w) - 1) > 0.03
+    if re.fullmatch(r"\d+[pP]", resolution or ""):
+        mismatch |= abs(min(width, height) - int(resolution[:-1])) > 16
+    if mismatch:
+        print(f"[genmedia] 警告：AgenticsLLM 产物 {width}x{height} 与请求 {size or resolution} {aspect} 不符，保留原文件", file=sys.stderr)
+
+
 def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = "",
                          refs: list[str] | None = None, aspect: str = "",
                          size: str = "", seed: int | None = None, region: dict | None = None) -> str:
@@ -8132,8 +8183,8 @@ def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = ""
         print(f"[genmedia] agentics 图像按{'图生图' if refs else '文生图'} profile {code} 出图",
               file=sys.stderr, flush=True)
         profile = _agentics_profile("image", code) if negative else None
-        if profile and "negative_prompt" not in (
-                (profile.get("token_schema") or {}).get("parameters") or {}):
+        negative_mapping = (((profile or {}).get("token_schema") or {}).get("parameters") or {}).get("negative_prompt")
+        if profile and (negative_mapping is None or _agentics_target_conflict(negative_mapping, {"reference_latents_method"})):
             # profile 未声明负面文本位(如 cfg=1 的 Lightning 工作流):自动并入正面提示词,
             # 与 RunningHub 直绑同一写法,否则 --negative 会被静默丢弃
             prompt = f"{prompt}\nExclude from the image: {negative}"
@@ -8142,10 +8193,18 @@ def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = ""
                   "正面提示词(Exclude from the image: …)", file=sys.stderr, flush=True)
         data = _agentics_generate("image", {**cfg, "model": code, "profile_code": code}, {
             "prompt": prompt, "negative_prompt": negative,
-            "width": width, "height": height, "aspect_ratio": aspect or "16:9",
+            "width": width, "height": height, "aspect_ratio": aspect or _closest_aspect(width, height),
             "seed": seed, "num_images": 1, "output_format": _output_format(output),
         }, {"input_images": list(refs or [])}, profile=profile)
-        return _save(data, output)
+        saved = _save(data, output)
+        if size or aspect:
+            from PIL import Image
+            try:
+                with Image.open(saved) as image:
+                    _check_output_size(*image.size, size=size, aspect=aspect)
+            except OSError:
+                print("[genmedia] 无法核验图像尺寸", file=sys.stderr)
+        return saved
     if cfg["provider"] == "openrouter":
         return _save(_image_openrouter(cfg, prompt, negative, refs, width, height, seed), output)
     if cfg["provider"] in ("volcengine", "byteplus"):
@@ -8232,7 +8291,6 @@ def generate_video(prompt: str, output: str, first_frame: str = "",
     Seedance 2.5 Flash(doubao-/dreamina-seedance-2-5-flash-*)同 2.5,但参考素材 10图+5视频+5音频、仅 480p/720p、不支持样片模式。
     """
     _forbid_dispatch_layer("视频")
-    _upscale_plate_refs(refs)
     group = group or _group_from_output(output)
     base_cfg = get_config("video", provider, model) if provider else apply_group_video_override(get_config("video"), group)
     if workflow:
@@ -8241,6 +8299,9 @@ def generate_video(prompt: str, output: str, first_frame: str = "",
                                f"当前是 {base_cfg.get('provider')} {base_cfg.get('mode') or ''}".rstrip())
         base_cfg = dict(base_cfg, workflow=workflow)
     cfg = base_cfg if pin_channel else apply_nsfw_route("video", base_cfg, group)
+    if cfg["provider"] == "agentics":
+        _check_agentics_files(refs, audio_refs, video_refs, [first_frame, last_frame])
+    _upscale_plate_refs(refs)
     if not resolution_gate:
         cfg = dict(cfg, _user_resolution=True)
     try:
@@ -8287,6 +8348,7 @@ def _generate_video_with(cfg: dict, prompt: str, output: str, first_frame: str, 
         resolution = _resolution_gate(resolution)
     seed = seed if seed is not None else random.randint(1, 2**31)
     if cfg["provider"] == "agentics":
+        metadata = {}
         data = _agentics_generate("video", cfg, {
             "prompt": prompt, "duration": duration, "resolution": resolution,
             "aspect_ratio": aspect, "seed": seed, "generate_audio": generate_audio,
@@ -8296,8 +8358,16 @@ def _generate_video_with(cfg: dict, prompt: str, output: str, first_frame: str, 
             "last_frame": [last_frame] if last_frame else [],
             "reference_audios": list(audio_refs or []),
             "reference_videos": list(video_refs or []),
-        })
+        }, metadata=metadata)
         saved = _save(data, output)
+        if metadata.get("task_id"):
+            _record_video_usage(saved, metadata["task_id"], dict(cfg, model=metadata.get("model") or cfg.get("model")),
+                                metadata, resolution, duration)
+            spec = _probe_video_meta(saved)
+            if spec and spec["height"]:
+                _check_output_size(spec["width"], spec["height"], resolution=resolution, aspect=aspect)
+            else:
+                print("[genmedia] 无法核验视频规格", file=sys.stderr)
         if return_last_frame:
             _extract_last_frame(saved, return_last_frame)
         return saved
@@ -8371,7 +8441,7 @@ def _ark_reclaim_config() -> dict:
 
 
 @_studio_track("reclaim")
-def reclaim_video(task_id: str, output: str, return_last_frame: str = "") -> str:
+def reclaim_video(task_id: str, output: str, return_last_frame: str = "", *, runninghub=False) -> str:
     """恢复 AgenticsLLM / 方舟 / Fal 侧已建成的视频任务，只查询并下载，绝不重新提交。
 
     适用场景:提交或下载阶段被网络/工具超时掐断,但服务端任务已经建成——
@@ -8380,6 +8450,16 @@ def reclaim_video(task_id: str, output: str, return_last_frame: str = "") -> str
     (task_id 可省略,给了就须与台账里的 request_id 一致)。"""
     _forbid_dispatch_layer("视频")
     task_id = str(task_id or "").strip()
+    if runninghub:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
+            raise RuntimeError("RunningHub 认领需要有效的 --task-id")
+        cfg = get_config("video", "comfyui")
+        if cfg.get("mode") not in RH_BASES:
+            raise RuntimeError("请先选择任务所属的 RunningHub 站点")
+        saved = _rh_run(cfg, {}, output, True, task_id=task_id, cancel_on_timeout=False)
+        if return_last_frame:
+            _extract_last_frame(saved, return_last_frame)
+        return saved
     pending = _pending_task_read(output)
     if pending and pending.get("provider") == "fal" and task_id in ("", pending.get("request_id")):
         return _fal_reclaim_video(pending, output, return_last_frame)
@@ -8393,7 +8473,10 @@ def reclaim_video(task_id: str, output: str, return_last_frame: str = "") -> str
     if is_agentics:
         print(f"[genmedia] 恢复 AgenticsLLM 任务 {task_id} → {Path(output).name}"
               "(仅查询/下载，不重新提交不重复计费)", file=sys.stderr, flush=True)
-        saved = _save(_agentics_wait("video", task_id), output)
+        metadata = {}
+        saved = _save(_agentics_wait("video", task_id, metadata=metadata), output)
+        _record_video_usage(saved, task_id, {"provider": "agentics", "model": metadata.get("model")},
+                            metadata, None, None)
         if return_last_frame:
             _extract_last_frame(saved, return_last_frame)
         return saved
@@ -8618,7 +8701,12 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
                             f"但自动音色选择失败:{exc}") from exc
                     print(f"[genmedia] AgenticsLLM TTS 可选参考音频选择失败，按无参考提交:{exc}",
                           file=sys.stderr)
+        params = schema.get("parameters") or {}
+        tone_key = next((key for key in ("instruction", "instructions", "instruct") if key in params), None)
+        if direction and not tone_key:
+            print("[genmedia] 当前 AgenticsLLM 克隆模型未声明演法参数，本句仅使用冻结声线，不传演法", file=sys.stderr)
         data = _agentics_generate("tts", cfg, {
+            **({tone_key: instructions} if instructions and tone_key else {}),
             "text": text, "voice_id": "" if voice_is_local else voice,
             "speed": speed, "output_format": _output_format(output),
         }, {"reference_audios": [voice_path] if voice_path else []}, profile=profile)
@@ -8908,6 +8996,8 @@ def _cmd_info(args):
                 else _comfy_desc(cfg)
             if cfg.get("_nsfw_route"):
                 desc += f"  🔞 NSFW 路由({cfg['_nsfw_route']})"
+            if kind == "video" and cfg["provider"] == "agentics":
+                desc += f"  max_total_files={AGENTICS_FILE_LIMIT} (含首尾帧、图像、音频和视频)"
             if cfg["provider"] == "agentics" and not cfg.get("model"):
                 sides = {"image": ("t2i", "i2i"), "tts": ("design", "clone")}.get(kind)
                 if sides:   # 两个 profile 按用途自动选,没有单一模型 id
@@ -9008,6 +9098,8 @@ def _cmd_video(args):
     if args.dry_run:
         cfg = apply_nsfw_route("video", apply_group_video_override(get_config("video"), group), group)
         from modules.continuity_refs import validate_request
+        if cfg["provider"] == "agentics":
+            _check_agentics_files(args.ref, args.audio_ref, args.ref_video, [args.first_frame, args.last_frame])
         validate_request(args.output, args.prompt, args.ref, args.ref_video, cfg, args.first_frame, args.last_frame)
         resolution = _resolution_gate(args.resolution)
         desc = _comfy_desc(cfg) if cfg["provider"] == "comfyui" \
@@ -9063,7 +9155,7 @@ def _cmd_video(args):
 
 def _cmd_reclaim(args):
     _check_id_digits(args.output, args.return_last_frame)
-    out = reclaim_video(args.task_id, args.output, args.return_last_frame)
+    out = reclaim_video(args.task_id, args.output, args.return_last_frame, runninghub=args.runninghub)
     print(f"已恢复: {out}")
 
 
@@ -9267,6 +9359,12 @@ def _cmd_tts(args):
     print(f"已生成: {out}")
 
 
+def _prompt_options(parser):
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--prompt")
+    source.add_argument("--prompt-file", help="从 UTF-8 文本文件读取提示词，保留正文换行")
+
+
 def main():
     ap = argparse.ArgumentParser(description="统一图像/视频/音乐生成(渠道按 data/.videoagents/genconfig.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -9275,7 +9373,7 @@ def main():
                     help="组号 epNN/grpNNN:同时显示该组的组级视频模型覆盖(分镜预览「🎛 模型」)")
 
     pi = sub.add_parser("image", help="生成图像")
-    pi.add_argument("--prompt", required=True)
+    _prompt_options(pi)
     pi.add_argument("--output", required=True,
                     help="输出路径(契约名 *.png;内容按渠道返回的编码原样保存,可能是 JPEG 字节,以文件头为准,不转码)")
     pi.add_argument("--negative", default="")
@@ -9292,7 +9390,7 @@ def main():
     pi.add_argument("--dry-run", action="store_true")
 
     pv = sub.add_parser("video", help="生成视频")
-    pv.add_argument("--prompt", required=True)
+    _prompt_options(pv)
     pv.add_argument("--output", required=True, help="输出 mp4 路径")
     pv.add_argument("--first-frame", default="", help="首帧图路径(图生视频)")
     pv.add_argument("--last-frame", default="", help="尾帧图路径")
@@ -9326,6 +9424,7 @@ def main():
 
     pr = sub.add_parser("reclaim", help="恢复 AgenticsLLM/方舟/Fal 侧已建成的视频任务:"
                                         "仅查询+下载，不重新提交不重复计费")
+    pr.add_argument("--runninghub", action="store_true", help="只查询当前 ComfyUI RunningHub 站点的已有视频任务")
     pr.add_argument("--task-id", default="",
                     help="AgenticsLLM UUID 或方舟 cgt-… ID(见「任务已创建」日志);"
                          "Fal 任务可省略,按 --output 找在途任务记录")
@@ -9450,6 +9549,18 @@ def main():
     tx.add_argument("--no-texture", dest="texture", action="store_false", help="只出白模(几何)")
 
     args = ap.parse_args()
+    if getattr(args, "prompt_file", None) is not None:
+        path = Path(args.prompt_file)
+        if not path.is_file():
+            ap.error("--prompt-file 需要普通文本文件")
+        try:
+            args.prompt = path.read_text(encoding="utf-8-sig").rstrip("\r\n")
+        except (OSError, UnicodeError) as exc:
+            ap.error(f"无法读取 UTF-8 提示词文件: {exc}")
+        if not args.prompt.strip():
+            ap.error("--prompt-file 内容为空")
+        digest = hashlib.sha256(args.prompt.encode("utf-8")).hexdigest()
+        print(f"[genmedia] prompt sha256={digest}", file=sys.stderr)
     try:
         {"info": _cmd_info, "image": _cmd_image, "video": _cmd_video,
          "reclaim": _cmd_reclaim, "upscale": _cmd_upscale, "music": _cmd_music,

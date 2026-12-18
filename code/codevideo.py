@@ -64,7 +64,8 @@ def _emit(obj, as_json: bool):
         print(obj)
 
 
-def _times(a) -> list[float]:
+def _times(a, fps=None) -> list[float]:
+    from modules.codevideo import timeline as TL
     ts = [float(t) for t in a.times]
     if a.range:
         try:
@@ -75,7 +76,7 @@ def _times(a) -> list[float]:
             raise SystemExit("--range 需 step > 0 且 b ≥ a")
         x = x0
         while x <= x1 + 1e-9:
-            ts.append(round(x, 3))
+            ts.append(TL.frame(x, fps) / fps if fps else x)
             x += st
     if not ts:
         raise SystemExit("still 需要时间点或 --range")
@@ -197,7 +198,7 @@ def main(argv=None) -> int:
             _emit(TL.sync(base), a.json)
         elif a.cmd == "still":
             out = Path(a.out) if a.out else None
-            paths = R.stills(base, _times(a), out_dir=out, prefix=a.prefix)
+            paths = R.stills(base, _times(a, TL.load(base)["fps"] if a.range else None), out_dir=out, prefix=a.prefix)
             res = {"stills": [str(x.relative_to(base)) if x.is_relative_to(base) else str(x) for x in paths]}
             if a.sheet:
                 sh = R.sheet(base / NS / "sheets" / f"{a.prefix}sheet.jpg", paths,

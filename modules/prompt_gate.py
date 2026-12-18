@@ -66,7 +66,12 @@ def is_gate_node(node: dict, ep: str = "") -> bool:
 
 
 def gate_node(base: Path, ep: str) -> dict | None:
-    return next((n for n in dag_nodes(base) if is_gate_node(n, ep)), None)
+    # Expanded DAGs retain the template. Its state must never override an episode decision.
+    matches = [n for n in dag_nodes(base) if is_gate_node(n, ep)]
+    if not ep:
+        return next(iter(matches), None)
+    exact = f"{GATE_ID}-{ep}"
+    return min(matches, key=lambda n: (n["id"] != exact, n["id"] == GATE_ID), default=None)
 
 
 def video_blocked(base: Path, ep: str) -> str:

@@ -73,6 +73,9 @@ def check_group(pf: Path, proj_root: Path, ep: str, strict: bool):
         where = f"Shot {i}" if segs else "全文"
         for ch in bj.get("characters", []):
             cid = ch.get("id", "?")
+            presence = (pj.get("scene_presence") or {}).get(cid) or {}
+            if presence.get("state") in ("absent", "remote") or ch.get("visible") is False:
+                continue
             frag = ch.get("space_fragment_en")
             if not frag:
                 warns.append(f"{gid}/{shot_id}: {cid} 缺 space_fragment_en(回派 blocking 补写)")

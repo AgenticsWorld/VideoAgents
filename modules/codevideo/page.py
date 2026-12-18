@@ -16,7 +16,8 @@ FATAL_TYPES = {"script", "document"}
 
 def browser_args() -> list[str]:
     angle = os.environ.get("CODEVIDEO_ANGLE") or ("metal" if sys.platform == "darwin" else "default")
-    return ([] if angle == "default" else [f"--use-angle={angle}"]) + [
+    canvas = ["--disable-accelerated-2d-canvas"] if os.environ.get("CODEVIDEO_CPU_CANVAS") == "1" else []
+    return canvas + ([] if angle == "default" else [f"--use-angle={angle}"]) + [
         "--enable-gpu", "--ignore-gpu-blocklist", "--enable-webgl", "--font-render-hinting=none",
         "--force-color-profile=srgb", "--autoplay-policy=no-user-gesture-required"]
 

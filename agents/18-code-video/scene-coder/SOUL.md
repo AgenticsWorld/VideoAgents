@@ -148,10 +148,14 @@ instruction: |
 - cv1-look / cv3-engine:`page_globals`、`deterministic`、`no_external_requests`、`no_page_errors`、`page_dur_matches`、`timeline_valid`;
   cv3-engine 另有 `timings_from_timeline`(页面里没有手抄的段 / 镜 / 击点秒数)
 - cv1-board:`board_rendered`(6–9 镜,镜头总数不足 6 时 = 全部)、`board_sheet_present`、`board_brief_written`
-- cv3-sec:`section_module_only`、`deterministic`、`no_page_errors`、`section_stills_reviewed`
+- cv3-sec:`deterministic`、`no_page_errors`
 - cv3-render:`clips_fresh_frames_silent`(`check --stage clips` 每段帧数准、无音轨、尺寸一致、指纹新鲜)、`readcheck_pass`、
   `events_exported`、`cues_exported`(字幕开)
 - `ascii_filename`
+
+**cv3-sec 人工复核**
+
+验收人核对本单只改动本段模块和新增素材（`section_module_only`），并查阅回执中对联系表的审看记录和处置结果（`section_stills_reviewed`）。缺少记录时退回补齐。
 
 **评分(evaluation Agent,rubric visual_gen_v1 / visual_plan_v1,阈值 80)**
 

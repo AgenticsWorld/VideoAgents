@@ -12,7 +12,7 @@ from _common import parse_args
 from modules.scene_cast import scene_cast_groups, scene_reference_rows, complete_prompt_cast, check_prompt_cast, read_json
 
 
-def sync(base, ep, selected=None, write=False):
+def sync(base, ep, selected=None, write=False, shot_list_only=False):
     path = base/'directing'/ep/'shot_list.json'
     source = read_json(path, {})
     contexts = scene_cast_groups(source)
@@ -30,7 +30,7 @@ def sync(base, ep, selected=None, write=False):
         group['scene_cast_refs'] = rows[gid]
         pp = base/'assets/prompts'/ep/f'{gid}.json'
         prompt = read_json(pp, None)
-        if prompt is not None:
+        if prompt is not None and not shot_list_only:
             updated = complete_prompt_cast(prompt, rows[gid], contexts[gid]['presence']) if write else prompt
             errors.extend(f'{gid}: {e}' for e in check_prompt_cast(updated, rows[gid], contexts[gid]['presence']))
             if write and updated != prompt:
@@ -57,10 +57,11 @@ def sync(base, ep, selected=None, write=False):
 def main():
     args, base = parse_args(__doc__, configure=lambda p: (
         p.add_argument('groups', nargs='*'),
+        p.add_argument('--shot-list-only', action='store_true', help='仅处理镜表，不检查或改写提示词。组或提示词设置 refs_cast_scope=appearing 时仅关联本组入画者'),
         p.add_argument('--write', action='store_true', help='Append missing references and save scene cast associations')))
-    result = sync(base, args.ep, args.groups, args.write)
+    result = sync(base, args.ep, args.groups, args.write, args.shot_list_only)
     output = base/'directing'/args.ep/'scene_cast_review.json'
-    if args.write:
+    if args.write and not args.shot_list_only:
         output.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     hidden = {g['group_id']: {r['id']: r['whitebox_hidden'] for r in g['references'] if r.get('whitebox_hidden')}
               for g in result['groups'] if any(r.get('whitebox_hidden') for r in g['references'])}

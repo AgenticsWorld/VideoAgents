@@ -170,6 +170,16 @@ def _sketch_one(root, ep, scene, shot, names, catalog, aspect, args, rec: dict) 
             layout, wb_legend = frame, legend
     cast_cap = ref_cap if (layout is None or ref_cap is None) else ref_cap - 1
     text_only = cast_cap == 0
+    if not text_only:
+        available = sbb.ref_cast_ids(root, shot, catalog, len(sbb.frame_cast(shot)))
+        cap = sbb.MAX_CAST_REFS if cast_cap is None else cast_cap
+        if len(available) > cap:
+            err = f"本镜有 {len(available)} 个身份参考，容量 {cap}，无法加入 {available[cap:]}"
+            print(f"FAIL {key} {err}")
+            if not args.dry_run:
+                sbb.update_index(root, ep, key, {"status": "failed", "error": err,
+                                                 "scene_no": scene["scene_no"], "order": shot["order"]})
+            return False
     refs = [] if text_only else sbb.collect_refs(root, ep, scene, shot, catalog, limit=cast_cap)
     text_only = text_only or ((ref_cap is not None or layout is not None) and not refs)     # 出场人物都没 sheet:仍走文生图写法
     ref_names = [names.get(c, c) for c in sbb.ref_cast_ids(root, shot, catalog, cast_cap)] if refs else []

@@ -3506,7 +3506,8 @@ class XiaohongshuPublisher:
                 var els = Array.from(document.querySelectorAll('div,span,button'));
                 var best = null;
                 for (var i = 0; i < els.length; i++) {
-                    if ((els[i].textContent || '').trim() === '修改封面') best = els[i];
+                    if ((els[i].textContent || '').trim() === '修改封面' ||
+                        (els[i].textContent || '').trim() === '编辑封面') best = els[i];
                 }
                 if (best) { best.click(); return true; }
                 return false;
@@ -3514,7 +3515,7 @@ class XiaohongshuPublisher:
         """)
         if not clicked:
             raise CDPError(
-                "Could not find the '修改封面' control on the publish page.\n"
+                "Could not find the '编辑封面' or '修改封面' control on the publish page.\n"
                 "Make sure the video upload has finished first."
             )
 

@@ -328,10 +328,11 @@ MAIN = """import { clamp } from '/core/lib.js';
 import { drawA } from './sections/a.js';
 import { drawB } from './sections/b.js';
 const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d');
-window.DUR = 1.0;
+const timeline = await (await fetch("./timeline.json")).json();
+window.DUR = timeline.dur;
 window.EV = [{t: 0.5, type: 'hit'}];
-window.TEXTS = t => t < 0.5 ? [{id: 'title', text: 'Hi', x0: 2, y0: 2, x1: 30, y1: 14}] : [];
-window.render = t => { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); (t < 0.5 ? drawA : drawB)(g, clamp(t, 0, 1), c.width, c.height); };
+window.TEXTS = t => t < timeline.sections[0].t1 ? [{id: 'title', text: 'Hi', x0: 2, y0: 2, x1: 30, y1: 14}] : [];
+window.render = t => { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); (t < timeline.sections[0].t1 ? drawA : drawB)(g, clamp(t, 0, 1), c.width, c.height); };
 window.READY = true;
 """
 SEC_A = "export function drawA(g, t, w, h) { g.fillStyle = `rgb(${Math.round(t * 400)},40,40)`; g.fillRect(0, 0, w * (0.2 + t), h); }\n"
@@ -807,3 +808,26 @@ def test_type_display_name_is_motion_short():
             assert f'"{k}": "' in txt, (p.name, k)
     en = (static / "i18n/en.js").read_text(encoding="utf-8")
     assert '"动效短片": "Motion graphics"' in en and "demo video" not in en.lower()
+
+
+def test_timing_literals_and_cross_boundary_invalidation(tmp_path):
+    from modules.codevideo import checks, render
+    film = tmp_path / CV.NS
+    (film / "sections").mkdir(parents=True)
+    tl = TL.validate(_tl())
+    path = film / "sections/a.js"
+    path.write_text("export const post = 1; // t < 0.5\nconst note = 't < 0.8';\nif (t >= 0.5) draw();")
+    assert checks._timeline_literals(film, tl) == ["sections/a.js:3 t >= 0.5"]
+    before = render.fingerprints(tmp_path, tl)
+    path.write_text("export const post = 2;")
+    assert render.fingerprints(tmp_path, tl)["b"] != before["b"]
+
+
+def test_still_range_uses_frame_grid(monkeypatch):
+    import importlib.util
+    from types import SimpleNamespace
+    monkeypatch.syspath_prepend(str(ROOT / "code"))
+    spec = importlib.util.spec_from_file_location("codevideo_cli", ROOT / "code/codevideo.py")
+    codevideo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(codevideo)
+    assert codevideo._times(SimpleNamespace(times=[], range="0:0.1:0.083333333"), 24) == [0, 2 / 24]

@@ -195,3 +195,17 @@ def test_antigravity_models_and_effort():
     assert core.SMART_MODE_BY_ENGINE["antigravity"] == "smart_antigravity"
     assert core.AM_MODE_MODELS["smart_antigravity"]["high"]["model"] == "gemini-4-argon-high"
     assert core.CLI_ENV_VARS["antigravity"] == "AGY_BIN" and "antigravity" in core.ENGINES
+
+
+def test_codex_reconnect_progress_and_optional_budget(bus, monkeypatch):
+    run = _run()
+    monkeypatch.setenv("VIDEOAGENTS_CODEX_NET_RETRY_LIMIT", "1")
+    event = {"type": "error", "message": "Reconnecting... idle timeout sending websocket request"}
+    core.handle_codex_event(run, event)
+    assert bus[-1]["type"] == "progress" and "error" not in run
+    core.handle_codex_event(run, {"type": "turn.completed"})
+    assert "progress" not in run
+    core.handle_codex_event(run, event)
+    assert not run.get("net_error")
+    core.handle_codex_event(run, event)
+    assert run["net_error"] and "重试上限" in run["error"]

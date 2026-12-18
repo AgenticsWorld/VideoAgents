@@ -456,3 +456,18 @@ def test_board_page_shot_no_column_wraps_long_size_labels():
     assert "nowrap" not in rule and "overflow-wrap:anywhere" in rule
     badge = re.search(r"\ntd\.no \.badge\{([^}]*)\}", style).group(1)
     assert "nowrap" not in badge and "max-width:100%" in badge
+
+
+def test_draft_creature_and_dialogue_lines(tmp_path):
+    folder = tmp_path / "directing/ep01"
+    folder.mkdir(parents=True)
+    shot = {"order": 1, "cast": ["CHAR-A", "CHAR-B", "CHAR-C"], "creatures": ["CRE-D"],
+            "dialogue_lines": [{"speaker": "CHAR-A", "text": "走吧"}]}
+    (folder / "storyboard.json").write_text(json.dumps({"scenes": [{"scene_no": "S01", "shots_draft": [shot]}]}))
+    loaded = sbb.load_board(tmp_path, "ep01")["scenes"][0]["shots"][0]
+    assert loaded["dialogue"][0]["text"] == "走吧"
+    catalog = {"characters": {}, "creatures": {}}
+    for cid in shot["cast"] + shot["creatures"]:
+        (tmp_path / cid).touch()
+        catalog["creatures" if cid.startswith("CRE-") else "characters"][cid] = {"file": cid}
+    assert sbb.ref_cast_ids(tmp_path, loaded, catalog, 4) == shot["cast"] + shot["creatures"]

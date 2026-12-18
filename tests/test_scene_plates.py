@@ -227,3 +227,64 @@ def test_variant_prompt_keeps_chinese_arch_negative_out_of_negative(tmp_path):
     lines = prompt.split('\n')
     i = next(k for k, x in enumerate(lines) if x.startswith('Must not include:'))
     assert lines[i - 1].startswith('Light sources') and lines[i + 1].startswith('Empty location plate')
+
+
+def test_h3_scene_sync_keeps_sections_reindexes_and_is_idempotent(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "code"))
+    import prompt_skill_check as psc
+    base = _proj(tmp_path)
+    path = base / "assets/prompts/ep01/grp001.json"
+    doc = json.loads(path.read_text())
+    doc["refs"] = doc["refs"][::3]
+    doc["video_prompt"] = (
+        "subject_definitions: <Subject 1> CHAR-1 <Picture 1>. PROP-1 <Picture 2> ([Image 2]).\n"
+        "summary: two views\nretention_analysis: keep <Subject 1>.\n"
+        "detailed_description:\n[Shot 1] hold\n[Shot 2] turn\n"
+        "overall_soundscape: quiet\nnon_diegetic_music: none")
+    plan = sp.plan_group(base, "ep01", "grp001")
+    result, warnings = sp.apply_prompt(doc, plan)
+    assert not warnings
+    assert "PROP-1 <Picture 4> ([Image 4])" in result["video_prompt"]
+    assert "[Shot 1] Scene plate:" in result["video_prompt"]
+    assert not sp.check_prompt(result, plan, "grp001")[0]
+    assert not psc.h3_structure_errors(result, "grp001")
+    assert sp.apply_prompt(result, plan)[0] == result
+    for wrong in (0, 1, 5):
+        bad = dict(result, video_prompt=result["video_prompt"].replace("Picture 4", f"Picture {wrong}"))
+        assert psc.h3_structure_errors(bad, "grp001")
+    assert psc._picture_errors("PROP-1 <Picture 1>", result["refs"], "g")
+    assert psc._picture_errors("<Picture 5>", result["refs"], "g")
+    assert psc._picture_errors("PROP-1 <Picture 1>", ["assets/scenes/SCN-1/main.png"], "g")
+    assert psc._picture_errors("<Picture " + "9" * 5000 + "> [Image 1]", [], "g")
+
+
+def test_architecture_text_roof_and_local_negative(tmp_path):
+    base = _proj(tmp_path)
+    _mixed_arch(base, [])
+    (base / 'bible/scenes/SCN-1/architecture.json').write_text(json.dumps(
+        {"roof": "slate", "negative": ["门前不可有桌子、地柜"]}))
+    desc, _, _, forbidden = sp._scene_docs(base, "SCN-1")
+    assert "slate" in desc and forbidden == ["门前不可有桌子、地柜"]
+
+
+def test_reverse_only_group_and_localized_frozen_style(tmp_path, monkeypatch):
+    base = _proj(tmp_path, plate_views=('reverse',))
+    _with_lighting(base)
+    sl = base / "directing/ep01/shot_list.json"
+    doc = json.loads(sl.read_text())
+    doc["generation_groups"][0]["scene_plate_scope"] = "used"
+    sl.write_text(json.dumps(doc))
+    monkeypatch.setenv("VIDEOAGENTS_UI_LANG", "zh-CN")
+    style = {"style_fragment_ui": "水墨，character, skin", "negative_prompt_en": "blurry, shallow depth of field"}
+    (base / "bible/style.json").write_text(json.dumps(style))
+    rec = sp.load_scene_plates(base, "SCN-1")
+    for prompt, neg in [sp.build_reverse_prompt(base, "SCN-1", rec),
+                        sp.build_variant_prompt(base, "SCN-1", rec, "L-NIGHT", "reverse")]:
+        assert "空场景" in prompt and "[Image 1]" in prompt and style["style_fragment_ui"] in prompt
+        assert style["negative_prompt_en"] in neg
+    result = sp.sync_episode(base, "ep01", None, write=True)
+    assert not result["errors"]
+    pack = json.loads((base / "assets/prompts/ep01/grp001.json").read_text())
+    assert "main_01.png" not in str(pack["refs"]) and "reverse_01.png" in str(pack["refs"])
+    assert "[Image 2] is the reverse view" in pack["video_prompt"]
+    assert not sp.sync_episode(base, "ep01", None, write=True)["updated_prompts"]

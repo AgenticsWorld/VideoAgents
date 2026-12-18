@@ -220,8 +220,17 @@ def fingerprints(base: Path, tl: dict | None = None) -> dict[str, str]:
     common = json.dumps({"v": RENDERER_VERSION, "lib": upstream().get("rev"), "size": tl["size"], "fps": tl["fps"],
                          "shared": shared}, sort_keys=True)
     out = {}
-    for s in tl["sections"]:
-        deps = _section_deps(film, per, s["id"])
+    sections = tl["sections"]
+    deps_by_id = {s["id"]: _section_deps(film, per, s["id"]) for s in sections}
+    # pre/post draws may cross a boundary even without a JS import between sections.
+    overlap = {sid for sid, files in per.items() if any(
+        re.search(r"\b(?:pre|post)\b", (film / rel).read_text(encoding="utf-8", errors="replace"))
+        for rel in files if rel.endswith((".js", ".mjs")))}
+    for index, s in enumerate(sections):
+        deps = deps_by_id[s["id"]].copy()
+        for neighbor in sections[max(0, index - 1):index + 2]:
+            if neighbor["id"] in overlap or neighbor.get("pre") or neighbor.get("post"):
+                deps.update(deps_by_id[neighbor["id"]])
         own = {rel: h for d in sorted(deps) for rel, h in per.get(d, {}).items()}
         blob = common + json.dumps({"own": own, "f": [s["f0"], s["f1"]]}, sort_keys=True)
         out[s["id"]] = hashlib.sha256(blob.encode()).hexdigest()[:20]

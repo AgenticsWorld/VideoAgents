@@ -381,3 +381,16 @@ def test_cli_sync_and_landed_reconciliation(tmp_path):
     r = subprocess.run([sys.executable, str(ROOT / "code" / "check_scene_links.py"), "--out-root", str(base), "--ep", EP, "--json"],
                        capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 0 and json.loads(r.stdout)["checks"] == {"script_links_disposed": True, "script_links_landed": True}
+
+
+def test_transition_timing_and_link_survive_alternative(tmp_path):
+    base = _project(tmp_path)
+    (base / "directing" / EP / "continuity_plan.json").write_text(json.dumps({"group_transitions": [
+        {"from_group": "grp002", "to_group": "grp003", "framing_detail": "wide to close"}]}))
+    td.propose(base, EP)
+    bid = "B-grp002-grp003"
+    row = _row(base, bid)
+    assert row["boundary_at_s"] == 9 and row["framing"] == "wide to close"
+    alt = next(i for i, a in enumerate(row["alternatives"]) if a["label"].startswith("过场模式建议"))
+    td.accept(base, EP, bid, alt=alt)
+    assert _tr(base)["grp003"]["link"]["kind"] == "line"

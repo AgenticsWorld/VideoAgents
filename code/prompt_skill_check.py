@@ -24,6 +24,7 @@ H3A 签字时刷新)。逐个 assets/prompts/<ep>/grp*.json 核对回执字段 s
 """
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -42,6 +43,27 @@ LEGACY_SKILL_IDS = {"08-video-gen/prompt/sd20-prompt-writing": "08-video-gen/pro
 def canon_skill_id(sid) -> str:
     s = str(sid or "")
     return LEGACY_SKILL_IDS.get(s, s)
+
+
+def _picture_errors(text, refs, name):
+    """Only infer ownership from unambiguous single-entity clauses."""
+    errors = []
+    for match in re.finditer(r"<Picture\s*(\d+)>\s*[（(]?\s*(?:\[Image\s*(\d+)\]|@Image\s*(\d+))", text):
+        if match[1].lstrip("0") != (match[2] or match[3]).lstrip("0"):
+            errors.append(f"{name}: Picture 与 Image 编号不一致: {match[0]}")
+    entity = re.compile(r"(?<![A-Za-z0-9_-])(?:CHAR|CRE|PROP)-[A-Za-z0-9_-]+")
+    for clause in re.split(r"[。.;；\n]", text):
+        pictures = set(re.findall(r"<Picture\s*(-?\d+)>", clause))
+        ids = set(entity.findall(clause))
+        for token in pictures:
+            if len(token) > 9 or not 1 <= int(token) <= len(refs):
+                errors.append(f"{name}: <Picture {token}> 越界 (refs 共 {len(refs)} 张)")
+            elif len(ids) == len(pictures) == 1:
+                path = refs[int(token) - 1].replace("\\", "/")
+                owners = {p for p in path.split("/")[:-1] if entity.fullmatch(p) or p.startswith("SCN-")}
+                if owners and ids.isdisjoint(owners):
+                    errors.append(f"{name}: <Picture {token}> 对应 {path}, 与 {next(iter(ids))} 不一致")
+    return errors
 
 
 def h3_structure_errors(d: dict, name: str) -> list[str]:
@@ -67,6 +89,7 @@ def h3_structure_errors(d: dict, name: str) -> list[str]:
         return errs
     sd = vp[pos[0]:pos[1]]
     refs = [r for r in (d.get("refs") or []) if isinstance(r, str)]
+    errs.extend(_picture_errors(vp, refs, name))
     for i, r in enumerate(refs, 1):
         if r.startswith("assets/concepts/characters/") or r.startswith("assets/concepts/creatures/"):
             if not re.search(r"<Subject\s*\d+>[^.。\n]*(?:<Picture\s*%d>|\[Image\s*%d\]|@Image\s*%d(?!\d))" % (i, i, i), sd):

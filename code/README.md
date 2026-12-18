@@ -2,6 +2,15 @@
 
 只放**项目无关、可参数化**的工具脚本;共享库放 `modules/`(genmedia / audiodsp / vc)。
 
+### 媒体命令和运行设置
+
+- Codex 默认保留自动重连和协议回退。可用 `VIDEOAGENTS_CODEX_NET_RETRY_LIMIT` 限制连续超时、连接重置或拒绝后的重试次数，设为 0 时首次符合条件的重连即停。未设置时沿用显式配置的 `VIDEOAGENTS_NET_RETRY_LIMIT`。
+- `modules/genmedia.py image` 和 `video` 接受 `--prompt-file <UTF-8 文件>`，与 `--prompt` 二选一。文件末尾的换行会去掉，日志只为文件输入额外记录正文的 SHA-256。先用 `--dry-run` 核对参数。Agentics 视频单任务最多 10 个文件，首尾帧也计入。
+- `modules/genmedia.py reclaim --runninghub --task-id <ID> --output <文件>` 使用已配置的 ComfyUI RunningHub 站点查询已有视频任务。超时保留原任务。
+- `sync_scene_cast.py --shot-list-only --write` 只更新镜表并保留备份。需要只给本组出镜人物挂图时，在组或对应提示词 JSON 设置 `"refs_cast_scope": "appearing"`，已编译白模仍以机位可见性为准。该设置不影响后续组的人物在场状态。正文引用待移除图片时先核对正文。
+- `render_scene_plates.py --scene <场景编号> --reverse-only --force` 只重出反向母图，另加 `--no-sync` 可避免回写提示词。组上设置 `"scene_plate_scope": "used"` 后，全部镜头使用反向图的组不再上传正向图。
+- 动效短片在使用滤镜时遇到空白画布，可用 `CODEVIDEO_CPU_CANVAS=1` 切换到软件绘制 2D 画布。时间轴检查会列出与已知切点相同的 JavaScript 时间比较常量，请复核命中的文件和行号。
+
 | 文件 | 用途 |
 |---|---|
 | `_common.py` | 脚本共享 CLI:`--project`(缺省 `$VIDEOAGENTS_PROJECT` 或 demo)/ `--ep` / `--out-root`;import 副作用把 `modules/` 加入 `sys.path`;`atomic_write_json(path, obj)`(临时文件 + 原子替换)与 `locked_update_json(path, update)`(文件锁内读-改-写,多个运行会同时改的 JSON 台账用它)供自研工具与项目脚本使用 |

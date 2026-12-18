@@ -436,16 +436,17 @@ def test_request_classifies_wrapped_tls_timeout_as_transport_error(monkeypatch):
         genmedia._request("https://devapi.agentics.world/health", timeout=1)
 
 
-def test_reclaim_accepts_agentics_uuid_without_creating_new_task(monkeypatch):
+def test_reclaim_accepts_agentics_uuid_without_creating_new_task(monkeypatch, tmp_path):
     from modules import genmedia
 
     task_id = "c267c93d-b965-42f5-9a84-6c0ecf8a110e"
     waited = []
     monkeypatch.setattr(genmedia, "_forbid_dispatch_layer", lambda kind: None)
     monkeypatch.setattr(genmedia, "_agentics_wait",
-                        lambda kind, current: waited.append((kind, current)) or b"video")
+                        lambda kind, current, **kwargs: waited.append((kind, current)) or b"video")
     monkeypatch.setattr(genmedia, "_save", lambda data, output: output)
 
+    monkeypatch.chdir(tmp_path)
     result = genmedia.reclaim_video(task_id, "out.mp4")
 
     assert result == "out.mp4"

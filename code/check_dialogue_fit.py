@@ -240,10 +240,12 @@ def parse_dialogue_md(md_text: str, known: frozenset | None = None) -> tuple:
     """dialogue.md → (编号索引 {id: {speaker,text}}, 无编号对白行列表[{speaker,text,est_recorded,lineno}])。"""
     idx, bullets = {}, []
 
-    def _put(did, spk, line):
+    def _put(did, spk, line, lineno=None):
+        raw_line = line
         line = strip_meta((line or "").strip().strip("*").strip())
         if did and line and did not in idx:
-            idx[did] = {"speaker": speaker_id(spk or "", known=known), "text": line}
+            idx[did] = {"speaker": speaker_id(spk or "", known=known), "text": line,
+                        "lineno": lineno, "pace": meta_pace(raw_line), "est_recorded": meta_est(raw_line)}
 
     text_col = spk_col = None
     cur_id = cur_spk = None
@@ -276,7 +278,7 @@ def parse_dialogue_md(md_text: str, known: frozenset | None = None) -> tuple:
         if cur_id:
             m3 = re.match(r"^-\s*\*\*(?:定稿|final|final line)\*\*\s*[:：]\s*(.+)$", line)
             if m3:
-                _put(cur_id, cur_spk, m3.group(1))
+                _put(cur_id, cur_spk, m3.group(1), i)
                 cur_id = None
             elif line.startswith("#"):
                 cur_id = None
@@ -321,15 +323,16 @@ def shot_lines(shot: dict, dlg_idx: dict, names: dict | None = None, known: froz
                 out.append({"speaker": mm.group(1) if mm else None, "text": mm.group(2) if mm else ln.strip(),
                             "est_recorded": None, "ref": None, "placement": "on"})
         return out
-    refs = shot.get("dialogue_refs")
-    if not refs and shot.get("dialogue_ref"):
-        refs = [shot["dialogue_ref"]]
+    refs = shot.get("dialogue_refs") or shot.get("dialogue_ref") or []
+    if isinstance(refs, str):
+        refs = [refs]
     for r in refs or []:
         if not isinstance(r, str):
             continue
         hit = dlg_idx.get(r.strip())
         if hit:
-            out.append({"speaker": hit.get("speaker"), "text": hit["text"], "est_recorded": None, "ref": r})
+            out.append({"speaker": hit.get("speaker"), "text": hit["text"], "est_recorded": hit.get("est_recorded"),
+                        "pace": hit.get("pace"), "placement": hit.get("placement") or "on", "ref": r})
         else:
             out.append({"speaker": None, "text": "", "est_recorded": None, "ref": r, "unresolved": True})
     return out
@@ -365,20 +368,32 @@ def run(proj_root: Path, ep: str, groups_filter=None, ratio=GROUP_RATIO, shot_ra
             sl_doc = json.loads(sl_path.read_text())
         except Exception:
             sl_doc = None
-    legacy = tc.is_legacy(tc.doc_date(sl_doc) if sl_doc else tc.frontmatter_date(sp_text))
+    date = tc.doc_date(sl_doc) or tc.frontmatter_date(sp_text) or tc.frontmatter_date(dm_text)
+    legacy = tc.is_legacy(date)
+    if not date and legacy_override is None:
+        warns.append("未找到镜表或剧本日期，沿用存量估时；可显式指定当前时间尺")
     if legacy_override is not None:
         legacy = legacy_override
     sp_lines = parse_screenplay_lines(sp_text, known_ids) if sp_text else []
     dlg_idx, dm_bullets = parse_dialogue_md(dm_text, known_ids) if dm_text else ({}, [])
     source_name = "screenplay.md" if sp_lines else ("dialogue.md" if dm_bullets or dlg_idx else None)
-    source_lines = sp_lines if sp_lines else dm_bullets
-    if not source_lines and dlg_idx:
-        source_lines = [{"speaker": v["speaker"], "text": v["text"], "est_recorded": None, "lineno": None}
-                        for v in dlg_idx.values()]
-    # 对白层说话人同样按别名表归一到编号(与 shot_list 侧同口径;认不出的保留名字)
-    for ln in source_lines:
+    dm_lines = dm_bullets + list(dlg_idx.values())
+    for ln in sp_lines + dm_lines:
         if ln.get("speaker") and not is_actor_id(ln["speaker"], char_only=True):
             ln["speaker"] = names.get(ln["speaker"]) or ln["speaker"]
+    # A partially parsed screenplay may omit numbered dialogue. Keep screenplay
+    # placement on matches and validate the mirror's recorded timing separately.
+    sp_keys = {(ln.get("speaker"), norm_key(ln["text"])) for ln in sp_lines}
+    source_lines = list(sp_lines)
+    mirrors = []
+    for ln in dm_lines:
+        if (ln.get("speaker"), norm_key(ln["text"])) in sp_keys:
+            mirrors.append(ln)
+        else:
+            source_lines.append(ln)
+    if sp_lines and len(source_lines) > len(sp_lines):
+        source_name = "screenplay.md + dialogue.md"
+        warns.append("对白层含剧本未解析到的台词，已合并检查，请核对两份来源")
     if source_name is None:
         warns.append("source_unparsed: 未找到可解析的对白层(screenplay.md 【对白】小节 / dialogue.md),跳过文本一致性核对")
 
@@ -402,6 +417,14 @@ def run(proj_root: Path, ep: str, groups_filter=None, ratio=GROUP_RATIO, shot_ra
 
     # ---- 剧本层:单句上限 + 记录估时一致性
     src_keys = {}
+    for ln in mirrors:
+        spk = ln.get("speaker")
+        if spk in speeds or spk in wpms:
+            est = est_seconds(ln["text"], cpm_of(spk), ln.get("pace") or "", legacy, wpm_of(spk))
+            ln["est"] = est
+            rec = ln.get("est_recorded")
+            if rec is not None and abs(rec - est) > max(EST_TOL_S, EST_TOL_REL * est):
+                errs.append(f"dialogue.md:L{ln.get('lineno')} line_est_consistent: {spk} 记录 {rec}s, 重算 {est}s")
     src_over_cap = []
     for ln in source_lines:
         spk = ln.get("speaker")
@@ -443,7 +466,7 @@ def run(proj_root: Path, ep: str, groups_filter=None, ratio=GROUP_RATIO, shot_ra
         warns.append(f"shot_list_missing: 未找到 {sl_path},仅做剧本层检查(line_le_cap / line_est_consistent)")
         if write_est:
             _write_est_md(sp_path, sp_lines, speeds, legacy=legacy, wpms=wpms)
-            _write_est_md(dm_path, dm_bullets, speeds, legacy=legacy, wpms=wpms)
+            _write_est_md(dm_path, dm_lines, speeds, legacy=legacy, wpms=wpms)
         return _finish(report, errs, warns, unknown_speakers, ddir, strict, fallback_cpm)
 
     sl = sl_doc if sl_doc is not None else json.loads(sl_path.read_text())
@@ -594,8 +617,10 @@ def run(proj_root: Path, ep: str, groups_filter=None, ratio=GROUP_RATIO, shot_ra
                 expected = osl.expected_audio_plan(g, shots, sl.get("narration_anchors") or [])
             except Exception:
                 expected = None
-        if expected is None:
-            expected = "dialogue" if g_on else ("voice_over" if (g_off or gid in narr_anchor_groups) else "ambient_only")
+        if g_on:
+            expected = "dialogue"
+        elif expected is None or (g_off and expected == "ambient_only"):
+            expected = "voice_over" if (g_off or gid in narr_anchor_groups) else "ambient_only"
         ap = g.get("audio_plan")
         ap_norm = "voice_over" if ap == "narration_over" else ap
         if ap and ap_norm != expected and not (ap_norm == "voice_over" and expected == "ambient_only"):
@@ -635,7 +660,7 @@ def run(proj_root: Path, ep: str, groups_filter=None, ratio=GROUP_RATIO, shot_ra
             sl["dialogue_est_total_s"] = round(sum(gr["est_s"] for gr in report["groups"]), 1)
         sl_path.write_text(json.dumps(sl, ensure_ascii=False, indent=2) + "\n")
         _write_est_md(sp_path, sp_lines, speeds, legacy=legacy, wpms=wpms)
-        _write_est_md(dm_path, dm_bullets, speeds, legacy=legacy, wpms=wpms)
+        _write_est_md(dm_path, dm_lines, speeds, legacy=legacy, wpms=wpms)
         report["write_est"] = True
 
     report["summary"] = {"groups_total": len(groups), "dialogue_groups_checked": g_checked, "groups_over": g_over,

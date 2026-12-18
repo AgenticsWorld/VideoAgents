@@ -5,7 +5,7 @@
 机检项(逻辑在 modules/episode_treatments.py):
   events_classified_once   对账范围内事件 100% 归到唯一一集、无重复、ID 合法(总表带 roadmap 时只对账精确规划集章节范围)
   treatments_complete      每集 events 逐个定 treatment ∈ dramatize/mention/merge/cut;mention/merge/cut 须写 reason
-  dramatize_within_cap     每集 dramatize 事件数 ≤ ceil(duration_budget_s / --sec-per-event),默认 90s/事件
+  dramatize_within_cap     每集 dramatize 事件数 ≤ ceil(duration_budget_s / --sec-per-event),默认 90s/事件，默认上限至少覆盖本集首尾钩点的不同事件
   hook_points_dramatized   开场钩位/结尾卡点事件必须 dramatize
   cut_not_on_causal_chain  cut 事件不得 importance=major、不得是任何保留事件的 caused_by、不得是卡点
   merge_target_valid       merge_into 指向同集 dramatize 事件

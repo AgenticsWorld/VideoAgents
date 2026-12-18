@@ -67,6 +67,26 @@ def contract(base: Path) -> list[dict]:
     return out
 
 
+def _timeline_literals(film: Path, tl: dict) -> list[str]:
+    """Flag literal cuts matching known boundaries. Never evaluate project JavaScript."""
+    times = {row[k] for key in ("sections", "shots", "hits", "lines") for row in tl.get(key) or []
+             for k in ("t0", "t1", "t") if isinstance(row.get(k), (int, float)) and 0 < row[k] < tl["dur"]}
+    pattern = re.compile(r"\b(?:t|t12|time)\s*(?:[<>]=?|===?|-)\s*(\d+(?:\.\d+)?)(?![\w.])")
+    ignore = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`""", re.S)
+    hits = []
+    for folder in (film, film / "sections", film / "js", film / "js/sections"):
+        for path in sorted(folder.glob("*.js")):
+            if not path.is_file() or not path.resolve().is_relative_to(film.resolve()):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            clean = ignore.sub(lambda m: " " + "\n" * m[0].count("\n"), text)
+            for lineno, line in enumerate(clean.splitlines(), 1):
+                for match in pattern.finditer(line):
+                    if float(match[1]) in times:
+                        hits.append(f"{path.relative_to(film)}:{lineno} {match[0]}")
+    return hits
+
+
 def timeline_stage(base: Path) -> list[dict]:
     try:
         tl = TL.load(base)
@@ -74,6 +94,8 @@ def timeline_stage(base: Path) -> list[dict]:
         return [_item("timeline_valid", False, str(e))]
     out = [_item("timeline_valid", True, f"{len(tl['sections'])} 段 · {sum(len(s['shots']) for s in tl['sections'])} 镜 · "
                                          f"{tl['dur']} s · {tl['size'][0]}x{tl['size'][1]}@{tl['fps']}")]
+    literals = _timeline_literals(base / NS, tl)
+    out.append(_item("timings_from_timeline", not literals, "疑似硬编码时间点 " + ", ".join(literals[:10]) if literals else ""))
     sl = base / "directing" / EP / "shot_list.json"
     try:
         synced = json.loads(sl.read_text(encoding="utf-8")).get("total_duration_s")
@@ -144,6 +166,9 @@ def final(base: Path, lufs: float = -14) -> list[dict]:
         tl = TL.load(base)
     except CodeVideoError as e:
         return [_item("final_exists", True), _item("timeline_valid", False, str(e))]
+    poster = p.with_name("poster.jpg")
+    fresh = poster.is_file() and poster.stat().st_size > 0 and poster.stat().st_mtime_ns >= p.stat().st_mtime_ns
+    out.append(_item("poster_current", fresh, "" if fresh else "海报缺失、为空或早于成片，请重新运行 master"))
     pv = _probe_video(p)
     out.append(_item("final_frames", pv["frames"] == tl["frames"], f"{pv['frames']} 帧 / 应为 {tl['frames']}"))
     out.append(_item("final_has_audio", pv["audio"], ""))

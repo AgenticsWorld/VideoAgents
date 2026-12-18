@@ -123,7 +123,7 @@ def _profile(project_root: Path | None, character: str, variant: str,
     voice_text = " ".join(_strings([voice_base, selected_variant]))
     combined = " ".join([text, instructions, variant]
                         + [part for doc in documents for part in _strings(doc)])
-    gender_raw = str(voice.get("presented_gender") or voice.get("gender") or "")
+    gender_raw = str(selected_variant.get("presented_gender") or voice.get("presented_gender") or voice.get("gender") or "")
     if not gender_raw:
         gender_raw = combined
     gender = ""
@@ -240,6 +240,11 @@ def rank_timbres(text: str, output: str, character: str = "", variant: str = "",
     if character and project_root:
         character = normalize_actor_id(character, known_actor_ids(project_root))   # slug 后缀形态 → 已登记编号
     profile = _profile(project_root, character, variant, text, instructions)
+    if __package__:
+        from .voice_library import voice_card_age
+    else:
+        from voice_library import voice_card_age
+    profile["age"] = voice_card_age(project_root, character, variant) or profile["age"]
     _, entries = load_catalog(timbre_dir, catalog_path)
 
     if character and not profile["has_character_profile"]:
@@ -276,7 +281,7 @@ def rank_timbres(text: str, output: str, character: str = "", variant: str = "",
         for raw_tag in entry.get("tags") or []:
             tag = str(raw_tag).casefold()
             if any(prefix + tag in profile["text"]
-                   for prefix in ("不", "非", "避免", "不要", "拒绝",
+                   for prefix in ("不", "非", "避免", "不要", "拒绝", "无", "没有", "无明显", "没有明显", "不带",
                                   "no ", "not ", "avoid ", "avoiding ", "without ", "never ", "don't ", "do not ", "isn't ", "is not ")):   # 英文卡片否定写法
                 score -= 10
                 avoided.append(str(raw_tag))

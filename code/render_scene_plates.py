@@ -29,6 +29,7 @@ def main():
     def configure(ap):
         ap.add_argument('--scene', nargs='*', default=None, help='只处理这些场景 id')
         ap.add_argument('--status', action='store_true', help='机检 scene_plates_complete,不出图')
+        ap.add_argument('--reverse-only', action='store_true', help='只生成反向母图，跳过光照变体')
         ap.add_argument('--force', action='store_true', help='已有反向图也重出')
         ap.add_argument('--dry-run', action='store_true')
         ap.add_argument('--seed', type=int, default=None)
@@ -40,7 +41,7 @@ def main():
     scenes = [component(s) for s in args.scene] if args.scene else None
     ep = component(args.ep) if args.ep and not args.scene else None
     if args.status:
-        st = sp.status(base, ep, scenes)
+        st = sp.status(base, ep, scenes, reverse_only=args.reverse_only)
         for r in st['scenes']:
             print(f"   {r['scene_id']}: {r['state']:15s} mode={r.get('mode')}/{r.get('effective')} front={r.get('front')} reverse={r.get('reverse')}"
                   + (f" needed_by={r['needed_by']}" if r.get('needed_by') else ''))
@@ -50,7 +51,7 @@ def main():
             print('VIOLATION', e)
         print(f"[scene_plates_complete] {args.project}: 项目模式 {st['project_mode']},场景 {len(st['scenes'])},缺 {len(st['errors'])} -> {'FAIL' if st['errors'] else 'PASS'}")
         return 1 if st['errors'] else 0
-    res = sp.render_needed(base, ep, scenes, force=args.force, dry_run=args.dry_run, seed=args.seed)
+    res = sp.render_needed(base, ep, scenes, force=args.force, dry_run=args.dry_run, seed=args.seed, reverse_only=args.reverse_only)
     print(json.dumps({'rendered': res['rendered'], 'skipped': [f'{s}:{r}' for s, r in res['skipped']]}, ensure_ascii=False))
     if args.dry_run:
         return 2
@@ -60,7 +61,7 @@ def main():
             r = sp.sync_episode(base, e, None, write=True)
             if r['updated_prompts']:
                 print(f"   已回写 {e} 组 prompt:{r['updated_prompts']}")
-    st = sp.status(base, ep, scenes)
+    st = sp.status(base, ep, scenes, reverse_only=args.reverse_only)
     for e in st['errors']:
         print('VIOLATION', e)
     return 1 if st['errors'] else 0

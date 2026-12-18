@@ -13,7 +13,7 @@
   episode_plan.json
     events_classified_once     对账范围内事件 100% 归到唯一一集(与旧 events_assigned_once 同义,更名)
     treatments_complete        每集 events 里每个事件都有 treatment,取值在枚举内,cut/mention/merge 须有 reason
-    dramatize_within_cap       每集 dramatize 数 ≤ ceil(duration_budget_s / sec_per_event),默认 90s/事件
+    dramatize_within_cap       每集 dramatize 数 ≤ ceil(duration_budget_s / sec_per_event),默认 90s/事件，默认上限至少覆盖本集首尾钩点的不同事件
     hook_points_dramatized     开场钩位/结尾卡点事件必须 dramatize
     cut_not_on_causal_chain    cut 事件不得 importance=major、不得是任何非 cut 事件的 caused_by、不得是卡点
     merge_target_valid         merge_into 指向同集 dramatize 事件
@@ -357,6 +357,10 @@ def verify_plan(plan: dict, events_doc: dict | list | None, graph: dict | None,
         n_dram = sum(1 for e in evs if tr.get(e, {}).get("treatment") == "dramatize")
         budget = episode_budget(ep, default_budget)
         cap = dramatize_cap(budget, sec_per_event)
+        hooks = hook_events(ep)
+        # Both hook events must be dramatized. A shared opening/ending counts once.
+        if cap is not None and sec_per_event == DEFAULT_SEC_PER_DRAMATIZED_EVENT:
+            cap = max(cap, len({h for h in hooks.values() if h and h in evs}))
         if has_treatments(ep) and evs and n_dram == 0:
             errors.append(f"{eid}: 没有任何 dramatize 事件")
             cap_ok = False
@@ -364,7 +368,6 @@ def verify_plan(plan: dict, events_doc: dict | list | None, graph: dict | None,
             errors.append(f"{eid}: dramatize 事件 {n_dram} 个 > 上限 {cap}(预算 {budget:.0f}s ÷ {sec_per_event:.0f}s/事件);"
                           f"多出的须改 mention/merge/cut")
             cap_ok = False
-        hooks = hook_events(ep)
         for k, hv in hooks.items():
             if hv and ev_by_id and hv not in ev_by_id:
                 errors.append(f"{eid}: hook_point.{k} 非法事件 ID {hv}")

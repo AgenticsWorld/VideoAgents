@@ -514,8 +514,10 @@ def diagnose(base: Path, ep: str) -> list[dict]:
     from modules import scene_links as _scene_links
     sdisps = _scene_links.parse_dispositions(_plan_text(base, ep)) if any(v.get("link_out") for v in sp.values()) else {}
     out = []
+    elapsed = 0.0
     for i in range(1, len(groups)):
         a, b = groups[i - 1], groups[i]
+        elapsed += float(a.get("total_duration_s") or 0)
         fa, fb = _first_shot(a, shots), _first_shot(b, shots)
         ba, bb = _block(a), _block(b)
         sc = a.get("scene_id") != b.get("scene_id")
@@ -573,6 +575,8 @@ def diagnose(base: Path, ep: str) -> list[dict]:
         tl = timelapse_source(base, b) if (tj and not sc) else None
         out.append({
             "id": boundary_id(a["group_id"], b["group_id"]), "from_group": a["group_id"], "to_group": b["group_id"],
+            "boundary_at_s": round(elapsed, 6),
+            "framing": ct.get("framing_detail") or {"from_size": _last_shot(a, shots).get("size"), "to_size": fb.get("size")},
             "index": i, "boundary_shots": [(a.get("shots") or [None])[-1], (b.get("shots") or [None])[0]],
             "diagnosis": {
                 "class": cls,
@@ -600,10 +604,10 @@ def diagnose(base: Path, ep: str) -> list[dict]:
             # 二期(2026-09-26):生成式定场空镜(i2v)的素材口径——场景名 / 时段 / 内外景,供 i2v_source 组提示词与首帧静帧
             "ep": ep,
             "scene": {"id": b.get("scene_id"), "name": loc, "time_of_day": b.get("time_of_day"),
-                      "int_ext": spb.get("int_ext"), "lighting_scheme_id": b.get("lighting_scheme_id")},
+                      "int_ext": b.get("int_ext") or spb.get("int_ext"), "lighting_scheme_id": b.get("lighting_scheme_id")},
             # 三期(2026-09-26):桥接提示词要知道「从哪来」
             "scene_from": {"id": a.get("scene_id"), "name": scene_display_name(base, a.get("scene_id") or "", scenes) if a.get("scene_id") else None,
-                           "time_of_day": a.get("time_of_day"), "int_ext": spa.get("int_ext")},
+                           "time_of_day": a.get("time_of_day"), "int_ext": a.get("int_ext") or spa.get("int_ext")},
             "current": transition_of(b) if b.get("transition_in") else {"type": "hard_cut"},
             "current_raw": b.get("transition_in") if isinstance(b.get("transition_in"), dict) else None,
             "to_duration_s": b.get("total_duration_s"), "from_duration_s": a.get("total_duration_s"),
@@ -1101,6 +1105,13 @@ def land_script_links(base: Path, ep: str) -> list[str]:
     return pending
 
 
+def _inherit_link(boundary, design):
+    # Registration belongs to the boundary. The device belongs to the chosen transition.
+    link = (boundary.get("design") or {}).get("link")
+    if isinstance(link, dict) and isinstance(design, dict) and "link" not in design:
+        design["link"] = {k: v for k, v in link.items() if k != "device"}
+
+
 def propose(base: Path, ep: str, *, force: bool = False) -> dict:
     """按生效模式重出全集建议,写 transition_design.json。已 accepted / rejected 的边界保留裁决(force=True 时也重出但保留 feedback);
     shot_list 里非本模块来源的非硬切设计(导演清单)记为 status=accepted, source=shot_list。
@@ -1187,6 +1198,8 @@ def propose(base: Path, ep: str, *, force: bool = False) -> dict:
             entry["design"] = design
             entry["status"] = "proposed"
             entry["source"] = "mode"
+        for alternative in entry["alternatives"]:
+            _inherit_link(entry, alternative["transition_in"])
         rows.append(entry)
     data = {"schema": SCHEMA, "episode": ep, "mode": eff["mode"], "mode_source": eff["mode_source"],
             "settings": {k: eff.get(k) for k in ("allow_cards", "insert_budget_pct", "allow_generative", "establishing_first_shot",
@@ -1228,6 +1241,7 @@ def accept(base: Path, ep: str, bid: str, *, alt: int | None = None, transition_
             raise ValueError("该边界没有主设计可接受")
         design = dict(b["design"])
         b["source"] = b.get("source") if b.get("source") in ("shot_list", "post_plan") else "user"
+    _inherit_link(b, design)
     design.setdefault("source", "transition_design")
     b["design"] = design
     b["status"] = "accepted"
@@ -1285,6 +1299,7 @@ def set_design(base: Path, ep: str, bid: str, *, alt: int | None = None, transit
         alts = [a for i, a in enumerate(alts) if i != alt]
     else:
         raise ValueError("须给 --alt 或 --design")
+    _inherit_link(b, design)
     design.setdefault("source", "transition_design")
     if note:
         design["reason"] = (str(design.get("reason") or "过场设计").rstrip("。;") + f";工位:{note}")
@@ -1622,8 +1637,14 @@ def check(base: Path, ep: str) -> tuple[bool, list[dict]]:
         warn=bool(pend) and not missing or eff["mode"] == "minimal")
     sl = _shot_list(base, ep)
     by = {g.get("group_id"): g for g in (sl.get("generation_groups") or []) if isinstance(g, dict)}
+    def applied(group):
+        transition = (by.get(group) or {}).get("transition_in")
+        if isinstance(transition, dict) and transition.get("type") == "hard_cut" and transition.get("duration_s") == 0:
+            return {key: value for key, value in transition.items() if key != "duration_s"}
+        return transition
+
     mism = [b["id"] for b in data["boundaries"] if b.get("status") in ("accepted", "rejected") and isinstance(b.get("design"), dict)
-            and (by.get(b["to_group"]) or {}).get("transition_in") != _clean_design(b["design"])]
+            and applied(b["to_group"]) != _clean_design(b["design"])]
     rec("transition_design_applied", not mism, f"已裁决 {sum(1 for b in data['boundaries'] if b.get('status') in ('accepted', 'rejected'))} 处" + (f";shot_list 未同步 {mism[:4]}(跑 apply)" if mism else ""))
     # 二期(2026-09-26):生成式插入段(定场 i2v / 桥接)只在生效模式允许生成式过场时可出;clip 由 Phase 7 p7-transition-clips 生成,这里只 WARN
     gen = []

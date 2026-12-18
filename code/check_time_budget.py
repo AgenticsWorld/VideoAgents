@@ -33,7 +33,7 @@ from modules import time_cost as tc  # noqa: E402
 from modules import shot_timing  # noqa: E402
 from modules import native_lead  # noqa: E402
 from modules.dialogue_tts import name_index, resolve_speaker  # noqa: E402
-from check_dialogue_fit import load_speeds, speaker_id, line_placement  # noqa: E402  line_placement:声画分离(2026-10-03)
+from check_dialogue_fit import load_speeds, speaker_id, line_placement, parse_dialogue_md, shot_lines  # noqa: E402  line_placement:声画分离(2026-10-03)
 
 TOL_S = 0.1              # 镜级容差
 SCENE_TOL_S = 0.5        # 场级容差
@@ -252,13 +252,22 @@ def _merge_candidates(scenes: list[dict]) -> list[dict]:
 
 
 # ================================================================ shots
-def _shot_lines(shot: dict, speeds: dict, names: dict, onscreen_only: bool = True) -> list[dict]:
+def _dialogue_index(base, ep):
+    path = base / "story/episodes" / ep / "dialogue.md"
+    return parse_dialogue_md(path.read_text(encoding="utf-8"))[0] if path.is_file() else {}
+
+
+def _shot_lines(shot: dict, speeds: dict, names: dict, onscreen_only: bool = True, *, index=None) -> list[dict]:
     """本镜台词 → 估时输入。声画分离(2026-10-03):placement=os|vo 的句由后期合成、不占本镜说话人嘴时间,
     默认不计(其窗口由 offscreen_lines 的 offscreen_fit 另查);onscreen_only=False 时全部返回并带 placement。"""
     out = []
     raw = shot.get("dialogue_lines")
-    if raw is None:
-        raw = shot.get("dialogue_ref") if isinstance(shot.get("dialogue_ref"), list) else []
+    if not raw:
+        refs = shot.get("dialogue_ref")
+        if isinstance(refs, list) and any(isinstance(r, dict) for r in refs):
+            raw = refs
+        else:
+            raw = shot_lines(shot, index or {}, names)
     for ln in raw or []:
         if not isinstance(ln, dict):
             continue
@@ -307,6 +316,7 @@ def run_shots(base: Path, ep: str, rep_all: dict, strict: bool, source: str | No
     legacy = tc.is_legacy(tc.doc_date(doc))
     r = Report(legacy and not strict)
     speeds, names = _load_speeds(base), name_index(base)
+    index = _dialogue_index(base, ep)
     shots_out, groups_out = [], []
     if src_name == "shot_list":
         shots = {s.get("shot_id"): s for s in doc.get("shots") or [] if isinstance(s, dict)}
@@ -340,7 +350,7 @@ def run_shots(base: Path, ep: str, rep_all: dict, strict: bool, source: str | No
             if sid in seen:
                 continue
             seen.add(sid)
-            lines = _shot_lines(s, speeds, names)
+            lines = _shot_lines(s, speeds, names, index=index)
             acts, prose = _shot_actions(s)
             need = tc.shot_need(lines, acts, prose=prose)
             rec = {"shot_id": sid, "group_id": gid, "duration_s": dur, **{k: need[k] for k in ("dialogue_s", "action_s", "margin_s", "need_s")},
@@ -376,6 +386,7 @@ def run_blocking(base: Path, ep: str, rep_all: dict, strict: bool, groups_filter
     legacy = tc.is_legacy(tc.doc_date(sl))
     r = Report(legacy and not strict)
     speeds, names = _load_speeds(base), name_index(base)
+    index = _dialogue_index(base, ep)
     shots = {s.get("shot_id"): s for s in sl.get("shots") or [] if isinstance(s, dict)}
     group_of = {sid: g.get("group_id") for g in sl.get("generation_groups") or [] for sid in g.get("shots") or []}
     out = []
@@ -389,7 +400,7 @@ def run_blocking(base: Path, ep: str, rep_all: dict, strict: bool, groups_filter
             dur = float(s.get("duration_s") or 0)
         except (TypeError, ValueError):
             dur = 0.0
-        lines = _shot_lines(s, speeds, names)
+        lines = _shot_lines(s, speeds, names, index=index)
         beats = tc.blocking_beats(bj)
         need = tc.shot_need(lines, beat_costs=[b["cost_s"] for b in beats])
         rec = {"shot_id": sid, "group_id": group_of.get(sid), "duration_s": dur, "dialogue_s": need["dialogue_s"],
@@ -412,7 +423,7 @@ def run_blocking(base: Path, ep: str, rep_all: dict, strict: bool, groups_filter
 _USE_RE = re.compile(r"(不采用|Not used)\s*[:：][^。.\n]*[。.]")
 
 
-_QUOTED_RE = re.compile(r"\{[^{}]*\}|『[^『』]*』|「[^「」]*」")
+_QUOTED_RE = re.compile(r"\{[^{}]*\}|『[^『』]*』|「[^「」]*」|“[^“”]*”|<[^<>\n]*>")
 
 
 def _action_body(body: str) -> str:

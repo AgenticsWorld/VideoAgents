@@ -37,6 +37,10 @@ def scene_cast_groups(source):
         # Legacy groups without a scene number remain isolated, not location-wide.
         key = (number or f'group:{gid}', group.get('scene_id'))
         ids = set(group.get('characters_union') or []) | set(group.get('creatures_union') or [])
+        appearing = ids.copy()
+        for shot in members:
+            appearing.update(shot.get('characters') or [])
+            appearing.update(shot.get('creatures') or [])
         if group.get('scene_cast_source') != 'scene_cast.v1':
             ids.update(group.get('scene_cast') or [])
         for row in table:
@@ -45,16 +49,14 @@ def scene_cast_groups(source):
                 ids.update(row.get('characters') or [])
                 ids.update(row.get('creatures') or [])
                 ids.update(row.get('cast') or [])
-        for shot in members:
-            ids.update(shot.get('characters') or [])
-            ids.update(shot.get('creatures') or [])
+        ids.update(appearing)
         for route in (group.get('blocking_map') or {}).get('characters', []):
             ids.add(route['id'])
             if route.get('mounted'):
                 ids.add(route['mounted'])
         ids = {i for i in ids if isinstance(i, str) and re.fullmatch(r'(CHAR|CRE)-[A-Za-z0-9_-]+', i)}
         pools.setdefault(key, set()).update(ids)
-        result[gid] = {'key': key, 'scene_no': number, 'scene_id': group.get('scene_id')}
+        result[gid] = {'key': key, 'appearing': sorted(i for i in appearing if isinstance(i, str)), 'scene_no': number, 'scene_id': group.get('scene_id')}
     for entry in result.values():
         entry['actor_ids'] = sorted(pools[entry['key']])
     # A scene-wide identity pool is not a timeline of physical occupancy.
@@ -102,12 +104,18 @@ def scene_reference_rows(base: Path, ep: str, source, contexts=None):
                        key=lambda i: (i != index, abs(i-index), i > index))
         rows = []
         cast = whitebox_cast(base, ep, gid)
+        scope = group.get('refs_cast_scope') or prompts[gid].get('refs_cast_scope')
         for cid in context['actor_ids']:
             if cast is not None and cid not in cast['visible']:
                 rows.append({'id': cid, 'name': names.get(cid, cid), 'ref': None, 'costume': None, 'missing': False,
                              'whitebox_hidden': cast['hidden'].get(cid) or '不在本组白模人物列表'})
                 continue
-            if context.get('presence', {}).get(cid, {}).get('state') == 'absent':
+            state = context.get('presence', {}).get(cid, {}).get('state')
+            if state in ('absent', 'remote'):
+                continue
+            if cast is None and scope == 'appearing' and cid not in context['appearing']:
+                rows.append({'id': cid, 'name': names.get(cid, cid), 'ref': None, 'costume': None,
+                             'missing': False, 'offscreen': True})
                 continue
             kind = 'creatures' if is_creature_id(cid) else 'characters'
             prefix = f'assets/concepts/{kind}/{cid}/'
@@ -277,7 +285,7 @@ def complete_prompt_cast(prompt, rows, presence=None):
     text = CAST_BLOCK_RE.sub('', text)
     out['video_prompt'] = text
     # 白模未出现的人物:已挂的参考图移出 refs 并重排序号(正文其他地方仍引用时保留,由 check_prompt_cast 报错)
-    hidden = {row['id'] for row in rows if row.get('whitebox_hidden')}
+    hidden = {row['id'] for row in rows if row.get('whitebox_hidden') or row.get('offscreen')}
     if hidden:
         from modules.whitebox_refs import cast_ref_id, strip_cast_refs
         drop = [r for r in (out.get('refs') or []) if cast_ref_id(r) in hidden]
@@ -328,6 +336,10 @@ def complete_prompt_cast(prompt, rows, presence=None):
 def check_prompt_cast(prompt, rows, presence=None):
     errors = []
     for row in rows:
+        if row.get('offscreen'):
+            if any(isinstance(r, str) and row['id'] in r.split('/') for r in prompt.get('refs') or []):
+                errors.append(f"scene_cast_ref: {row['id']} 本组画外，请先删除正文中的图片引用后重新同步")
+            continue
         if row.get('whitebox_hidden'):
             stale = [r for r in (prompt.get('refs') or []) if isinstance(r, str) and row['id'] in r.split('/')]
             for r in stale:

@@ -305,7 +305,7 @@ def master(base: Path, grain: float = 0, lufs: float = -14, tp: float = -1.2, lo
     return res
 
 
-def poster(base: Path, tl: dict) -> str | None:
+def poster(base: Path, tl: dict) -> str:
     """海报:timeline.json 的 poster_t(没有就取最后一个 key 镜的中点,再没有取 85% 处)。"""
     from . import render as R
     t = tl.get("poster_t")
@@ -316,9 +316,12 @@ def poster(base: Path, tl: dict) -> str | None:
     try:
         p = R.stills(base, [float(t)], out_dir=out.parent / ".poster", prefix="p_")[0]
         p.replace(out)
+    except (CodeVideoError, OSError, IndexError) as exc:
+        raise CodeVideoError(f"海报生成失败，旧海报不可用于本次成片: {exc}") from exc
+    try:
         (out.parent / ".poster").rmdir()
-    except (CodeVideoError, OSError):
-        return None
+    except OSError:
+        pass  # Leftover temporary files do not invalidate a successful render.
     return out.relative_to(base).as_posix()
 
 

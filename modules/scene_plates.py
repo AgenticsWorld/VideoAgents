@@ -33,7 +33,7 @@ import re
 from pathlib import Path
 
 from modules.prompt_layout import paragraphize
-from modules.shot_plates import plate_style, plate_negative, _remap_images, GC_KEY, _SPATIAL_RE, _GRID_RE, _MAPUSE_RE, _MAPONLY_RE, _TILE_RE
+from modules.shot_plates import ui_lang_is_zh, _remap_images, GC_KEY, _SPATIAL_RE, _GRID_RE, _MAPUSE_RE, _MAPONLY_RE, _TILE_RE
 from modules.whitebox import component, read
 
 SCHEMA = 'scene_plates.v1'
@@ -45,14 +45,17 @@ DEFAULT_FRONT_FILES = ('main_01.png', 'main.png')
 REVERSE_FILE = 'reverse_01.png'
 BLOCK_KEY = 'Scene plates:'
 LINE_KEY = 'Scene plate:'
-GC_EXTRA = "no top-down or bird's-eye view, no map or floor-plan imagery, no tiled grid or contact sheet"
+GC_EXTRA = "no map or floor-plan imagery, no tiled grid or contact sheet"
+_LEGACY_GC = "no top-down or bird's-eye view, " + GC_EXTRA
 NEGATIVE_BASE = ('people, person, human figure, silhouette, crowd, animals, text, watermark, logo, grid lines, split screen, collage, '
                  "top-down view, bird's-eye view, map, floor plan, fisheye, barrel distortion, tilted horizon, dutch angle, "
                  'shallow depth of field, bokeh, blurred background, vignette, duplicated furniture, mirrored copy of the reference composition')
 
-_BLOCK_RE = re.compile(r'\s*' + re.escape(BLOCK_KEY) + r'.*?never shows the room from above\.', re.S)
+_BLOCK_RE = re.compile(r'\s*' + re.escape(BLOCK_KEY) + r'.*?(?:never shows the room from above\.|follow the specified camera angle\.|'
+                       r'(?=(?:subject_definitions|summary|retention_analysis|detailed_description|overall_soundscape|'
+                       r'non_diegetic_music)\s*[:：]|\[Shot\s*\d+\]))', re.S)
 _LINE_RE = re.compile(r'\s*' + re.escape(LINE_KEY) + r' this shot uses \[Image\s*\d+\] \([^)]*\)(?: and not \[Image\s*\d+\])?\.')
-_SHOT_HEAD_RE = r'Shot\s*%d\s*(?:[:：]|[｜|][^。\n]*。)'
+_SHOT_HEAD_RE = r'(?:\[Shot\s*{n}\]|Shot\s*{n}\s*(?:[:：]|[｜|][^。\n]*。))'
 _MARKERS_RE = re.compile(r'\s*Map markers:[^.]*\.')          # 8 月旧链路的俯视动线图图例句,一并清理
 _ROUTE_MAP_RE = re.compile(r' route on the map:')
 
@@ -275,7 +278,7 @@ def scene_ids(base: Path, ep: str | None = None) -> list:
     return sorted(i for i in ids if isinstance(i, str))
 
 
-def status(base: Path, ep: str | None = None, scenes: list | None = None) -> dict:
+def status(base: Path, ep: str | None = None, scenes: list | None = None, *, reverse_only=False) -> dict:
     rows, errors, warnings = [], [], []
     for sid in (scenes or scene_ids(base, ep)):
         rec = load_scene_plates(base, sid)
@@ -296,7 +299,7 @@ def status(base: Path, ep: str | None = None, scenes: list | None = None) -> dic
         elif rec.get('legacy'):
             warnings.append(f'{sid}: 只有旧版 main_01.png、无 scene_plates.json 登记(站位/画内清单为空,建议回派 environment-concept 补登记)'); state = 'legacy'
         vrows = []
-        for v in (variants_needed(base, sid, rec) if front else []):
+        for v in (variants_needed(base, sid, rec) if front and not reverse_only else []):
             vf = variant_file(base, sid, rec, v['scheme'], v['view'])
             vst = 'ok'
             if v['view'] == 'reverse' and not plate_file(base, sid, rec, 'reverse'):
@@ -338,22 +341,36 @@ def _style(base: Path) -> tuple[str, str]:
     neg = style.get('negative_prompt_en') or (style.get('style_prompt_en') or {}).get('negative') or ''
     if isinstance(neg, list):
         neg = ', '.join(str(x) for x in neg)
-    frag = style.get('style_fragment_en')
+    frag = style.get('style_fragment_ui') or style.get('style_fragment_en')
     if not frag:
         sp = style.get('style_prompt_en') or {}
         frag = ', '.join(x for x in (str(sp.get('base') or ''), str(sp.get('register_day') or '')) if x)
-    drop = re.compile(r'character|skin|hair|garment|fabric|embroider|face|costume|depth of field|bokeh', re.I)
-    frag = ', '.join(c.strip() for c in str(frag).split(',') if c.strip() and not drop.search(c))
-    return plate_style(frag), plate_negative(str(neg))
+    return str(frag), str(neg)
+
+
+def _chinese_plate(base: Path) -> bool:
+    # Older English projects have only an English style and keep the English template.
+    style = read(base / 'bible/style.json', {}) or {}
+    return ui_lang_is_zh() and bool(style.get('style_fragment_ui'))
+
+
+def _chinese_prompt(parts, style, negative, forbidden):
+    if forbidden:
+        parts.append('禁止出现：' + '；'.join(forbidden) + '。')
+    parts.append('空场景，无人物、动物、文字或水印，单幅画面，前后景清晰。')
+    if style:
+        parts.append('画面风格：' + style)
+    return '\n'.join(parts), negative
 
 
 def _split_negative(neg) -> tuple[str, list[str]]:
     """建筑负面词按语言拆(#142):纯 ASCII 条目拼成英文负面串;含非 ASCII(中文等)的条目原文返回,由调用方写进正文约束句,
-    不混进英文 negative。列表与字符串都按逗号 / 分号 / 顿号 / 换行切成条目。"""
+    不混进英文 negative。中文列表项中的顿号保留位置限定。"""
     items = neg if isinstance(neg, list) else [neg]
     eng, other = [], []
     for it in items:
-        for c in re.split(r'[,，;；、\n]', str(it or '')):
+        separators = r'[,;\n]' if isinstance(neg, list) else r'[,，;；、\n]'
+        for c in re.split(separators, str(it or '')):
             c = c.strip().rstrip('.。')
             if c:
                 (eng if c.isascii() else other).append(c)
@@ -371,8 +388,10 @@ def _scene_docs(base: Path, sid: str) -> tuple[str, str, str, list[str]]:
     arch = read(bdir / 'architecture.json', {}) or {}
     interior = arch.get('interior') or {}
     roof = arch.get('roof') or {}
+    if isinstance(roof, dict):
+        roof = {k: roof.get(k) for k in ('form', 'covering')}
     parts = [_flat(arch.get('form')), _flat(arch.get('materials')), _flat(arch.get('openings_style')),
-             _flat(interior.get('furniture_tone')), _flat({k: roof.get(k) for k in ('form', 'covering')})]
+             _flat(interior.get('furniture_tone') if isinstance(interior, dict) else interior), _flat(roof)]
     desc = ' '.join(p.rstrip('.。;') + '.' for p in parts if p)[:1500]
     light = ''
     for s in (read(bdir / 'lighting.json', {}) or {}).get('schemes') or []:
@@ -402,10 +421,19 @@ def build_reverse_prompt(base: Path, sid: str, rec: dict) -> tuple[str, str]:
     looking = rev.get('looking_en') or f'back toward the entrance, i.e. toward where the front view was standing ({f_stand})'
     in_frame = rev.get('in_frame_en') or []
     behind = rev.get('behind_en') or front.get('in_frame_en') or []
-    must_show = front.get('behind_en') or []
+    must_show = [] if 'in_frame_en' in rev else (front.get('behind_en') or [])
     desc, light, arch_neg, must_not = _scene_docs(base, sid)
     light = scheme_fragment(base, sid, base_scheme(rec, 'front')) or light      # 反向图与正向图同一母版光照
     style, style_neg = _style(base)
+    if _chinese_plate(base):
+        parts = [f'空场景反向母图，地点：{name}。以 [Image 1] 为同一场景的正向母图，建筑、材质、色彩、光照和固定陈设保持一致。',
+                 '正向机位：' + str(front.get('standing_en') or '入口内侧') + '，朝向：' + str(front.get('looking_en') or '场景内部') + '。',
+                 '反向机位：' + str(rev.get('standing_en') or '场景另一端') + '，朝向：' + str(rev.get('looking_en') or '正向机位') + '。',
+                 '平视广角，镜头水平，竖线垂直，无鱼眼畸变。']
+        for label, value in [('画内从左到右', in_frame or must_show), ('镜头后方不可见', behind), ('光照', light), ('材质与年代', desc)]:
+            if value:
+                parts.append(label + '：' + _flat(value))
+        return _chinese_prompt(parts, style, ', '.join(filter(None, (NEGATIVE_BASE, style_neg, arch_neg))), must_not)
     parts = [f'Empty location background plate, one single full-frame still with nobody present and nothing moving. Location: {name}.',
              f'This is the REVERSE view of the same location as [Image 1]. [Image 1] is the front view: standing {f_stand}, looking {f_look}. '
              f'This picture stands {standing}, looking {looking}: everything that was far away in [Image 1] is now close to the camera, and what was '
@@ -496,6 +524,14 @@ def build_variant_prompt(base: Path, sid: str, rec: dict, scheme_id: str, view: 
     when = _flat({k: cond.get(k) for k in ('time_of_day', 'weather', 'in_scene_light_source')})
     style, style_neg = _style(base)
     _, _, arch_neg, must_not = _scene_docs(base, sid)
+    if _chinese_plate(base):
+        parts = [f'空场景光照变体，地点：{name}。严格沿用 [Image 1] 的机位、镜头、构图、建筑、开口与陈设位置，只改变光照、时段和天气。',
+                 '目标光照：' + (dst or scheme_id), '光源、阴影、天空、窗光、色温与曝光随目标光照变化，不增删或移动物体。']
+        if src:
+            parts.append('原图光照：' + src)
+        if when:
+            parts.append('目标条件：' + when)
+        return _chinese_prompt(parts, style, ', '.join(filter(None, (NEGATIVE_BASE, style_neg, arch_neg))), must_not)
     parts = [f'Empty location background plate, one single full-frame still with nobody present and nothing moving. Location: {name}.',
              f'[Image 1] is this exact location and this exact camera view' + (f' under its original lighting ({src.rstrip(".")})' if src else '') + '. '
              'Produce the same picture again — identical camera position, lens, framing and composition, identical architecture, openings, furniture '
@@ -549,7 +585,7 @@ def render_variant(base: Path, sid: str, scheme_id: str, view: str, *, force: bo
     return rec
 
 
-def render_needed(base: Path, ep: str | None = None, scenes: list | None = None, *, force=False, dry_run=False, seed=None, log=print) -> dict:
+def render_needed(base: Path, ep: str | None = None, scenes: list | None = None, *, force=False, dry_run=False, seed=None, reverse_only=False, log=print) -> dict:
     """按生效模式给需要反向图的场景出图(auto 按各集 shot_list 的 plate_view 统计),再按各集组光照方案补光照变体。"""
     done, skipped = [], []
     for sid in (scenes or scene_ids(base, ep)):
@@ -564,6 +600,8 @@ def render_needed(base: Path, ep: str | None = None, scenes: list | None = None,
         else:
             render_reverse(base, sid, force=force, dry_run=dry_run, seed=seed, log=log)
             done.append(sid)
+        if reverse_only:
+            continue
         rec = load_scene_plates(base, sid)
         for v in variants_needed(base, sid, rec):
             tag = f"{sid}:{v['view']}×{v['scheme']}"
@@ -626,8 +664,11 @@ def plan_group(base: Path, ep: str, gid: str) -> dict:
     use_reverse = reverse is not None and any(s['view'] == 'reverse' for s in shots)
     # 光照变体(2026-09-30):组光照方案 ≠ 母版方案时挂该方案的变体图;未出/过期暂用母版并 WARN
     scheme = g.get('lighting_scheme_id')
+    reverse_only = use_reverse and g.get('scene_plate_scope') == 'used' and all(s['view'] == 'reverse' for s in shots)
     variants_used = {}
     for view in ('front', 'reverse'):
+        if reverse_only and view == 'front':
+            continue
         cur = front if view == 'front' else (reverse if use_reverse else None)
         bs = base_scheme(rec, view)
         if not cur or not scheme or not bs or scheme == bs:
@@ -644,7 +685,7 @@ def plan_group(base: Path, ep: str, gid: str) -> dict:
         else:
             reverse = vf
     return {'group': g, 'scene_id': sid, 'rec': rec, 'mode': mode, 'shots': shots, 'warnings': warnings, 'variants': variants_used,
-            'front': str(front.relative_to(base)) if front else None,
+            'front': str(front.relative_to(base)) if front and not reverse_only else None,
             'reverse': str(reverse.relative_to(base)) if use_reverse else None}
 
 
@@ -659,7 +700,7 @@ def _view_words(rec: dict, view: str) -> str:
     return base_words + (f', {extra}' if extra else '')
 
 
-def build_block(rec: dict, n_front: int, n_reverse: int | None) -> str:
+def build_block(rec: dict, n_front: int | None, n_reverse: int | None) -> str:
     f = (rec or {}).get('front') or {}
     r = (rec or {}).get('reverse') or {}
     def clause(v, n, role):
@@ -674,12 +715,12 @@ def build_block(rec: dict, n_front: int, n_reverse: int | None) -> str:
         if behind:
             s += '; behind that camera and not in it: ' + ', '.join(behind)
         return s + '.'
-    text = BLOCK_KEY + ' ' + clause(f, n_front, 'front')
-    if n_reverse:
+    text = BLOCK_KEY + ' ' + (clause(f, n_front, 'front') if n_front else clause(r, n_reverse, 'reverse'))
+    if n_front and n_reverse:
         text += ' ' + clause(r, n_reverse, 'reverse') + ' They are two views of one and the same location.'
     text += (' Each Shot below names the plate it uses: take only the architecture, openings, furniture placement, materials and lighting '
              'from that plate; the shot is a tighter view inside or beside it — frame it exactly as the Shot text describes and place the '
-             'characters where the position text says. Never render a plate as-is, never freeze on an empty set, and the video never shows the room from above.')
+             'characters where the position text says. Never render a plate as-is, never freeze on an empty set, and follow the specified camera angle.')
     return text
 
 
@@ -695,7 +736,7 @@ def apply_prompt(prompt: dict, plan: dict) -> tuple[dict, list]:
     out = copy.deepcopy(prompt)
     warns = list(plan.get('warnings') or [])
     sid = plan.get('scene_id')
-    if not plan.get('front'):
+    if not plan.get('front') and not plan.get('reverse'):
         return out, warns
     old = [r for r in (out.get('refs') or []) if isinstance(r, str)]
     vp = out.get('video_prompt') or ''
@@ -710,24 +751,26 @@ def apply_prompt(prompt: dict, plan: dict) -> tuple[dict, list]:
     for i, r in enumerate(keep):
         if r.startswith('assets/concepts/characters/') or r.startswith('assets/concepts/creatures/'):
             cut = i + 1
-    plates = [plan['front']] + ([plan['reverse']] if plan.get('reverse') else [])
+    plates = [plan[key] for key in VIEWS if plan.get(key)]
     new = keep[:cut] + plates + keep[cut:]
     vp, w2 = _remap_images(vp, old, new)
     warns += w2
-    n_front = new.index(plan['front']) + 1
+    n_front = new.index(plan['front']) + 1 if plan.get('front') else None
     n_reverse = new.index(plan['reverse']) + 1 if plan.get('reverse') else None
     block = build_block(plan.get('rec') or {}, n_front, n_reverse)
-    m = re.search(r'Shot\s*1\s*[:：｜|]', vp)
+    detail = re.search(r'detailed_description\s*[:：]', vp)
+    m = re.compile(_SHOT_HEAD_RE.format(n=1)).search(vp, detail.end() if detail else 0)
     vp = (vp[:m.start()].rstrip() + '\n\n' + block + '\n\n' + vp[m.start():]) if m else (vp.rstrip() + '\n\n' + block)
     after = vp.find(block) + len(block)
     for s in plan['shots']:
-        head = re.compile(_SHOT_HEAD_RE % s['shot_no']).search(vp, after)
+        head = re.compile(_SHOT_HEAD_RE.format(n=s['shot_no'])).search(vp, after)
         if not head:
             warns.append(f"Shot {s['shot_no']} 段头没找到,未插 {LINE_KEY} 句")
             continue
         n_use = n_reverse if (s['view'] == 'reverse' and n_reverse) else n_front
         n_other = (n_front if n_use == n_reverse else n_reverse) if n_reverse else None
         vp = vp[:head.end()] + ' ' + shot_line(plan.get('rec') or {}, s['view'] if n_use != n_front else 'front', n_use, n_other) + vp[head.end():]
+    vp = vp.replace(_LEGACY_GC, GC_EXTRA)
     if GC_KEY in vp and GC_EXTRA not in vp:
         vp = vp.rstrip()
         vp = (vp[:-1] if vp.endswith('.') else vp) + ', ' + GC_EXTRA + '.'
@@ -738,7 +781,8 @@ def apply_prompt(prompt: dict, plan: dict) -> tuple[dict, list]:
                            'lighting_variants': plan.get('variants') or {},
                            'shots': [{'shot_id': s['shot_id'], 'view': s['view']} for s in plan['shots']], 'source': 'sync_scene_plates.v1'}
     notes = [n for n in (out.get('notes') or []) if not str(n).startswith('场景图自动接线(')]
-    notes.append(f"场景图自动接线(code/sync_scene_plates.py):refs 挂正向图{'+反向图' if plan.get('reverse') else ''},逐镜 "
+    views = '+'.join(label for key, label in [('front', '正向图'), ('reverse', '反向图')] if plan.get(key))
+    notes.append(f"场景图自动接线(code/sync_scene_plates.py):refs 挂{views},逐镜 "
                  + ', '.join(f"Shot {s['shot_no']}→{s['view']}" for s in plan['shots']) + ';本场景旧概念图/俯视图移出 refs')
     out['notes'] = notes
     return out, warns
@@ -748,7 +792,7 @@ def check_prompt(prompt: dict, plan: dict, gid: str, strict: bool = False) -> tu
     errs, warns = [], list(plan.get('warnings') or [])
     refs = [r for r in (prompt.get('refs') or []) if isinstance(r, str)]
     vp = prompt.get('video_prompt') or ''
-    if not plan.get('front'):
+    if not plan.get('front') and not plan.get('reverse'):
         (errs if strict else warns).append(f"{gid}: 场景 {plan.get('scene_id')} 尚无正向场景图(environment-concept 出 main_01.png 并登记 scene_plates.json)")
         return errs, warns
     for view in ('front', 'reverse'):
@@ -765,7 +809,7 @@ def check_prompt(prompt: dict, plan: dict, gid: str, strict: bool = False) -> tu
         if plan.get('scene_id') and _is_scene_image(r, plan['scene_id']) and r not in (plan.get('front'), plan.get('reverse')):
             errs.append(f'{gid}: refs 含本场景其它图 {r}(旧版概念图/俯视图/九宫格;场景锚只挂正向/反向图,跑 --write 清理)')
     for s in plan['shots']:
-        seg = re.search((_SHOT_HEAD_RE % s['shot_no']) + r'(.*?)(?=Shot\s*\d+\s*[:：｜|]|Global constraints:|$)', vp, re.S)
+        seg = re.search((_SHOT_HEAD_RE.format(n=s['shot_no'])) + r'(.*?)(?=\[Shot\s*\d+\]|Shot\s*\d+\s*[:：｜|]|overall_soundscape:|Global constraints:|$)', vp, re.S)
         if not seg or not re.search(re.escape(LINE_KEY) + r' this shot uses \[Image\s*\d+\]', seg.group(1)):
             errs.append(f"{gid}/{s['shot_id']}: Shot {s['shot_no']} 段缺「{LINE_KEY} this shot uses [Image N] …」句(跑 --write)")
     return errs, warns
@@ -782,7 +826,7 @@ def sync_group(base: Path, ep: str, gid: str, write: bool = False, strict: bool 
     if not path.is_file():
         res['warnings'].append(f'{gid}: 组 prompt 尚未产出({path.relative_to(base)}),待 p7-prompt'); return res
     prompt = read(path, {}) or {}
-    if write and plan.get('front'):
+    if write and (plan.get('front') or plan.get('reverse')):
         new, warns = apply_prompt(prompt, plan)
         if new != prompt:
             bak = base / 'directing' / ep / 'scene_plates_backups' / f'{gid}.json'

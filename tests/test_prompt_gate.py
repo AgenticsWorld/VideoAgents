@@ -161,3 +161,14 @@ def test_hold_is_recorded_but_not_signed(host):
     assert rec["answer"] == "暂缓" and rec["signed_from"] == "console" and rec["groups"] == {}
     assert core._prompt_gate(base, "ep01")["signed"] is False
     assert pg.video_blocked(base, "ep01")                                    # 暂缓 = 仍不得出视频
+
+
+@pytest.mark.parametrize("root,episode,reason", [
+    ("expanded", "passed", ""), ("passed", "pending", "g7p-ep01(pending)")])
+def test_episode_gate_takes_priority_even_when_blocking(tmp_path, root, episode, reason):
+    nodes = [{"id": "g7p", "state": root}, {"id": "g7p-ep02", "state": "passed"},
+             {"id": "g7p-ep01", "state": episode}]
+    for order in (nodes, nodes[::-1]):
+        _write(tmp_path / "runs/dag.json", {"nodes": order})
+        assert pg.video_blocked(tmp_path, "ep01") == reason
+        assert pg.gate_node(tmp_path, "ep03")["id"] == "g7p"

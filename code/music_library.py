@@ -62,7 +62,7 @@ def _configure(ap):
     ap.add_argument("--max-duration", type=float, default=None)
     ap.add_argument("--track", default="", help="use/variant/annotate:曲目 ID(MUS-NNNN)")
     ap.add_argument("--output", default="", help="use:本集 bgm 目录下的文件名,缺省沿用库内文件名")
-    ap.add_argument("--need-duration", type=float, default=None, help="use:配乐点要铺的秒数,不足曲目 60% 即拒绝(该走变奏)")
+    ap.add_argument("--need-duration", type=float, default=None, help="use:配乐点要铺的秒数,不足曲目 60%% 即拒绝(该走变奏)")
     ap.add_argument("--theme", default=None, help="search:只列该主题的曲目;annotate:挂主题(none = 摘掉)")
     ap.add_argument("--variant-of", default=None, help="annotate:记本曲是哪首的变奏")
     ap.add_argument("--add", default="", help="theme:登记 / 更新主题 ID(形如 T-hero)")

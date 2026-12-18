@@ -52,9 +52,9 @@ LETTERS_PER_WORD = 3.8
 LONG_WORD_LETTERS = 6.0                # 词数兜底:字母数 ÷ 6(单个长词 / 不用空格分词的文字不至于估成一词)
 _ABBR_RE = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Mx|St|Jr|Sr|Prof|Mt|Ft|Capt|Col|Gen|Lt|Sgt|Rev|Gov|Sen|Rep|Hon|No|vs|etc|e\.g|i\.e)\.", re.I)
 _DECIMAL_DOT_RE = re.compile(r"(?<=\d)[.,](?=\d)")
-_PAUSE_RE = re.compile(r"[,,、;;:：。.!!??—…]+")
+_PAUSE_RE = re.compile(r"[,，、;；:：。.!！?？—…]+")
 # 句末标点后可跟收尾引号/括号:剧本对白行写成「木吒!」,外层引号不该让句末那处被算成句中停顿(#104)
-_END_RE = re.compile(r"[。.!!??—…]+[\s」』”’\"')）】》]*$")
+_END_RE = re.compile(r"[。.!！?？—…]+[\s」』”’\"')）】》]*$")
 
 # 情绪标签 → 语速档猜测(只在对白层没写 pace 时兜底;dialogue-rewrite 写了 pace 一律以它为准)
 _SLOW_WORDS = ("哭", "泣", "哀", "恳求", "乞", "低语", "喃", "沉吟", "迟疑", "犹豫", "喘", "虚弱", "弥留", "追忆",
@@ -211,7 +211,7 @@ _META_NOTE_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(空间|场地|环境|方位|三
 _BEAT_TAG_RE = re.compile(r"【[^】]{1,12}】|\[BEAT:[^\]]*\]", re.I)
 # 「再」只算顺序用法:前面是否定/「一」(不再、别再、没再、一再)或后面接 次/也/不/无/没/度/三(再次、再也、再不、再度、再三)
 # 都是「不再回头」这类状态/程度说法,不是下一拍动作(#119)
-_SEQ_RE = re.compile(r"随后|接着|然后|紧接着|继而|之后|跟着|顺势|随即|最后|(?<![不别没未莫勿无一])再(?![次也不无没度三])"
+_SEQ_RE = re.compile(r"随后|接着|然后|紧接着|继而|之后|跟着|顺势|随即|最后|(?<![不别没未莫勿无一])(?<!没有)(?<!未有)(?<!然后)再(?![次也不无没度三])"
                      r"|先(?=[^生前后头])"
                      r"|\bthen\b|\bnext\b|\bafter that\b|\bfollowed by\b|\bfinally\b|\bafterwards\b", re.I)
 _LINE_SYNC_RE = re.compile(r"[『「“\"]|台词|line|dialog", re.I)
@@ -282,10 +282,18 @@ def is_line_synced(beat: dict) -> bool:
     return bool(_LINE_SYNC_RE.search(str((beat or {}).get("sync") or "")))
 
 
+def _blocking_actors(blocking):
+    # Mounted creatures move with their riders and have no independent beat track.
+    for key in ("characters", "creatures"):
+        for actor in (blocking or {}).get(key) or []:
+            if isinstance(actor, dict):
+                yield actor
+
+
 def blocking_beats(blocking: dict) -> list[dict]:
     """blocking.json → 占时间的节拍 [{char, t, action, cost_s, kind}](排除挂台词的与纯保持)。"""
     out = []
-    for ch in (blocking or {}).get("characters") or []:
+    for ch in _blocking_actors(blocking):
         cid = ch.get("id") or ch.get("label") or "?"
         for bt in ch.get("beats") or []:
             if not isinstance(bt, dict):
@@ -303,7 +311,7 @@ def blocking_beats(blocking: dict) -> list[dict]:
 def beat_spacing_issues(blocking: dict, min_gap: float = MIN_BEAT_GAP_S) -> list[str]:
     """同一人物相邻两拍 t 间隔 < min_gap 的,逐条列出。"""
     issues = []
-    for ch in (blocking or {}).get("characters") or []:
+    for ch in _blocking_actors(blocking):
         cid = ch.get("id") or ch.get("label") or "?"
         ts = []
         for bt in ch.get("beats") or []:
