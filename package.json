@@ -1,7 +1,7 @@
 {
   "name": "videoagents-product",
   "private": true,
-  "version": "1.0.49",
+  "version": "1.0.50",
   "workspaces": ["apps/desktop"],
   "dependencies": {
     "baileys": "^6.7.18"

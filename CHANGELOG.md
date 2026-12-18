@@ -2,6 +2,21 @@
 
 All notable public changes to VideoAgents are documented here.
 
+## [1.0.50] - 2026-12-18
+
+### Changed
+- **One creator now handles each project.** Chat, preview edits and work that resumes after approval share a single queue. The creator loads the relevant production instructions and enabled skills as work progresses. Independent media jobs can still run in parallel.
+  - **Follow production from the console.** Review progress and pending approvals on the left, direct the creator in the center and track media jobs and queued requests on the right. Press `Ctrl+Enter` to steer a running task. Engines that cannot take instructions mid-run queue the message.
+  - **Continue existing projects.** Open a project to resume from its workflow, approvals and revision history. The main chat keeps the producer conversation. Earlier workstation conversations remain available to read from the sidebar.
+  - **Smart Assignment chooses a model once per turn.** Creative work and review use the high tier by default. Dedicated tasks such as transcription and upscaling use the low tier. You can choose a tier for the next turn or pin a model in the top bar. Image, video and voice settings stay independent.
+- **The Agentics default language model is now `deepseek/deepseek-v4.1-flash-1214`.** Settings that still use the previous `-1017` default follow the new version. Other model selections and custom IDs stay in place.
+
+### Added
+- **HappyWan Standard and Prime on RunningHub.** The new preset supports shot groups up to 45 seconds long, with up to 50 reference images, 10 reference videos and 10 reference audio clips. Reference videos can total up to 45 seconds per group. Automatic prompt optimization selects the HappyWan skill for these models.
+
+### Fixed
+- **Smart Assignment button.** Saving custom model tiers no longer leaves a white border around the settings button. The blue dot still marks a custom configuration.
+
 ## [1.0.49] - 2026-12-11
 
 ### Added
