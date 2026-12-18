@@ -149,6 +149,7 @@ def test_style_api_reports_and_guards_project_style(project):
 
 def test_whole_episode_per_one_runs_one_key_per_batch(project, monkeypatch):
     """「一次 1 张」:宿主每批只放一个键(CLI 对单镜批次走单张);默认 / per=4 仍每 4 镜一批;其它值 400。"""
+    monkeypatch.setattr(core, "BOARD_SKETCH_JOBS", {})
     started = []
 
     class FakeThread:
