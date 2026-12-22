@@ -182,8 +182,8 @@ const Studio = (() => {
     const current=()=>seq===handoffRequest&&dialog.open&&project===curProj();
     $('#handoff-title').textContent='other · '+project;
     $('#handoff-help').textContent=zh(
-      '将提示词粘贴到能访问项目目录的 Codex 或 Claude Code 中。接手后，右栏会自动显示进度和最新产物。控制台保留当前引擎和模型。',
-      'Paste this prompt into Codex, Claude Code or another tool with access to the paths below. Watch progress and outputs on the right. Your console engine and model stay unchanged.');
+      '将提示词粘贴到能访问项目目录的 Codex 或 Claude Code 中。接手后，右栏会自动显示进度和最新产物。',
+      'Paste this prompt into Codex, Claude Code or another tool with access to the paths below. Watch progress and outputs on the right.');
     const close=$('#handoff-close'),refresh=$('#handoff-refresh');
     close.textContent=zh('关闭','Close');close.onclick=()=>dialog.close();
     refresh.textContent=zh('刷新','Refresh');refresh.onclick=openHandoff;

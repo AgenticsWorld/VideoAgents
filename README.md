@@ -76,7 +76,7 @@ A new project starts by picking its type: 🎬 film & series (a novel adapted in
 
 Bring your own engines and providers. Each modality is configured on its own, so you are never locked into one model or vendor.
 
-To continue in an existing Codex or Claude Code session, choose **Engine → other → Copy prompt**. Paste it into a session with access to the same workspace and project files. Wait for console tasks to finish and turn off project automation before taking over. The right panel shows live progress and links to recent outputs. Your console engine and model stay unchanged.
+To continue in an existing Codex or Claude Code session, choose **Engine → other → Copy prompt**. Paste it into a session with access to the same workspace and project files. Wait for console tasks to finish and turn off project automation before taking over. The right panel shows live progress and links to recent outputs. The engine stays on **other** after you close the dialog. Choose **View prompt** to reopen it.
 
 |                         | Supported                                                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
