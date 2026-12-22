@@ -51,7 +51,7 @@ from services.runtime import run_steer
 from services.runtime import dagcheck
 from services.runtime import delete_guard
 from services.runtime import project_snapshot
-from services.runtime import commit_gate, studio
+from services.runtime import commit_gate, harness, studio
 from modules import agent_tools
 
 # ---------------- 配置 ----------------
@@ -2094,7 +2094,7 @@ def _studio_skill_material(skills):
     return "".join(parts)
 
 
-def agent_skill_prompt(agent_id: str, project: str, *, scoped=None, active=None) -> str:
+def agent_skill_prompt(agent_id: str, project: str, *, scoped=None, active=None, external=False) -> str:
     """每轮注入当前项目的技能契约,包括 SOUL 中的旧自动触发规则覆盖。"""
     skills = list_project_skills(project) if scoped is None else scoped
     mine = [s for s in skills if scoped is not None or studio.belongs(s, [agent_id])
@@ -2110,7 +2110,10 @@ def agent_skill_prompt(agent_id: str, project: str, *, scoped=None, active=None)
           "回执逐项列出技能 id、已完成/已跳过/失败、原因以及实际产物和检查结果;"
           "读过文件不等于完成,适用技能未完成不得把本单标为完成。"
           "技能不得改变冻结台词、项目结构和工位职责。依赖库仅作为所选技能需要的参考资源读取,不独立自动执行。")
-    p += """
+    if external:
+        p += "\n外部会话不绑定控制台运行。逐集、逐组把技能版本、适用性和实际结果写入任务回执。"
+    else:
+        p += """
 技能执行记录(每个技能、每集/分镜组分别登记,所有引擎通用):
 - 确认适用并完整读取 SKILL.md 后、开始应用前执行:
   `python3 services/runtime/skill_report.py <skill_id> running --reason "项目已勾选，<本任务实际触发条件>" --ep ep01 --group grp001`
@@ -2202,15 +2205,10 @@ async def api_project_skill_records(project: str, offset: int = 0, limit: int = 
         PROJECTS_DIR / project, project, RUNS, offset=offset, limit=limit)}
 
 
-async def api_task_context(run_id: str, body: dict):
-    """Resolve a later workflow step inside the running creator, without creating a task."""
-    run = RUNS.get(run_id)
-    if not run or run.get("execution_mode") != "single" or run.get("status") != "running":
-        raise ServiceError(409, "需要正在运行的项目主创会话")
+def _resolve_task_scope(project: str, body: dict):
     node, aid = body.get("node"), body.get("role")
     if bool(node) == bool(aid) or not isinstance(node or aid, str):
         raise ServiceError(400, "指定一个工作流节点或一个专业规范 ID")
-    project = run["project"]
     if node:
         nodes = _dag_load_nodes(PROJECTS_DIR / project / "runs" / "dag.json")
         entry = next((n for n in nodes if n.get("id") == node), None)
@@ -2220,15 +2218,40 @@ async def api_task_context(run_id: str, body: dict):
     aid = studio.canonical_role(aid)
     if not isinstance(aid, str) or not agent_dir(aid):
         raise ServiceError(404, "当前项目找不到该专业规范")
-    if aid in (ORCHESTRATOR_AGENT, REVISER_ID):
-        # The creator replaces these two personas, including legacy p0-init.
-        return {"role": ORCHESTRATOR_AGENT, "text": studio.context_instruction() +
-                (_revision_role_suffix() if aid == REVISER_ID else "按当前主创规则和项目工作流核对输入、版本和已有交付，不恢复旧派单。")}
     ep, group = _node_scope(entry) if node else ("", "")
     ep, group = body.get("ep") or ep, body.get("group") or group
     if (not isinstance(ep, str) or not isinstance(group, str) or (ep and not re.fullmatch(r"ep\d+", ep))
             or (group and (not ep or not re.fullmatch(r"grp\d+", group)))):
         raise ServiceError(400, "集和组应为 epNN / grpNNN")
+    return aid, ep, group
+
+
+def external_task_context(project: str, body: dict) -> str:
+    """Read live project material without creating a console run or binding its skill ledger."""
+    _proj_base(require_project_slug(project))
+    aid, ep, group = (_resolve_task_scope(project, body) if body.get("node") or body.get("role")
+                      else (ORCHESTRATOR_AGENT, "", ""))
+    lead = aid in (ORCHESTRATOR_AGENT, REVISER_ID)
+    role = ORCHESTRATOR_AGENT if lead else aid
+    context = {"project": project, "agent": role, "message": f"{ep} {group}", "loaded_roles": [] if lead else [role]}
+    context["_studio_skills"] = _studio_skill_scope(context, [role])
+    text = build_role_prompt(role, project, run=context, supplement=not lead, external=True)
+    if lead:
+        text += pending_revisions_note(project)
+    return text
+
+
+async def api_task_context(run_id: str, body: dict):
+    """Resolve a later workflow step inside the running creator, without creating a task."""
+    run = RUNS.get(run_id)
+    if not run or run.get("execution_mode") != "single" or run.get("status") != "running":
+        raise ServiceError(409, "需要正在运行的项目主创会话")
+    project = run["project"]
+    aid, ep, group = _resolve_task_scope(project, body)
+    if aid in (ORCHESTRATOR_AGENT, REVISER_ID):
+        # The creator replaces these two personas, including legacy p0-init.
+        return {"role": ORCHESTRATOR_AGENT, "text": studio.context_instruction() +
+                (_revision_role_suffix() if aid == REVISER_ID else "按当前主创规则和项目工作流核对输入、版本和已有交付，不恢复旧派单。")}
     # Do not overwrite run history, in-progress reports or the primary task role.
     context = {"id": run_id, "agent": ORCHESTRATOR_AGENT, "agent_name": "主创", "task_role": aid,
                "project": project, "message": f"{ep} {group}", "created": run["created"], "execution_mode": "single"}
@@ -4286,7 +4309,7 @@ def _role_material(aid, revision):
 
 
 def build_role_prompt(agent_id: str, project: str,
-                      target: dict | None = None, *, run: dict | None = None, supplement=False) -> str:
+                      target: dict | None = None, *, run: dict | None = None, supplement=False, external=False) -> str:
     if agent_id == REVISER_ID:
         agent_id, target = ORCHESTRATOR_AGENT, target or {}
     lead = agent_id == ORCHESTRATOR_AGENT
@@ -4665,7 +4688,7 @@ def build_role_prompt(agent_id: str, project: str,
             p += agent_contract_section(aid)
     p += agent_tools_prompt_section(studio.IDENTITY)   # 自研工具与提交(取代原「Issue 反馈」一节;条件式写法)
     p += nsfw_prompt_section(project)     # NSFW 模式(仅开关开启时注入,条件式)
-    if not is_dispatcher_agent(agent_id):
+    if not external and not is_dispatcher_agent(agent_id):
         p += full_auto_prompt_section(project)   # 全自动模式(仅该项目开启时注入;调度型 Agent 的版本在调度权一节之后)
     p += id_scheme.prompt_section(load_project_settings(project)["numbering"]["step"])   # 编号制(仅预留插入位制项目注入)
     if WHITEBOX_REEL_AGENT in roles:
@@ -4881,9 +4904,10 @@ def build_role_prompt(agent_id: str, project: str,
         p += group_overrides_prompt(project)
     if VIDEO_AGENT_ID in roles:
         p += group_overrides_prompt(project, for_video_agent=True)
-    p += agent_skill_prompt(agent_id, project, scoped=scoped, active=psk)
+    p += agent_skill_prompt(agent_id, project, scoped=scoped, active=psk, external=external)
+    context_help = studio.context_instruction(project if external else "")
     if supplement:
-        return p + studio.context_instruction()
+        return p + context_help
     if brief:
         p += f"""
 
@@ -4924,7 +4948,8 @@ def build_role_prompt(agent_id: str, project: str,
     if lead:
         p += project_types.orchestrator_section(ps["project"], proj_rel, [a["id"] for a in list_agents()], single=True)
         p += episode_order_prompt_section(project)
-        p += full_auto_prompt_section(project, dispatcher=True)
+        if not external:
+            p += full_auto_prompt_section(project, dispatcher=True)
         for plugin in active_plugins():
             p += f"\n插件 {plugin['name']} 的工作流与规范在 {plugin_prompt_path(plugin)}，沿用其产物命名空间。"
     from modules import script_keypoints as kp
@@ -4932,7 +4957,7 @@ def build_role_prompt(agent_id: str, project: str,
     workflow = project_types.TYPES[project_types.normalize(ps["project"].get("type"))]["workflow"]
     current_skill = psk or {}
     p += "\n\n" + studio.guidance(project, agent_id, workflow, (current_skill.get("path") or "无") if psk else "切换到提示词节点时按有效设置加载",
-                                  "开启" if whitebox_selfcheck_setting() else "关闭")
+                                  "开启" if whitebox_selfcheck_setting() else "关闭", external=external)
     if lead and target is not None:
         p += _revision_role_suffix()
     elif lead and run.get("source") not in ("revision", "watchdog", "settings") and (
@@ -4947,7 +4972,7 @@ def build_role_prompt(agent_id: str, project: str,
         missing = "、".join(f"{aid}（插件 {plugin}）" if plugin else aid
                            for aid, plugin in run["missing_roles"].items())
         p += f"\n以下专业未安装或未启用：{missing}。暂停对应节点并告知用户，不得替代执行、启用插件或跳过依赖。"
-    p += studio.context_instruction()
+    p += context_help
     return p
 
 
@@ -15811,6 +15836,9 @@ def _preview_workflow(project: str):
     missing = _missing_roles(roles.values())
     active_ids = {r["id"] for r in list(RUNS.values()) if r.get("project") == base.name
                   and r.get("status") in ("queued", "running")}
+    session = harness.current(RUNTIME_DIR, base)
+    if session and session["status"] == "running":
+        active_ids.add(session["id"])
     by_id = {n["id"]: n for n in raw if n.get("id")}
     state_of = dagcheck.state_index(raw)
     # 耗时口径:运行记录归集(含重跑/返工/出错结束)优先;归集不到再退 meta.json → 会话日志
@@ -20136,10 +20164,36 @@ async def api_studio_archives(project: str):
     return await asyncio.to_thread(index)
 
 
-async def api_studio_tasks(project: str):
+async def api_studio_handoff(project: str, lang: str):
+    """Snapshot only. Never dispatch a turn, change automation or export credentials."""
+    base = _proj_base(require_project_slug(project))
+    path = base / "runs" / "dag.json"
+    nodes = await asyncio.to_thread(_dag_load_nodes, path)
+    frontier = dagcheck.frontier(nodes, episode_parallel_setting()) if nodes else None
+    workflow = project_types.TYPES[project_type_of(project)]
+    files = ", ".join(filter(None, (workflow["workflow"], workflow["doc"])))
+    rid = uuid.uuid4().hex[:12]
+    env = {"VIDEOAGENTS_PROJECT": project, "VIDEOAGENTS_PROJECT_ROOT": project_prompt_path(project),
+           "VIDEOAGENTS_RUN_ID": rid, "VIDEOAGENTS_EXTERNAL": "1",
+           "VIDEOAGENTS_TASK_DIR": str(RUNTIME_DIR / "external" / project / rid),
+           "VIDEOAGENTS_MEDIA_CONCURRENCY": str(agent_concurrency()),
+           "VIDEOAGENTS_AGENT": studio.IDENTITY, "VIDEOAGENTS_EXECUTION_MODE": "single",
+           "VIDEOAGENTS_DATA_DIR": str(DATA_DIR), "VIDEOAGENTS_RUNTIME_DIR": str(RUNTIME_DIR),
+           "VIDEOAGENTS_PYTHON": sys.executable, "VIDEOAGENTS_API_URL": f"http://127.0.0.1:{PORT}"}
+    counts = (await api_studio_tasks(project, include_external=False))["counts"]
+    busy = bool(counts["running"] or counts["queued"]) or any(
+        r.get("project") == project and r.get("status") in ("queued", "running") for r in RUNS.values())
+    automatic = bool(STATE.get("watchdog", {}).get(project)) or full_auto_enabled(project)
+    session = harness.current(RUNTIME_DIR, base)
+    return {"project": project, "path": env["VIDEOAGENTS_PROJECT_ROOT"], "busy": busy, "automatic": automatic,
+            "external_id": session["id"] if session and session["status"] == "running" else None,
+            "prompt": studio.handoff_prompt(project, files, ROOT, env, frontier, path.exists(), lang == "zh")}
+
+
+async def api_studio_tasks(project: str, *, include_external=True):
     """Project-only media and background jobs. Top-level turns travel via runs/SSE."""
     project = require_project_slug(project)
-    _proj_base(project)
+    base = _proj_base(project)
     registries = {
         "sketch": SKETCHGEN_JOBS, "plate": PLATE_UPSCALE_JOBS, "world": WORLD_JOBS,
         "pano": PANO_JOBS, "board": BOARD_SKETCH_JOBS, "animatic": BOARD_ANIMATIC_JOBS,
@@ -20154,6 +20208,8 @@ async def api_studio_tasks(project: str):
     recent = sorted(ended, key=lambda x: x.get("ended") or 0, reverse=True)[:10]
 
     def collect():
+        if include_external and (session := harness.current(RUNTIME_DIR, base)):
+            rows.extend(studio.media_rows(RUNTIME_DIR / "external" / project / session["id"], session))
         for run in active + recent:
             rows.extend(studio.media_rows(RUNTIME_DIR / "studio-tasks" / run["id"], run))
         return studio.summarize(rows)

@@ -61,8 +61,29 @@
 #archive-open[hidden]{display:none}
 #archive{width:min(700px,88vw);padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--text)}
 #archive::backdrop{background:#0008}
+#handoff{margin:auto;width:min(680px,94vw);padding:20px;border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--text);box-shadow:var(--va-pop)}
+#handoff::backdrop{background:#000b}
+#handoff-title{font-size:16px;overflow-wrap:anywhere}
+#handoff-help,#handoff-warning:not(:empty){margin-top:8px;font-size:13px;color:var(--dim)}
+#handoff-warning:not(:empty){color:var(--yellow)}
+#handoff-prompt{display:block;width:100%;height:min(44vh,420px);resize:vertical;margin-block:14px;padding:12px;font:13px/1.65 var(--va-mono,monospace);color:var(--text)}
+.handoff-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#handoff-status{margin-inline-end:auto;color:var(--dim);font-size:12px}
 .archive-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #archive-role{display:block;width:100%;margin-top:12px}
 #archive-log{height:52vh;overflow:auto;margin-block:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
 #archive-log article{padding-block:10px;border-bottom:1px solid var(--border)}
 #archive-log small{display:block;color:var(--dim);margin-bottom:6px}
+#external-progress{margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--panel2);font-size:12px;overflow-wrap:anywhere}
+#external-progress .studio-line{margin:0 0 8px;color:var(--text)}
+#external-progress[data-status=running] small{color:var(--va-blue-hi)}
+#external-progress[data-status=done] small{color:var(--green)}
+#external-progress[data-status=error] small,#external-progress[data-status=stale] small{color:var(--yellow)}
+.ext-step,.ext-output a{display:flex;align-items:center;gap:8px}
+.ext-step time{flex:none;margin-inline-start:auto;font-size:11px;color:var(--dim)}
+#external-progress p{margin-top:5px}
+.ext-output{margin-top:9px;padding-top:7px;border-top:1px solid var(--border);color:var(--dim);max-height:190px;overflow:auto}
+.ext-output a{color:var(--text);text-decoration:none;margin-top:6px}
+.ext-output a:hover{color:var(--va-blue-hi)}
+.ext-output a span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;direction:rtl;text-align:left;unicode-bidi:plaintext}
+.ext-output img{width:48px;height:36px;border-radius:4px;object-fit:cover}

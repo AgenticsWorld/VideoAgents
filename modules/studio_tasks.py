@@ -9,6 +9,7 @@ import functools
 import json
 import os
 from pathlib import Path
+import threading
 import time
 import uuid
 
@@ -50,6 +51,31 @@ def _slot(directory):
         time.sleep(0.15)
 
 
+@contextmanager
+def _external_heartbeat(directory):
+    """Keep the external session visible while a synchronous provider call blocks."""
+    if os.environ.get("VIDEOAGENTS_EXTERNAL") != "1":
+        yield
+        return
+    stopped = threading.Event()
+
+    def pulse():
+        while not stopped.wait(60):
+            try:
+                os.utime(directory, None)
+            except OSError:
+                return
+
+    try:
+        threading.Thread(target=pulse, daemon=True).start()
+    except RuntimeError:
+        pass  # Progress reporting must never prevent a media call.
+    try:
+        yield
+    finally:
+        stopped.set()
+
+
 def track(kind):
     def decorate(fn):
         @functools.wraps(fn)
@@ -64,7 +90,7 @@ def track(kind):
             data = dict(id=uid, kind=kind, label=name, status="queued", started=time.time())
             _write(path, data)
             try:
-                with _slot(path.parent):
+                with _slot(path.parent), _external_heartbeat(path.parent):
                     data.update(status="running", started=time.time())
                     _write(path, data)
                     result = fn(*args, **kw)

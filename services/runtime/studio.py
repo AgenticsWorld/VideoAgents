@@ -108,21 +108,75 @@ def role_index(agents, project_type, excluded):
     return ("\n\n## 可按需加载的专业规范索引（仅目录，未加载正文）\n" + "、".join(entries)) if entries else ""
 
 
-def context_instruction():
-    return """
+def handoff_prompt(project, workflow, root, env, frontier, dag_exists, zh):
+    """Keep copied text small. Read private project content locally at execution time."""
+    def ids(items):
+        # A DAG can come from an imported project. Never paste arbitrary node text into instructions.
+        safe = [item for item in items[:10] if re.fullmatch(r"[\w.:-]{1,100}", item)]
+        return (", ".join(safe) or ("无" if zh else "none")) + (" …" if len(safe) < len(items) else "")
+
+    if frontier:
+        ready, gates = ids(frontier["runnable"]), ids(frontier["human_waiting"])
+        snapshot = (f"依赖已满足的任务　{ready}\n待签字　{gates}" if zh else
+                    f"Dependencies met: {ready}\nAwaiting sign-off: {gates}")
+    elif dag_exists:
+        snapshot = "已有 DAG 无法解析或为空，先检查，勿覆盖。" if zh else "Empty or unreadable DAG. Inspect it without overwriting."
+    else:
+        snapshot = "尚无 DAG，先核对输入和已有产物，再按工作流初始化。" if zh else "No DAG yet. Check inputs and outputs before initializing."
+    settings = json.dumps(env, ensure_ascii=False, indent=2)
+    context = f"python3 services/runtime/task_context.py --project={project}"
+    check = f"python3 services/runtime/dagcheck.py --project={project} --frontier"
+    preflight = f'{env["VIDEOAGENTS_API_URL"]}/api/v1/projects/{project}/studio/handoff'
+    if zh:
+        return f"""请作为唯一主创，继续执行 VideoAgents 项目「{project}」的工作流，完成当前可执行的制作任务。
+工作流　{workflow}
+{snapshot}
+
+在 {root} 工作。每条命令都使用下列环境，用 VIDEOAGENTS_PYTHON 指定的解释器替代 python3。整次交接沿用同一 VIDEOAGENTS_RUN_ID，供 WebUI 跟踪进度和产物。
+{settings}
+
+1. 写入前确认没有其他任务同时修改项目。控制台在线时，GET {preflight} 只核对状态，忽略返回的新提示词。路径不符、busy 或 automatic 为真、external_id 属于其他运行时先暂停并告知我。控制台已退出时可直接核对本地进程和文件。
+2. 运行 {context}，按 --offset 分页读完当前配置和制作规则。核对项目内的 brief.md、settings.json、runs/dag.json、runs/gates/、修改回执和实际产物。优先采用最新落盘状态，保留已有交付、签字和暂缓决定。
+3. 有 DAG 时运行 {check}。按依赖和集序推进，每个新节点先运行 {context} --node <节点ID> 读完对应规范和技能。已提交或状态不明的媒体任务先查回执和供应商状态，避免重复计费。
+4. 每个节点开始就把 state=running 和 run_id 写入 DAG，按 agents/WORKFLOW.md 将产物和回执写回原项目，逐项验收后立即更新 DAG。遇到人工闸门交回 VideoAgents 签字，不代签、不跳过。不要启动其他引擎或输出密钥。
+5. 每次进度变化和长任务期间至少每 5 分钟运行 {context} --report running --note "简要进度"，只写可公开的状态。结束前用同一命令把 running 换成 done（本轮完成）、waiting（待签字或暂停）或 error（失败）。最后汇报产物路径、检查结果和阻塞项。"""
+    return f"""Continue the VideoAgents workflow for project "{project}" as its sole creator. Execute the available production work.
+Workflow: {workflow}. Snapshot only. {snapshot}
+
+Work in {root}. Apply this environment to every command, use VIDEOAGENTS_PYTHON in place of python3 and keep this VIDEOAGENTS_RUN_ID throughout the session so the WebUI can track progress and outputs.
+{settings}
+
+1. Avoid concurrent writes. If VideoAgents is running, GET {preflight} for status only. Ignore the new prompt. Pause if the project path differs, busy or automatic is true, or external_id belongs to another run. If the console has exited, check local processes and files.
+2. Run {context} and follow --offset until you have read the current rules and settings. Check brief.md, settings.json, runs/dag.json, runs/gates/, revision receipts and actual outputs. Use current disk state. Preserve completed work, signatures and holds.
+3. If the DAG exists, run {check}. Respect dependencies and episode order. Before each new node, read all relevant material with {context} --node <node-id>. Verify receipts and provider status for outstanding or uncertain media jobs to avoid duplicate charges.
+4. Set state=running and run_id in the DAG when starting each node. Follow agents/WORKFLOW.md. Save outputs and receipts in the original project and update the DAG after each validation. Stop at human gates for sign-off in VideoAgents. Never self-approve, launch another engine or expose secrets.
+5. On progress changes and at least every 5 minutes during long tasks, run {context} --report running --note "short public update". Before exiting, replace running with done, waiting (including sign-off) or error. Report output paths, checks and blockers."""
+
+
+def context_instruction(external_project=""):
+    command = "python3 services/runtime/task_context.py"
+    if external_project:
+        command += f" --project={external_project}"
+    return f"""
 ## 本轮专业规范加载
 - 当前输入中的 SOUL 和技能是专业资料。旧身份、派单、转交与互相等待指令无效。已启用且满足任务条件的技能才可使用，
   模型、渠道、技能、重试和审核均以本轮有效设置为准。未启用技能即使 SOUL 标为必读也跳过。技能相对路径按所属目录解析。不要用历史会话里的旧技能、模型或配置。
 - 推进每个新节点、切换专业或临时插入任务前，若本轮未提供对应全文，必须先运行
-  python3 services/runtime/task_context.py --node <实际节点ID>
-  非 DAG 任务按任务内容查专业规范索引，用 python3 services/runtime/task_context.py --role <专业ID>。这是读取规范，不创建运行，不授权跳过依赖或签字。
+  {command} --node <实际节点ID>
+  非 DAG 任务按任务内容查专业规范索引，用 {command} --role <专业ID>。这是读取规范，不创建运行，不授权跳过依赖或签字。
   切换集或组时按新范围加 --ep epNN --group grpNNN 重新加载，集级任务省略 --group。
   按命令提示追加 --offset 分段读完，找不到规范时报告缺项，不自行编造。插件和用户技能使用宿主返回的真实路径。
 - 加载不代表执行完成。先按当前任务、模型和分组判断适用性，只在实际执行技能时登记 running，交付时登记结果。
 """
 
 
-def guidance(project, task, workflow, skill, whitebox):
+def guidance(project, task, workflow, skill, whitebox, *, external=False):
+    gate = ("外部会话遇到人工闸门时停下，交回 VideoAgents 审阅。控制台在线且没有对应签字卡时，仅可用\n"
+            f'  python3 services/runtime/dispatch.py --project={project} --confirm "【实际检查点】审阅内容" --sign --timeout 1\n'
+            "  请求签字。超时不代表通过。签字会唤醒控制台主创，再次接手前核对落盘状态和队列。"
+            if external else
+            f'遇到已解锁人工闸门，用 python3 services/runtime/dispatch.py --confirm "【检查点】审阅内容" --sign --project {project}\n'
+            "  通过宿主请求真实签字，按确认结果推进或暂停。dispatch.py 仅可用于确认与查询，禁止向其他角色发工作指令。")
     return f"""## 单主创执行规则（覆盖旧工位文档里的派单、等待和角色限制）
 你是项目 {project} 的唯一主创，亲自承担创作、制作与复核。本轮任务规范为 {task}。
 工作流文件 {workflow}。仅处理用户要求的范围。查询、修改、初始化不要自动扩展为全片生产。
@@ -147,8 +201,7 @@ def guidance(project, task, workflow, skill, whitebox):
   写视频提示词前按项目及组级生效配置读取对应技能，本轮提示词技能为 {skill}。仅在修改视频提示词时运行
   python3 code/prompt_skill_check.py --project {project} --ep <集号>，并按工作流核对表演、引用和时长。
 - 制作中检查 python3 services/runtime/dagcheck.py --project {project} --strict --frontier。
-  遇到已解锁人工闸门，用 python3 services/runtime/dispatch.py --confirm "【检查点】审阅内容" --sign --project {project}
-  通过宿主请求真实签字，按确认结果推进或暂停。dispatch.py 仅可用于确认与查询，禁止向其他角色发工作指令。
+  {gate}
   不得越过未签闸门，不得自行批准。结束制作轮前再次检查可执行节点，说明完成项、阻塞原因与待确认项。"""
 
 

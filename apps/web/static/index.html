@@ -318,6 +318,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="/static/va-theme.css?v=20261211b">
 <link rel="stylesheet" href="/static/studio.css">
+<script src="/static/harness-live.js"></script>
 <script src="/static/studio.js"></script>
 </head>
 <body>
@@ -339,6 +340,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
     <option value="grok">grok</option>
     <option value="antigravity">antigravity</option>
     <option value="deepagents">agentics</option>
+    <option value="external" data-no-i18n>other</option>
   </select>
   <label style="color:var(--dim);font-size:12px">语言模型</label>
   <select id="model"></select>
@@ -455,6 +457,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
       <button id="btn-watchdog" title="自动运行开关:开启后流水线空闲时自动发送状态检查消息">🤖 …</button>
     </div>
     <div id="task-scroll">
+      <section id="external-progress" data-no-i18n hidden></section>
       <div id="parallel-jobs"></div>
       <div class="studio-line"><b>主创队列</b><small id="turn-count"></small></div>
       <div id="runs"></div>
@@ -466,6 +469,18 @@ a.hdr-icon:hover{border-color:var(--accent)}
     <div id="resources"><div class="empty">读取中…</div></div>
   </div>
 </main>
+<dialog id="handoff" data-no-i18n aria-labelledby="handoff-title" aria-describedby="handoff-help">
+  <h3 id="handoff-title"></h3>
+  <p id="handoff-help"></p>
+  <p id="handoff-warning"></p>
+  <textarea id="handoff-prompt" readonly spellcheck="false" aria-labelledby="handoff-title"></textarea>
+  <div class="handoff-actions">
+    <span id="handoff-status" role="status"></span>
+    <button id="handoff-refresh"></button>
+    <button id="handoff-close"></button>
+    <button id="handoff-copy" class="primary" disabled></button>
+  </div>
+</dialog>
 <div id="eng-modal" class="modal">
   <div class="box">
     <h3 id="eng-title"></h3>
@@ -1480,7 +1495,9 @@ async function loadAgyModelOptions(refresh=false){
     MODEL_OPTIONS.antigravity=[[SMART,'智能分配'],...AGY_STATIC,['','默认(CLI配置)'],['__custom','自定义…']];
   }
 }
+let consoleEngine=$('#engine').value;
 async function populateModels(engine,selected=null){
+  consoleEngine=engine;
   if(engine==='codex')await loadCodexModelOptions();
   if(engine==='kimi')await loadKimiModelOptions();
   if(engine==='pi')await loadPiModelOptions();
@@ -1585,6 +1602,8 @@ async function initProjects(selected){
   setProject((selected&&list.includes(selected))?selected:list[0]);
 }
 function setProject(name){
+  if($('#handoff').open&&name!==curProj())$('#handoff').close();
+  if(name!==curProj())$('#external-progress').hidden=true;
   $('#project').value=name;
   $('#proj-btn-name').textContent=name;Studio.syncApprovals();
 }
@@ -1652,7 +1671,7 @@ function afterProjectSwitch(){
   Studio.loadArchives();
   initWatchdog();   // 自动运行逐项目独立:切项目刷新 🤖 开关状态
   $('#studio-progress').replaceChildren();$('#project-overview').replaceChildren();$('#stage-row').replaceChildren();
-  $('#task-tier').value='';taskContext=null;renderRuns();Studio.refresh();
+  $('#task-tier').value='';taskContext=null;renderRuns();Studio.refresh();Studio.refreshExternal();
   if(CURRENT)selectCreator();   // 各项目对话独立:切项目重载当前 Agent 的对话
 }
 
@@ -3766,12 +3785,17 @@ async function diagBody(id){
   if(!DIAG_BODY.has(id)){const d=await api(`/api/v1/issue-feedback/${encodeURIComponent(id)}/body`);DIAG_BODY.set(id,d.body||'')}
   return DIAG_BODY.get(id);
 }
-async function diagCopy(text){
+async function copyText(text,field){
   try{await navigator.clipboard.writeText(text);return true}
   catch(e){   // 非安全上下文(局域网 http)或失去用户手势:退回选区复制
-    const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;left:-9999px;top:0';
-    document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}
-    ta.remove();return ok;
+    const ta=field||document.createElement('textarea');
+    if(!field){
+      ta.value=text;ta.style.cssText='position:fixed;left:-9999px;top:0';
+      document.body.appendChild(ta);
+    }
+    try{ta.focus();ta.select();return document.execCommand('copy')}
+    catch(_){return false}
+    finally{if(!field)ta.remove()}
   }
 }
 function diagFinding(f){
@@ -3804,7 +3828,7 @@ function diagIssueRow(r){
   if(b)b.onclick=async()=>{
     if(r.clipboard&&r.manual_url){
       let ok=false;
-      try{ok=await diagCopy(await diagBody(r.id))}catch(e){}
+      try{ok=await copyText(await diagBody(r.id))}catch(e){}
       if(ok)say(t('正文已复制到剪贴板,在打开的页面里粘贴到正文框后提交'));
       else{say(t('复制失败:请从下面的正文手动复制,粘贴到打开的页面里'),true);showBody()}
     }
@@ -4716,6 +4740,11 @@ function liveBox(runId){
   try{(await pApprovals).forEach(showConfirm)}catch(e){}
 
   $('#engine').onchange=async()=>{
+    // 一次性交接，不切换引擎、保存偏好或触发 CLI 检测。
+    if($('#engine').value==='external'){
+      $('#engine').value=consoleEngine;
+      return Studio.openHandoff();
+    }
     await populateModels($('#engine').value);savePrefs();   // 非 deepagents 复位到首项「智能分配」
     checkEngineCli($('#engine').value);   // 先于下面的配置同步:同步失败(如浏览器版未登录 Agentics 时保存配置 401)也照常引导安装 / 登录
     if($('#engine').value==='deepagents')syncDaProvider();

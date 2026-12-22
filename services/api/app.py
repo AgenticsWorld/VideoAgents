@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from services.runtime import codevideo_api, core, feishu, media_push, netcheck, wechat, whatsapp
+from services.runtime import codevideo_api, core, feishu, harness, media_push, netcheck, wechat, whatsapp
 
 from . import __version__
 from .runtime_bridge import install_runtime_store
@@ -906,6 +906,18 @@ async def history(project: str, agent: str, limit: int = 200, offset: int = 0) -
 @api.get("/projects/{project}/studio/archives", tags=["runs"])
 async def studio_archives(project: str) -> list[dict[str, Any]]:
     return await core.api_studio_archives(project)
+
+
+@api.get("/projects/{project}/studio/handoff", tags=["runs"])
+async def studio_handoff(project: str, lang: str = "zh") -> JSONResponse:
+    return JSONResponse(await core.api_studio_handoff(project, lang), headers={"Cache-Control": "no-store"})
+
+
+@api.get("/projects/{project}/studio/external", tags=["runs"])
+async def external_progress(project: str) -> JSONResponse:
+    base = core._proj_base(core.require_project_slug(project))
+    snapshot = await asyncio.to_thread(harness.snapshot, core.RUNTIME_DIR, base)
+    return JSONResponse(snapshot, headers={"Cache-Control": "no-store"})
 
 
 @api.get("/projects/{project}/studio/tasks", tags=["runs"])

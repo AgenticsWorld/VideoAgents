@@ -1,6 +1,7 @@
 // Project navigation and media telemetry. The chat/run stream remains the owner of turn state.
 const Studio = (() => {
   const chat = '00-orchestration/workflow-orchestrator';
+  let pollExternal, externalActive=false;
   let snapshot = null, polling = '', timer, filter = 'all';
   const zh = (cn,en) => I18N.lang === 'zh' ? cn : en;
   const pages = {
@@ -91,7 +92,7 @@ const Studio = (() => {
       if(polling===project){
         polling='';tasks();
         const busy=snapshot?.tasks?.some(active)||Object.values(RUNS).some(r=>r.project===project&&active(r));
-        timer=setTimeout(refresh,document.hidden?30000:busy?2500:9000);
+        timer=setTimeout(refresh,document.hidden?30000:busy||externalActive?2500:9000);
       }
     }
   }
@@ -143,7 +144,77 @@ const Studio = (() => {
     $('#archive-close').onclick=()=>modal.close();
   }
 
+  function externalProgress(next,prev){
+    const box=$('#external-progress');
+    if(!next){
+      if(!box.hidden)box.querySelector('small').textContent=zh('连接中断，正在重试','Reconnecting…');
+      return;
+    }
+    const s=next.session;
+    externalActive=s?.status==='running';
+    const transition=s?.status!==prev?.session?.status||s?.id!==prev?.session?.id;
+    if(transition||prev&&next.dag!==prev.dag)loadStageRow();
+    if(transition)refresh();
+    box.hidden=!s;
+    if(!s){box.replaceChildren();return}
+    const labels={running:['执行中','Active'],waiting:['已暂停','Paused'],error:['失败','Failed'],
+      done:['本轮完成','Finished'],stale:['长时间未更新','No recent update']};
+    const heading=zh(...labels[s.status]);
+    if(box.querySelector('small')?.textContent===heading&&JSON.stringify(next)===JSON.stringify(prev))return;
+    const project=encodeURIComponent(curProj());
+    const links=next.files.map(f=>{
+      const url='/api/v1/projects/'+project+'/artifacts/'+f.path.split('/').map(encodeURIComponent).join('/')+'?v='+f.version;
+      const thumb=/\.(png|jpe?g|webp|gif)$/i.test(f.path)?`<img loading="lazy" alt="" src="${esc(url)}">`:'';
+      return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(f.path)}">${thumb}<span dir="auto">${esc(f.path)}</span> ↗</a>`;
+    }).join('');
+    box.dataset.status=s.status;
+    box.innerHTML=`<div class="studio-line"><b>other</b><small>${heading}</small></div>
+      <div class="ext-step"><a href="/preview/workflow?project=${project}">${esc(s.node||zh('项目工作流','Workflow'))}</a>
+      <time>${new Date(s.updated*1000).toLocaleTimeString()}</time></div>
+      ${s.note?`<p>${esc(s.note)}</p>`:''}
+      ${links?`<div class="ext-output">${zh('最新产物','Latest outputs')}${links}</div>`:''}`;
+  }
+
+  let handoffRequest=0;
+  async function openHandoff(){
+    const project=curProj(),seq=++handoffRequest,dialog=$('#handoff'),prompt=$('#handoff-prompt');
+    const status=$('#handoff-status'),warning=$('#handoff-warning'),copy=$('#handoff-copy');
+    const current=()=>seq===handoffRequest&&dialog.open&&project===curProj();
+    $('#handoff-title').textContent='other · '+project;
+    $('#handoff-help').textContent=zh(
+      '将提示词粘贴到能访问项目目录的 Codex 或 Claude Code 中。接手后，右栏会自动显示进度和最新产物。控制台保留当前引擎和模型。',
+      'Paste this prompt into Codex, Claude Code or another tool with access to the paths below. Watch progress and outputs on the right. Your console engine and model stay unchanged.');
+    const close=$('#handoff-close'),refresh=$('#handoff-refresh');
+    close.textContent=zh('关闭','Close');close.onclick=()=>dialog.close();
+    refresh.textContent=zh('刷新','Refresh');refresh.onclick=openHandoff;
+    copy.textContent=zh('复制提示词','Copy prompt');copy.disabled=true;
+    prompt.value='';warning.textContent='';status.textContent=zh('读取中…','Loading…');
+    if(!dialog.open)dialog.showModal();
+    try{
+      const data=await api('/api/v1/projects/'+encodeURIComponent(project)+'/studio/handoff?lang='+encodeURIComponent(I18N.lang));
+      if(!current())return;
+      if(data.project!==project||!data.prompt)throw new Error(zh('项目已变化，请刷新','Project changed. Refresh to try again.'));
+      warning.textContent=[
+        data.external_id&&zh('已有外部会话正在执行，请勿重复接手。','An external session is active. Avoid starting a second one.'),
+        data.busy&&zh('请等控制台任务结束后再接手，避免重复生成。','Wait for console tasks to finish to avoid duplicate work.'),
+        data.automatic&&zh('接手前请关闭本项目的自动运行和全自动模式。','Disable auto-run and full automation before resuming.')
+      ].filter(Boolean).join(' ');
+      prompt.value=data.prompt;prompt.scrollTop=0;status.textContent='';copy.disabled=false;
+      copy.onclick=async()=>{
+        const ok=await copyText(prompt.value,prompt);
+        if(!current())return;
+        status.textContent=ok?zh('已复制','Copied'):zh('已全选，请手动复制','Text selected. Copy manually.');
+      };
+    }catch(e){
+      if(!current())return;
+      warning.textContent=e.message.startsWith('Project not found')
+        ?zh('请先创建或选择一个已有项目。','Create or select an existing project first.'):e.message;
+      status.textContent=zh('读取失败','Unable to load');
+    }
+  }
+
   function start(){
+    pollExternal=HarnessLive.watch(externalProgress);
     $('#parallel-jobs').onclick=e=>{
       const btn=e.target.closest('[data-state]');if(!btn)return;
       filter=filter===btn.dataset.state?'all':btn.dataset.state;tasks();
@@ -156,5 +227,5 @@ const Studio = (() => {
       el.hidden=!!el.dataset.project&&el.dataset.project!==curProj();
     }
   }
-  return {chat,overview,start,refresh,loadArchives,zh,active,syncApprovals};
+  return {chat,overview,start,refresh,refreshExternal:()=>pollExternal?.(),loadArchives,openHandoff,zh,active,syncApprovals};
 })();
