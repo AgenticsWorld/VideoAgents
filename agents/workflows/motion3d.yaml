@@ -1,0 +1,85 @@
+# 3D Motion 仅复用 codevideo 的 Three.js、时间轴、混音与逐帧渲染工具。
+# 所有成员先读 agents/workflows/motion3d.md。一个项目一部片 ep01，按同一份 runs/dag.json 跟踪。
+# 按工作流 §11 跳过主 DAG，保留 p0-init。工单写明 phase 和下述文件的直改授权。
+# mt3-shot 以组展开，gt1/2/3 各只实例化一次，禁止跳过风格选择，宿主签字回执只读。
+version: 1
+project_type: 3d-motion
+main_dag_on_start:
+  skip: [p0-bible-init, p0-scan, p0-parse, p0-parse-*, p0-merge, g0,
+         p1-*, p2-*, p3-*, p4-*, p5-*, p6-*, p7-*, p8-*, p9-*, p10-*, p11-*,
+         g1, g2, g3, g4, g5, g6s, g6w, g6, g7p, g7, g8, g9p, g9, g10]
+defaults:
+  eval_threshold: 80
+  max_retries: 3
+  on_fail: escalate_human
+  run_record: [result.json, eval.json, meta.json]
+  gate_auto: [open_blocker_major_defects_zero_or_waived, due_gate_defects_closed,
+              qa_hold_requires_waiver, human_checks_executed_or_waived]
+phases:
+  - id: mt0
+    name: 简报与素材
+    tasks:
+      - id: mt0-ingest
+        agent: 19-motion3d/director
+        outputs: [motion3d/ASSETS.md, motion3d/DECISIONS.md]
+        validation: {auto: [host_toolchain_verified, webgl_available, sources_logged], rubric: extraction_v1}
+  - id: mt1
+    name: 故事板
+    tasks:
+      - id: mt1-plan
+        agent: 19-motion3d/director
+        depends_on: [mt0-ingest]
+        outputs: [motion3d/STORYBOARD.md, codevideo/timeline.json, directing/ep01/shot_list.json, directing/ep01/storyboard.json]
+        validation: {auto: [timeline_valid, one_shot_per_group, directing_synced], rubric: creative_v1}
+      - {id: gt1, gate: true, human: true, checkpoint: MTH1-故事板确认, depends_on: [mt1-plan]}
+  - id: mt2
+    name: 风格选择
+    tasks:
+      - id: mt2-looks
+        agent: 19-motion3d/animator
+        depends_on: [gt1]
+        outputs: [motion3d/STYLES.md, motion3d/recommendation.json, "motion3d/styles/*.png", codevideo/index.html]
+        validation: {auto: [nine_style_frames, no_external_requests], rubric: visual_plan_v1}
+      - {id: gt2, gate: true, human: true, checkpoint: MTH2-选择风格方向, depends_on: [mt2-looks]}
+  - id: mt3
+    name: 逐镜动画
+    tasks:
+      - id: mt3-engine
+        agent: 19-motion3d/animator
+        depends_on: [gt2]
+        outputs: [codevideo/index.html, codevideo/tokens.js, codevideo/main.js]
+        validation: {auto: [selection_locked, deterministic, page_globals, no_external_requests], rubric: visual_plan_v1}
+      - id: mt3-shot
+        agent: 19-motion3d/animator
+        depends_on: [mt3-engine]
+        for_each: group
+        outputs: ["codevideo/sections/{section}.js", "assets/clips/ep01/{grp}.mp4", "motion3d/shots/{grp}/"]
+        validation: {auto: [clip_frames, three_check_frames], rubric: visual_gen_v1}
+      - id: mt3-sound
+        agent: 19-motion3d/animator
+        depends_on: [mt3-shot]
+        outputs: [codevideo/events.json, codevideo/out/mix.wav, assets/audio/final/ep01.wav]
+        validation: {auto: [clips_fresh_frames_silent, audio_track_present], rubric: creative_v1}
+  - id: mt4
+    name: 合成与审片
+    tasks:
+      - id: mt4-master
+        agent: 19-motion3d/animator
+        depends_on: [mt3-sound]
+        outputs: [edit/ep01/final.mp4, motion3d/review.json, "motion3d/review/round{n}/*.jpg"]
+        validation: {auto: [master_duration, review_frames], rubric: visual_gen_v1}
+      - id: mt4-review
+        agent: 11-qa/motion3d-qa
+        depends_on: [mt4-master]
+        outputs: ["motion3d/review/round{n}/REVIEW.md"]
+        # 1–2 级退回负责节点，重跑受影响的镜头、声音与合成，再派独立复审。总计最多三轮。
+        validation: {auto: [review_round_limit, severity_1_2_closed], rubric: creative_v1}
+  - id: mt5
+    name: 确认与导出
+    tasks:
+      - {id: gt3, gate: true, human: true, checkpoint: MTH3-母版与导出确认, depends_on: [mt4-review]}
+      - id: mt5-export
+        agent: 19-motion3d/animator
+        depends_on: [gt3]
+        outputs: [motion3d/exports/16x9.mp4, motion3d/exports/9x16.mp4]
+        validation: {auto: [both_aspects_h264, safe_areas_checked], rubric: visual_gen_v1}

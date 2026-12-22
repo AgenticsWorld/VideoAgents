@@ -5,7 +5,7 @@ const Studio = (() => {
   let snapshot = null, polling = '', timer, filter = 'all';
   const zh = (cn,en) => I18N.lang === 'zh' ? cn : en;
   const pages = {
-    workflow:['工作流','Workflow'], refs:['参考素材','References'], novel:['原文','Source'],
+    motion3d:['3D Motion','3D Motion'],workflow:['工作流','Workflow'], refs:['参考素材','References'], novel:['原文','Source'],
     characters:['人物','Cast'], scenes:['场景','Scenes'], props:['道具','Props'],
     script:['剧本','Script'], board:['故事板','Board'], storyboard:['分镜与白模','Shots'],
     post:['后期','Post'], videos:['成片','Videos'], code:['动效','Motion'], worldview:['世界观','World']
@@ -15,7 +15,7 @@ const Studio = (() => {
     pano:'全景', dialogue:'对白', offscreen:'画外音', post:'后期', board:'故事板', animatic:'动态样片', copy:'复制项目'};
   const labels = {running:['执行中','Active'],queued:['排队','Queued'],done:['完成','Done'],error:['失败','Failed'],interrupted:['中断','Interrupted']};
   const active = r => ['running','queued'].includes(r.status);
-  const page = id => /^g6s/.test(id)?'board':/^g[67]/.test(id)?'storyboard':/^g5/.test(id)?'script':
+  const page = id => /^gt[123]$/.test(id)?'motion3d':/^g6s/.test(id)?'board':/^g[67]/.test(id)?'storyboard':/^g5/.test(id)?'script':
     /^g[34]/.test(id)?'characters':/^g2/.test(id)?'worldview':/^g9/.test(id)?'post':'workflow';
 
   function overview(data, phases, order) {
@@ -35,6 +35,7 @@ const Studio = (() => {
     const count=order.reduce((n,k)=>n+phases.get(k).n,0);
     const done=order.reduce((n,k)=>n+phases.get(k).done,0);
     const keys=PROJ_TYPE==='film'?['refs','script','characters','scenes','props','storyboard','post','videos']:
+      PROJ_TYPE==='3d-motion'?['refs','motion3d','workflow','videos']:
       ['refs',PROJ_TYPE==='code-video'?'code':'storyboard','post','videos'];
     const gates=waiting.slice(0,3).map(n=>`<a class="studio-gate" href="${link(page(n.id),n.id.match(/ep\d+/)?.[0])}">
       <small>${zh('待确认','Review')} · ${esc(n.id.match(/ep\d+/)?.[0]?.toUpperCase()||name(page(n.id)))}</small>

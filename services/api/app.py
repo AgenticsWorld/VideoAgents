@@ -1290,6 +1290,19 @@ async def stock_translate(body: dict[str, Any]) -> dict[str, Any]:
     return await core.api_stock_translate(body)
 
 
+@api.get("/projects/{project}/motion3d", tags=["artifacts"])
+async def motion3d_preview(project: str) -> dict[str, Any]:
+    from modules import motion3d
+    base = core._proj_base(project)
+    if core.project_type_of(project) != "3d-motion":
+        raise core.ServiceError(400, "Not a 3D Motion project")
+    info = await asyncio.to_thread(motion3d.preview, base)
+    info["gates"] = {c["gate_id"]: c["id"] for c in core.CONFIRMS.values()
+                     if c.get("kind") == "sign" and c.get("answer") is None
+                     and core._approval_project(c) == project and c.get("gate_id") in motion3d.GATES}
+    return info
+
+
 # ---- 动效短片(code-video,2026-10-20;services/runtime/codevideo_api.py)----
 @api.get("/codevideo/packs", tags=["providers"])
 async def codevideo_packs() -> dict[str, Any]:

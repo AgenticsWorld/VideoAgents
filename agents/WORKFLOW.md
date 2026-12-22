@@ -1475,15 +1475,16 @@ plugins/<plugin-name>/
 | 🎙️ 音频配画 | `audio-to-video` | `agents/workflows/audiovideo.yaml` | `15-audio-video/*` + `11-qa/av-sync-qa` | 讲述音频 → `refs/audio/`,文稿 → `refs/text/transcript.txt` |
 | 🧑‍💼 数字人 | `digital-human` | `agents/workflows/digitalhuman.yaml` | `17-digital-human/*` + `11-qa/digital-human-sync-qa` | 人物照片 → `refs/characters/`,人物对应说明 → `brief.md`;声音来源(`project.voice_source`)= 原始录音:音频母带 → `refs/audio/`,文稿可选;= 克隆声音:每个说话人的声音样本 → `refs/voices/`,台词稿(必填)→ `refs/text/transcript.txt`,由 `dh0-voice` 逐句克隆合成母带(`code/dialogue_clone.py`) |
 | ✂️ 混剪 | `mashup` | `agents/workflows/mashup.yaml` | `16-mashup/*` + `11-qa/mashup-qa` | 文稿 → `refs/text/transcript.txt` + `novel/original.txt`,讲述音频(可选)→ `refs/audio/`,素材库 → `settings.json#project.footage_libraries` |
+| 🧊 3D Motion | `3d-motion` | `agents/workflows/motion3d.yaml` | `19-motion3d/*` + `11-qa/motion3d-qa` | 主题或简报，可附 GLB 等素材。在 `/preview/motion3d` 审故事板、选风格、看逐镜与母版并签字。制作协议见 `agents/workflows/motion3d.md`。 |
 | 🖥️ 动效短片 | `code-video` | `agents/workflows/codevideo.yaml` | `18-code-video/*` + `11-qa/code-video-qa` | 主题 / 文稿 → `refs/text/transcript.txt`,内容定位 → `brief.md`,风格(必选)→ `settings.json#project.code_style`,用户素材(logo、照片、字体、录音、音乐,可选)→ `refs/` 各分类 |
 
-1. **来历**:后三种原是 VideoAgents-Plugins 仓库的同名插件,2026-10-20 并入主程序——成员 SOUL 进 `agents/<类别>/`,
+1. **来历**:音频配画、数字人和混剪原是 VideoAgents-Plugins 仓库的同名插件,2026-10-20 并入主程序——成员 SOUL 进 `agents/<类别>/`,
    DAG 与说明文档进 `agents/workflows/`(`<名>.yaml` + `<名>.md`),不再需要安装/启用。同名插件包在「插件」页标为已并入、
    不注册成员,也不能再上传安装。
 2. **立项与排产**:总制片的运行提示词按项目类型注入「项目类型」段(流程权威 DAG、输入约定、专属成员、调度纪律)。
    排产时主流程节点照 `workflow.yaml` 实例化,再并入类型 DAG 的全部节点,并在同一次改动里按其
    `main_dag_on_start.skip` 把不适用的主流程节点置 `skipped`(条件白名单同 §10.3 第 6 条);类型 DAG 的节点 id 前缀
-   (`av`/`ga`、`mx`/`gm`、`dh`、`cv`/`gc`)不与主流程冲突,工作流预览页按前缀归阶段泳道。
+   (`av`/`ga`、`mx`/`gm`、`dh`、`cv`/`gc`、`mt`/`gt`)不与主流程冲突,工作流预览页按前缀归阶段泳道。
 3. **主流程开关按类型强制**:非影视剧项目建项目时宿主强制关闭旁白、对白语音、声画分离、NPC、白模、长镜头、片头片尾,
    过场模式 = 极简且集尾不处理、每集时长 = 根据内容自动——这些开关只服务小说→视频主流程,在类型流程里要么没有对应节点,
    要么与「母带即成片声轨、零重编码」冲突。主流程按项目设置注入的条款只约束主流程节点,与类型 DAG 头部授权冲突时以 DAG 为准。

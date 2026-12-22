@@ -19,7 +19,7 @@ REQUIRED = {
     "vendor/three/three.core.js", "vendor/three/OrbitControls.js", "vendor/three/LICENSE",
     "vendor/three/addons/postprocessing/Pass.js", "vendor/spark/spark.module.js", "vendor/spark/LICENSE",
     "world-viewer.js", "director-world.js", "preview_director.html", "world-view-export.html",
-    "preview_canvas.html", "canvas-entry.js", "preview_code.html", "styles/code/code_styles.json", "styles/code/opuscar98.json",
+    "preview_canvas.html", "canvas-entry.js", "preview_code.html", "preview_motion3d.html", "styles/code/code_styles.json", "styles/code/opuscar98.json",
 }
 
 

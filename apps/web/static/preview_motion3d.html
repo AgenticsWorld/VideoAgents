@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D Motion · VideoAgents</title>
+<script src="/static/i18n/i18n.js"></script>
+<script src="/static/harness-live.js" defer></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,sans-serif}
+header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
+h1,h2,h3{margin:0;font-size:16px}h2{font-size:21px}h3{font-size:15px}
+a{color:var(--text);text-decoration:none}a:hover{color:var(--accent)}
+button,.back{border:1px solid var(--border);padding:6px 12px;border-radius:7px;cursor:pointer;font:inherit}
+button:disabled{opacity:.5;cursor:default}
+#project,small,.empty,p{color:var(--dim)}#project{margin-right:auto}
+main{max-width:1240px;margin:auto;padding:24px}
+nav{gap:7px;margin-bottom:26px}
+nav button{flex:1;white-space:nowrap}
+nav button.pending:after{content:" ●";color:var(--accent)}
+section,details,.empty{margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+section.chosen{border-color:var(--accent)}
+.line{justify-content:space-between}
+summary{cursor:pointer;font-weight:550}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.85 system-ui;max-height:55vh;overflow:auto}
+.frames,.exports{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.exports{grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.samples{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}
+figure{margin:0}figcaption{font:12px var(--va-mono,monospace);color:var(--dim);padding-top:6px}
+img,video,.placeholder{display:block;width:100%;object-fit:contain;border-radius:6px;background:#090909}
+img,.placeholder{aspect-ratio:16/9}img{cursor:zoom-in}
+.placeholder{display:grid;place-content:center;color:var(--dim)}
+audio{width:100%;margin-top:10px}
+video{max-height:55vh;margin-top:12px}
+.action{margin-top:14px;display:flex;justify-content:flex-end;align-items:center;gap:12px}
+dialog{max-width:96vw;max-height:96vh;padding:10px;border:1px solid var(--border);background:var(--panel);color:var(--text)}
+dialog::backdrop{background:#000c}dialog img{height:78vh;width:90vw;cursor:zoom-out}
+#error{color:var(--red);white-space:pre-wrap}#notice{color:var(--accent)}
+@media(max-width:640px){main{padding:14px}.frames{gap:6px}.samples{grid-template-columns:repeat(2,1fr)}section{padding:10px}nav button{flex:auto}}
+</style>
+<link rel="stylesheet" href="/static/va-theme.css?v=20261211b">
+</head>
+<body>
+<header><a class="back" href="/">控制台</a><h1>3D Motion</h1><span id="project"></span>
+<a id="refs">参考文件 ↗</a><a id="workflow">工作流 ↗</a><button id="refresh">刷新</button></header>
+<main><nav></nav><div id="error" role="alert"></div><div id="notice" role="status"></div><article>读取项目中…</article></main>
+<dialog><img alt=""><div class="line"><button id="prev">← 上一帧</button><span></span><button id="next">下一帧 →</button><button id="close">关闭</button></div></dialog>
+<script>
+const $=s=>document.querySelector(s), project=new URLSearchParams(location.search).get('project')||'';
+const query='?project='+encodeURIComponent(project), api='/api/v1/projects/'+encodeURIComponent(project);
+$('#project').textContent=project;
+for(const page of ['refs','workflow'])$('#'+page).href='/preview/'+page+query;
+const labels=['简报与故事板','风格帧','逐镜预览','母版与审片','成片导出'];
+const gates=['gt1','gt2',null,'gt3',null];
+let data,tab=-1,busy=false,images=[],zoom=0;
+function el(parent,tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!=null)node.textContent=text;
+  if(cls)node.className=cls;
+  parent.append(node);return node;
+}
+function button(parent,label,fn,cls){
+  const b=el(parent,'button',label,cls);b.onclick=fn;return b;
+}
+async function request(url,body){
+  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||r.status);return d;
+}
+const url=path=>api+'/artifacts/'+path;
+function doc(parent,path,open=false){
+  if(!path)return;
+  const box=el(parent,'details');
+  el(box,'summary',path.split('?')[0].split('/').pop());
+  const pre=el(box,'pre','读取中…');pre.dataset.noI18n='';
+  box.ontoggle=async()=>{
+    if(!box.open||pre.dataset.loaded)return;
+    try{
+      const r=await fetch(url(path));if(!r.ok)throw Error(r.status);
+      pre.textContent=await r.text();pre.dataset.loaded='1';
+    }catch(e){pre.textContent='读取失败 · '+e.message}
+  };
+  box.open=open;
+}
+function frames(parent,paths,label,samples=false){
+  const grid=el(parent,'div',null,samples?'frames samples':'frames');
+  paths.forEach((path,i)=>{
+    const fig=el(grid,'figure'),caption=label(i);
+    if(path){
+      const img=el(fig,'img'),idx=images.length;
+      images.push({src:url(path),caption});
+      img.loading='lazy';
+      img.onload=()=>{if(img.naturalWidth<img.naturalHeight)img.style.aspectRatio='9/16'};
+      img.src=url(path);img.alt=caption;img.tabIndex=0;
+      img.onclick=()=>{show(idx);$('dialog').showModal()};
+      img.onkeydown=e=>{if(e.key==='Enter')img.click()};
+    }else el(fig,'div','待生成','placeholder');
+    el(fig,'figcaption',caption);
+  });
+}
+function show(i){
+  zoom=(i+images.length)%images.length;
+  $('dialog img').src=images[zoom].src;$('dialog span').textContent=images[zoom].caption;
+}
+$('#prev').onclick=()=>show(zoom-1);$('#next').onclick=()=>show(zoom+1);
+$('dialog').onkeydown=e=>{if(e.key==='ArrowLeft')show(zoom-1);if(e.key==='ArrowRight')show(zoom+1)};
+$('#close').onclick=$('dialog img').onclick=()=>$('dialog').close();
+function video(parent,path){
+  if(!path)return;
+  const v=el(parent,'video');v.controls=true;v.preload='metadata';v.src=url(path);
+  const a=el(parent,'a','下载 MP4 ↓');a.href=v.src;a.download=path.split('?')[0].split('/').pop();
+}
+function sign(parent,gate,label,direction){
+  const id=data.gates[gate];if(!id)return;
+  const row=el(parent,'div',null,'action');
+  const b=button(row,label,async()=>{
+    if(busy||!confirm(t(label)+(I18N.lang==='zh'?'？':'?')))return;
+    busy=true;b.disabled=true;
+    try{
+      const body={answer:'签字'};
+      if(direction)Object.assign(body,{direction,revision:data.revision});
+      const r=await request('/api/v1/approvals/'+encodeURIComponent(id)+'/answer',body);
+      if(r.answer!=='签字')throw Error('签字单已变更，请刷新');
+      $('#notice').textContent='已提交签字，主创将复核并继续制作。';
+      busy=false;await load();
+    }catch(e){$('#error').textContent=e.message;b.disabled=false;busy=false}
+  },'primary');
+  if(direction&&!data.revision)b.disabled=true;
+}
+function draw(i){
+  tab=i;images=[];
+  const main=$('article'),nav=$('nav'),docs=data.docs;
+  main.replaceChildren();nav.replaceChildren();
+  labels.forEach((name,k)=>button(nav,'0'+(k+1)+'  '+t(name),()=>draw(k),
+    (i===k?'primary ':'')+(data.gates[gates[k]]?'pending':'')));
+  el(main,'h2',labels[i]);
+  const empty=msg=>el(main,'div',msg,'empty');
+  if(i===0){
+    for(const key of ['brief.md','transcript.txt','ASSETS.md','STORYBOARD.md','timeline.json','DECISIONS.md','HANDOFF.md'])
+      doc(main,docs[key],key==='STORYBOARD.md'||(!docs['STORYBOARD.md']&&['brief.md','transcript.txt'].includes(key)));
+    if(data.references.length){
+      const box=el(main,'details');el(box,'summary','参考视频抽帧');
+      frames(box,data.references,k=>decodeURIComponent(data.references[k].split('?')[0].split('/').slice(-2).join(' / ')),true);
+    }
+    if(!docs['STORYBOARD.md'])empty('主创核对素材后，回到控制台回复「开工」。故事板将在这里显示。');
+    sign(main,'gt1','确认故事板并签字');
+  }else if(i===1){
+    doc(main,docs['STYLES.md'],true);doc(main,docs['tokens.js']);
+    if(!data.revision)el(main,'p','故事板确认后生成三组风格帧。九张图和风格说明齐全后即可选择。');
+    for(const [d,paths] of Object.entries(data.styles)){
+      const chosen=data.selection===d,box=el(main,'section',null,chosen?'chosen':'');
+      el(box,'h3',I18N.f('方向 {d}',{d})+(chosen?'  '+t('✓ 已选定'):''));
+      frames(box,paths,k=>d+' / 0'+(k+1));
+      sign(box,'gt2',I18N.f('选择方向 {d} 并签字',{d}),d);
+    }
+  }else if(i===2){
+    if(!data.shots.length)empty('故事板时间轴生成后，将按镜头顺序显示视频和首、中、末帧。');
+    for(const s of data.shots){
+      const box=el(main,'section'),row=el(box,'div',null,'line');
+      el(row,'h3',[s.id,s.title].filter(Boolean).join(' · '));el(row,'small',s.t0+' – '+s.t1+' s');
+      video(box,s.clip);frames(box,s.frames,k=>s.id+' · '+[0,50,100][k]+'%');
+    }
+  }else if(i===3){
+    if(data.mix){
+      const box=el(main,'section');el(box,'h3','混音试听');
+      const player=el(box,'audio');player.controls=true;player.preload='metadata';player.src=url(data.mix);
+    }
+    if(!data.master)empty('合成后可播放母版，并逐轮查看每 0.5 秒的抽帧与问题记录。');
+    video(main,data.master);doc(main,docs['STORYBOARD.md']);
+    for(const r of [...data.reviews].reverse()){
+      const box=el(main,'section');
+      el(box,'h3',I18N.f('第 {n} 轮 · {count} 帧',{n:r.round,count:r.frames.length}));
+      doc(box,r.report,true);frames(box,r.frames,k=>(k/2).toFixed(1)+' s',true);
+    }
+    sign(main,'gt3','确认母版并签字导出');
+  }else{
+    if(!Object.values(data.exports).some(Boolean))empty('母版签字后，这里将提供横版和竖版成片。');
+    const grid=el(main,'div',null,'exports');
+    for(const [label,path] of Object.entries(data.exports))if(path){
+      const box=el(grid,'section');el(box,'h3',label.replace('x',':')+' · H.264');video(box,path);
+    }
+  }
+}
+async function load(poll=false){
+  if(busy||$('dialog').open||(poll&&(document.hidden||[...document.querySelectorAll('video,audio')].some(v=>!v.paused))))return;
+  busy=true;
+  try{
+    const d=await request(api+'/motion3d');
+    if(poll&&JSON.stringify(d)===JSON.stringify(data))return;
+    data=d;$('#error').textContent=d.error||'';
+    const waiting=gates.findIndex(g=>d.gates[g]);
+    draw(tab>=0?tab:waiting>=0?waiting:Object.values(d.exports).some(Boolean)?4:d.master?3:d.selection?2:d.revision?1:0);
+  }catch(e){$('#error').textContent=e.message;if(!data)$('article').replaceChildren()}
+  finally{busy=false}
+}
+$('#refresh').onclick=()=>load();load();setInterval(()=>load(true),10000);
+</script>
+</body>
+</html>

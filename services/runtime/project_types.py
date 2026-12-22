@@ -7,7 +7,9 @@
 - code-video(动效短片,2026-10-20):主题 / 文稿 + 风格(lemo-opuscar 59 种)→ 语言模型写网页逐帧渲染出片,
   不用视频生成模型,agents/workflows/codevideo.yaml(宿主工具链 modules/codevideo/ + code/codevideo.py)
 
-后三种原是 VideoAgents-Plugins 仓库的同名插件,2026-10-20 并入主程序:成员 SOUL 进 agents/<类别>/,
+- 3d-motion(3D Motion):简报 → 故事板 → 三选一风格 → 逐镜动画与审片 → 横竖版导出。
+
+音频配画、数字人和混剪原是 VideoAgents-Plugins 仓库的同名插件,2026-10-20 并入主程序:成员 SOUL 进 agents/<类别>/,
 DAG 与说明文档进 agents/workflows/(随桌面端打包),不再需要安装/启用;同名插件包在「插件」页标为已并入、不再注册。
 类型存项目 settings.json#project.type,建项目时写定、设置接口不可改;没有这一段的存量项目按命名空间
 产物推断(插件时期跑过的项目),都没有 = film。
@@ -55,6 +57,14 @@ TYPES: dict[str, dict] = {
         "inputs": "文稿在 refs/text/ 与 novel/original.txt(后者是 p0 的文本输入),讲述音频(可选)在 refs/audio/——"
                   "没有音频时按 DAG 头部「音频可选」条款先派 09-audio/narrator 按文稿 TTS 合成母带",
     },
+    "3d-motion": {
+        "label": "3D Motion", "icon": "🧊", "workflow": "agents/workflows/motion3d.yaml",
+        "doc": "agents/workflows/motion3d.md",
+        "categories": ("19-motion3d",), "agents": ("11-qa/motion3d-qa",),
+        "outputs_ns": "motion3d", "first_node": "mt0-ingest",
+        "gates": "MTH1 故事板、MTH2 三选一锁定风格、MTH3 母版与导出",
+        "inputs": "创意简报在 brief.md、主题或文稿在 refs/text/transcript.txt，模型在 refs/models3d/，其余参考素材在 refs/ 各分类",
+    },
     "code-video": {
         "label": "动效短片", "icon": "🖥️", "workflow": "agents/workflows/codevideo.yaml",
         "doc": "agents/workflows/codevideo.md",
@@ -74,6 +84,7 @@ STATELESS_AGENTS = frozenset({
 # 有状态成员里「按组扇出」的工单(2026-10-22 用户拍板):工单号以这些前缀开头的运行按无状态派——每单全新会话、
 # 同 Agent 按「单 Agent 并发额度」并行;该成员其余工单(引擎 / 渲染 / 修改单…)照旧串行续会话
 FANOUT_TASK_PREFIXES = {
+    "19-motion3d/animator": ("mt3-shot-",),
     "18-code-video/scene-coder": ("cv3-sec-",),     # 每段一单,只写 sections/<段 id>.js
 }
 
@@ -122,6 +133,8 @@ def resolve(saved, project_dir: Path) -> dict:
         out["footage_libraries"] = clean_libraries(block.get("footage_libraries"))
     if out["type"] == "digital-human":
         out["voice_source"] = block.get("voice_source") if block.get("voice_source") in VOICE_SOURCES else "recording"
+    if out["type"] == "3d-motion":
+        out.update(motion_settings(block, strict=False))
     if out["type"] == "code-video":
         out.update(code_video_settings(block, strict=False))
     return out
@@ -169,6 +182,17 @@ def code_video_settings(block, strict: bool = True) -> dict:
         else:
             bad(f"music_source 只能是 {CODE_VIDEO_MUSIC}")
     return out
+
+
+def motion_settings(block, strict: bool = True) -> dict:
+    """共用渲染器的时长和帧率限制，风格由项目内的签字单决定。"""
+    if not isinstance(block, dict):
+        if strict and block is not None:
+            raise ValueError("motion3d must be an object")
+        block = {}
+    keys = ("length_s", "fps")
+    cfg = code_video_settings({k: block[k] for k in keys if k in block}, strict)
+    return {k: cfg[k] for k in keys}
 
 
 def clean_libraries(value) -> list[str]:
@@ -242,6 +266,13 @@ def orchestrator_section(block: dict, proj_rel: str, agent_ids, *, single=False)
             "- 新建项目时选定的素材库:" + ("、".join(libs) if libs else "(未选)")
             + "——写 mashup/footage_source.json 时以此为准;用户在指令里另行指定时以用户指令为准"
             + ("" if libs else ";未选且用户也没指明时必须先向用户要库名,不得替用户选"))
+    if tid == "3d-motion":
+        mt = motion_settings(block, strict=False)
+        lines.append(
+            f"- 3D Motion 目标 {mt['length_s']} 秒，{mt['fps']} fps。立项先读 agents/workflows/motion3d.md。"
+            "一个项目一部片 ep01，使用内置 Three.js 与 codevideo 渲染器。gt1 签字后才做三组静帧。"
+            "用户在 3D Motion 预览页选择 A/B/C 并签字，gt2 通过后读取 motion3d/selection.json，禁止代写。"
+            "mt3-shot 按组扇出，一组一镜。对照故事板逐 0.5 秒审母版，最多三轮，gt3 通过才导出横竖版。")
     if tid == "code-video":
         cv = code_video_settings(block, strict=False)
         lines.append(

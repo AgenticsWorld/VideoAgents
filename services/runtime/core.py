@@ -313,6 +313,7 @@ CATEGORY_NAMES = {
     # 项目类型专属团队(2026-10-20 由同名插件并入,services/runtime/project_types.py);
     # 编号沿用插件时期的 15/16/17,13/14 留给衍生小说/双书融合插件
     "15-audio-video": "音频配画", "16-mashup": "混剪", "17-digital-human": "数字人",
+    "19-motion3d": "3D Motion",
     "18-code-video": "动效短片",      # 2026-10-20 新增项目类型(不用视频模型,语言模型写网页逐帧渲染)
 }
 
@@ -3027,6 +3028,7 @@ AM_CATEGORY_TIERS = {
     "12-publishing": "low",
     # 项目类型专属团队:新增成员一律默认高档(2026-10-21 用户要求;放在 11-qa 的终审随审核类低档)
     "15-audio-video": "high", "16-mashup": "high", "17-digital-human": "high",
+    "19-motion3d": "high",
     "18-code-video": "high",          # 动效短片(2026-10-20):导演方案 / 写画面代码 / 代码作曲 / 混音全是创作型,用户要求默认高档
 }
 AM_AGENT_TIERS = {                                      # 分类内的例外
@@ -15630,7 +15632,8 @@ _WF_TERMINAL_SKIP = {"skipped", "cancelled", "waived"}   # 不再执行,也不�
 # 项目类型 DAG 的闸门 → 所属阶段(与 agents/workflows/*.yaml 同步;服务端不读 yaml)
 _WF_TYPE_GATE_PHASE = {**{f"ga{i}": f"av{i}" for i in range(6)},
                        "gm0": "mx0", "gm1": "mx1m", "gm2": "mx3", "gm3": "mx4",
-                       "gc1": "cv1", "gc2": "cv5"}
+                       "gc1": "cv1", "gc2": "cv5",
+                       "gt1": "mt1", "gt2": "mt2", "gt3": "mt5"}
 
 
 def _wf_phase_of(n: dict) -> str:
@@ -15640,10 +15643,10 @@ def _wf_phase_of(n: dict) -> str:
     if n.get("phase"):
         return str(n["phase"])
     nid = n.get("id") or ""
-    m = re.match(r"^(av|mx|dh|cv)(\d+m?)\b", nid)
+    m = re.match(r"^(av|mx|dh|cv|mt)(\d+m?)\b", nid)
     if m:
         return m.group(1) + m.group(2)
-    m = re.match(r"^(g[amc]\d+)\b", nid)
+    m = re.match(r"^(g[amct]\d+)\b", nid)
     if m and m.group(1) in _WF_TYPE_GATE_PHASE:
         return _WF_TYPE_GATE_PHASE[m.group(1)]
     m = re.match(r"^[pg](\d+)\b", nid)
@@ -19541,6 +19544,13 @@ async def api_projects_create(body: dict):
         if vs not in project_types.VOICE_SOURCES:
             raise ServiceError(400, f"voice_source must be one of {project_types.VOICE_SOURCES}")
         cfg["project"]["voice_source"] = vs
+    if ptype == "3d-motion":
+        if not any(str(body.get(k) or "").strip() for k in ("novel", "brief")):
+            raise ServiceError(400, "3D Motion 需要主题或创意简报")
+        try:
+            cfg["project"].update(project_types.motion_settings(body.get("motion3d")))
+        except ValueError as e:
+            raise ServiceError(400, str(e)) from None
     if ptype == "code-video":
         # 动效短片(2026-10-20):风格必选(lemo-opuscar 风格库 slug),其余设置缺省 = project_types.CODE_VIDEO_DEFAULTS
         try:
@@ -19694,6 +19704,13 @@ def _typed_project_init_message(name: str, cfg: dict) -> str:
                 ("文稿", f"refs/text/{PROJECT_TRANSCRIPT}(约 {t_len} 字)" if t_len else
                  ("未提供(可选:按 DAG 派 dh0-transcribe 自动转写)" if ptype == "digital-human"
                   else "**未提供(必需)**"))]
+    if ptype == "3d-motion":
+        mats = sorted(f.relative_to(pdir).as_posix() for f in refs.rglob("*")
+                      if f.is_file() and f != transcript and not f.name.startswith("."))
+        rows = [("主题 / 文稿", f"refs/text/{PROJECT_TRANSCRIPT} (约 {t_len} 字)" if t_len else "见 brief.md"),
+                ("参考素材", "、".join(mats) or "可选，可补传 GLB、图片、视频、字体、音乐"),
+                ("片长 / 帧率", f"{block['length_s']} 秒 / {block['fps']} fps"),
+                ("预览与签字", "打开「3D Motion」预览故事板、三组风格帧、逐镜视频、审片记录与横竖版成片")]
     if ptype == "code-video":
         from modules.codevideo import style_row
         cv = project_types.code_video_settings(block, strict=False)
@@ -19741,8 +19758,9 @@ def _typed_project_init_message(name: str, cfg: dict) -> str:
            "渲染尺寸按画幅与成片分辨率由宿主 codevideo.py 计算。" if ptype == "code-video" else ""))
     msg.append(
         "完成以上工作后只做汇报,并【提醒用户】:缺项可在控制台顶栏「预览设定产物」菜单的【参考文件】页补传"
-        "(讲述音频放「讲述音频」分类,克隆声音样本放「克隆声音」分类,人物图片放「角色」分类,文稿放「文本」分类);"
-        f"素材齐了由用户回复开工,你再按 `{t['workflow']}` 立项生成 runs/dag.json 并按依赖派单"
+        + ("(GLB 放「3D 模型」，视频放「视频」，音频放「音乐」)。" if ptype == "3d-motion" else
+           "(讲述音频放「讲述音频」分类,克隆声音样本放「克隆声音」分类,人物图片放「角色」分类,文稿放「文本」分类);")
+        + f"素材齐了由用户回复开工,你再按 `{t['workflow']}` 立项生成 runs/dag.json 并按依赖派单"
         f"({t['first_node']} 先做宿主工具链自检)——现在不要派单。")
     return "\n".join(msg)
 
@@ -20390,7 +20408,9 @@ async def api_confirm_create(body: dict):
         dups = [o for o in CONFIRMS.values()
                 if o["kind"] == "sign" and o["question"] == q[:500]
                 and _approval_project(o) == project and o.get("gate_id") == gate_id]
-        if auto and gate_id:
+        motion_gate = gate_id in ("gt1", "gt2", "gt3")
+        if gate_id and (auto or motion_gate):
+            # 预览页和调度器共用同一张待签卡，避免两个窗口选择不同方向。
             # 全自动模式按闸门去重:总制片与漏单守卫对同一闸门的措辞不同,不再各建一张、各代签一次
             dups += [o for o in CONFIRMS.values()
                      if o["kind"] == "sign" and o.get("gate_id") == gate_id
@@ -20406,7 +20426,7 @@ async def api_confirm_create(body: dict):
         fresh = max((o for o in dups if o.get("answered")
                      and (not auto or o["answer"] == "签字")),   # 全自动模式下勾选前的「暂缓」不复用,另建卡代签
                     key=lambda o: o["answered"], default=None)
-        if fresh and time.time() - fresh["answered"] < 600:
+        if fresh and not motion_gate and time.time() - fresh["answered"] < 600:
             return {"confirm_id": fresh["id"]}
     fallback = ["签字", "暂缓"] if kind == "sign" else ["重跑", "跳过"]
     # 选项归一回中文原键(Agent 按界面语言传的 "Sign off,Hold" / "Rerun,Skip" 等),前端再按词典译成按钮文字
@@ -20522,10 +20542,19 @@ async def api_confirm_answer(cid: str, body: dict):
             answer = c["default"]
         # Older approval rows may only have a parent run and a gate ID.
         code = ""
+        proj = None
         if c.get("kind") == "sign" and c.get("gate_id"):
             code = _gate_code({"id": c["gate_id"], "checkpoint": c.get("checkpoint")})
             if proj := _approval_project(c):
                 c["project"] = proj
+        if c.get("kind") == "sign" and c.get("gate_id") in ("gt1", "gt2", "gt3") and answer == "签字":
+            from modules import motion3d
+            if not proj or not any(n["id"] == c["gate_id"] for n in _ready_human_gates(proj)):
+                raise ServiceError(409, "3D Motion 签字单已过期，请刷新工作流")
+            try:
+                motion3d.sign(_proj_base(proj), c["gate_id"], cid, body, bool(c.get("auto")))
+            except (motion3d.CodeVideoError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                raise ServiceError(409, str(e)) from None
         if code == "H3W" and answer == "签字":
             # H3W 白模确认:阻断级待决项未清 → 拒签(弹窗保留,前端显示原因);
             # 未答复的建议级 → 签字即接受 Agent 的默认取舍,记 by=sign:g6w
@@ -21169,6 +21198,9 @@ def _gate_checkpoint(node: dict) -> str:
 # 面向用户的文案改为「代号 + 按界面语言的标签」拼出;代号从 checkpoint 文本抽,抽不到按节点 id 推。
 # 中文出中文,其余界面语言统一出英文。_gate_checkpoint 仍原样保留给签字单与 DAG 节点的绑定匹配。
 GATE_LABELS = {
+    "MTH1": ("故事板确认", "3D Motion storyboard"),
+    "MTH2": ("选择风格方向", "3D Motion style selection"),
+    "MTH3": ("母版与导出确认", "3D Motion master and exports"),
     "H1": ("世界圣经确认", "World bible sign-off"),
     "H1A": ("角色与资产确认", "Characters & assets sign-off"),
     "H2": ("美术风格锁定", "Art style lock"),
@@ -21183,7 +21215,8 @@ GATE_LABELS = {
     "H5": ("发布签字", "Release sign-off"),
 }
 # 节点 id 前缀 → 代号(按最长前缀匹配,g6s/g6w 先于 g6、g7p 先于 g7)
-_GATE_ID_CODES = (("g6s", "H3S"), ("g6w", "H3W"), ("g7p", "H3V"), ("g9p", "H3P"), ("g10", "H5"), ("g2", "H1"), ("g3", "H1A"),
+_GATE_ID_CODES = (("gt1", "MTH1"), ("gt2", "MTH2"), ("gt3", "MTH3"),
+                  ("g6s", "H3S"), ("g6w", "H3W"), ("g7p", "H3V"), ("g9p", "H3P"), ("g10", "H5"), ("g2", "H1"), ("g3", "H1A"),
                   ("g4", "H2"), ("g5", "H3"), ("g6", "H3A"), ("g7", "H3B"), ("g9", "H4"))
 
 

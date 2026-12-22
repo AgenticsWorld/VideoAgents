@@ -279,7 +279,7 @@ def _skip_keep() -> dict[str, set[str]]:
     """各类型 / 插件 DAG 刻意保留(不跳)的主流程节点。"""
     main = _wf_nodes(_MAIN)
     keep = {project_types.TYPES[t]["workflow"]: {"p0-init"}
-            for t in ("audio-to-video", "code-video", "digital-human")}
+            for t in ("audio-to-video", "code-video", "digital-human", "3d-motion")}
     # 混剪:文稿走 p0 解析、p1 structure/events 出 story_graph / events(mx0-design 的输入),g0 照常
     keep[project_types.TYPES["mashup"]["workflow"]] = {
         "p0-init", "p0-bible-init", "p0-scan", "p0-parse", "p0-merge", "g0", "p1-structure", "p1-events"}

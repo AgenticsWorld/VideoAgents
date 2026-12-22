@@ -174,9 +174,10 @@ button.primary{background:var(--accent);border-color:var(--accent);color:var(--o
 .modal .trclose-opts>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}   /* 集尾收束附属项(2026-09-26):样式走类,trCloseSync 只切 display */
 .modal .rhythm-detail b{color:var(--text);font-weight:500}
 .np-step{display:flex;flex-direction:column;gap:12px}
-/* 新建向导第一步「项目类型」(2026-10-20):四张图标卡 + 选中类型的说明;.np-hide 由 npApplyType 按 data-np-types 加,
+/* 新建向导第一步「项目类型」(2026-10-20):图标卡 + 选中类型的说明;.np-hide 由 npApplyType 按 data-np-types 加,
    用类而不是 style.display,免得与各行自身的显隐逻辑(白模/背景图模式等)互相覆盖 */
-.np-types{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.np-types{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:580px){.np-types{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* 「更多」收起的类型(音频配画、混剪):第一行末尾的「更多」卡点开后,下一行以小按钮列出 */
 .np-types-more{display:flex;flex-wrap:wrap;gap:8px;margin-top:-2px}
 /* 动效短片风格画廊(2026-10-20,apps/web/static/styles/code/code_styles.json,lemo-opuscar 完整风格;2026-10-28 起 59 个) */
@@ -365,6 +366,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
   <a href="/preview/script" class="pv hdr-icon" title="剧本预览:剧情处理层产出的结构化拆解——场次/人物/对白/旁白/节奏/情绪/钩子,逐块提修改意见提交给主创"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L20 8.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M14.5 3v5.5H20" fill="var(--panel2)"/><path d="M7.5 11.5h9M7.5 14.5h9M7.5 17.5h6" stroke="var(--panel2)" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></a>
   <a href="/preview/board" class="pv hdr-icon" title="故事板:分镜层产出的逐场逐镜表(编号/内容/铅笔草图)+ 导演计划,草图可按便宜模型单独出图与修改"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="currentColor"/><rect x="5.5" y="6.5" width="7" height="5" rx="1" fill="var(--panel2)"/><rect x="14" y="6.5" width="4.5" height="1.6" rx=".8" fill="var(--panel2)"/><rect x="14" y="9.9" width="4.5" height="1.6" rx=".8" fill="var(--panel2)"/><rect x="5.5" y="13.5" width="7" height="5" rx="1" fill="var(--panel2)"/><rect x="14" y="13.5" width="4.5" height="1.6" rx=".8" fill="var(--panel2)"/><rect x="14" y="16.9" width="4.5" height="1.6" rx=".8" fill="var(--panel2)"/></svg></a>
   <a href="/preview/storyboard" class="pv hdr-icon" title="分镜预览:每集分镜 + 关键帧 + 生成视频"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M6.5 7.5h7M6.5 10h4.5" stroke="var(--panel2)" stroke-width="1.6" stroke-linecap="round" fill="none"/><rect x="3" y="16.5" width="8" height="4.5" rx="1.5" fill="currentColor"/><rect x="13" y="16.5" width="8" height="4.5" rx="1.5" fill="currentColor"/></svg></a>
+  <a href="/preview/motion3d" id="pv-motion3d" class="pv hdr-icon" style="display:none" title="3D Motion · 预览与签字"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10"/></svg></a>
   <a href="/preview/code" id="pv-code" class="pv hdr-icon" style="display:none" title="代码预览:动效短片的片子网页实时拖动 / 播放、按段渲染、对时刻写注释发主创"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="currentColor"/><path d="M9.5 8 7.5 10l2 2M14.5 8l2 2-2 2" stroke="var(--panel2)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 20h6M12 16v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
   <a href="/preview/director" id="pv-director" class="pv hdr-icon" title="导演台:在 3D 白模现场按分镜组逐对象写修改注释,批量提交给主创,按版本 A|B 比对"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="currentColor"/><path d="M9 3l3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><rect x="5.5" y="8.5" width="13" height="7" rx="1" fill="var(--panel2)"/><path d="M8 21h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
   <a href="/preview/post" class="pv hdr-icon" title="后期处理:分镜组签字后的特效 / 包装 / 画面修补 / 光感 / 调色 / 音效调整,后期调整台账 + A|B 监视器 + 出成片(H3P 后期签字)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor"/><path d="M7 8v8M12 8v8M17 8v8" stroke="var(--panel2)" stroke-width="1.6" stroke-linecap="round" fill="none"/><rect x="5.4" y="12.5" width="3.2" height="2.4" rx=".6" fill="var(--panel2)"/><rect x="10.4" y="9" width="3.2" height="2.4" rx=".6" fill="var(--panel2)"/><rect x="15.4" y="11" width="3.2" height="2.4" rx=".6" fill="var(--panel2)"/></svg></a>
@@ -538,6 +540,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
         <button type="button" class="np-type" data-type="film"><span class="np-type-ico">🎬</span><span class="np-type-nm">影视剧</span></button>
         <button type="button" class="np-type" data-type="digital-human"><span class="np-type-ico">🧑‍💼</span><span class="np-type-nm">数字人</span></button>
         <button type="button" class="np-type" data-type="code-video"><span class="np-type-ico">🖥️</span><span class="np-type-nm">动效短片</span></button>
+        <button type="button" class="np-type" data-type="3d-motion"><span class="np-type-ico">🧊</span><span class="np-type-nm">3D Motion</span></button>
         <button type="button" class="np-more" id="np-more" aria-expanded="false" aria-controls="np-types-more" title="显示更多项目类型:音频配画、混剪"><span class="np-type-ico">⋯</span><span class="np-type-nm">更多</span></button>
       </div>
       <div class="np-types-more" id="np-types-more" style="display:none">
@@ -556,6 +559,9 @@ a.hdr-icon:hover{border-color:var(--accent)}
       <div class="np-type-desc" data-np-types="mashup">
         <div>不生成画面,从本地素材库的现成镜头里挑片配画:按文稿逐句找画面、按语音逐词对齐切点,音频原样作为成片声轨。没有讲述音频时可按文稿合成配音。</div>
         <div class="np-type-need">需要:文稿 + 素材库(先在 设置 → 高级 → 素材库 准备好)</div></div>
+      <div class="np-type-desc" data-np-types="3d-motion">
+        用 Three.js 制作三维动画。先确认故事板，再从三组风格帧中选择一个方向。逐镜预览动画和关键帧，审片后导出横竖两个版本。
+        <div class="np-type-need">需要主题或创意简报，可附 GLB 模型、图片、字体、音乐和参考视频。</div></div>
       <div class="np-type-desc" data-np-types="code-video">
         <div>不用视频生成模型:由语言模型按所选风格写一个网页动画,无头浏览器逐帧渲染出片,配旁白、代码作曲与程序音效。适合产品发布、讲解、数据叙事、品牌短片,30–60 秒最合适。</div>
         <div class="np-type-need">需要:主题或文稿 + 从 59 种风格里选一种(logo、照片、字体、录音等素材可选)</div></div>
@@ -577,14 +583,14 @@ a.hdr-icon:hover{border-color:var(--accent)}
       <div class="row" data-np-types="digital-human"><label>人物照片</label>
         <div class="np-files"><button type="button" class="np-pick" data-pick="np-images">选择文件</button><span class="np-picked" id="np-images-picked"></span>
           <input type="file" id="np-images" accept=".png,.jpg,.jpeg,.webp" multiple hidden></div></div>
-      <div class="row" style="align-items:flex-start"><label style="padding-top:6px"><span data-np-types="film">故事文本</span><span data-np-types="audio-to-video mashup">文稿</span><span data-np-types="digital-human" data-np-voice="recording">文稿(可选)</span><span data-np-types="digital-human" data-np-voice="clone">台词稿</span><span data-np-types="code-video">主题 / 文稿</span></label>
+      <div class="row" style="align-items:flex-start"><label style="padding-top:6px"><span data-np-types="film">故事文本</span><span data-np-types="audio-to-video mashup">文稿</span><span data-np-types="digital-human" data-np-voice="recording">文稿(可选)</span><span data-np-types="digital-human" data-np-voice="clone">台词稿</span><span data-np-types="code-video 3d-motion">主题 / 文稿</span></label>
         <textarea id="np-novel" style="height:150px" placeholder="粘贴小说原文(可留空,之后手动放入 novel/ 目录)"></textarea></div>
       <div class="row" style="align-items:flex-start" data-np-types="mashup"><label style="padding-top:6px">素材库</label>
         <div class="np-libs" id="np-libs"></div></div>
-      <div class="row" data-np-types="code-video"><label>素材(可选)</label>
+      <div class="row" data-np-types="code-video 3d-motion"><label>素材(可选)</label>
         <div class="np-files"><button type="button" class="np-pick" data-pick="np-cvfiles">选择文件</button><span class="np-picked" id="np-cvfiles-picked"></span>
           <input type="file" id="np-cvfiles" accept=".png,.jpg,.jpeg,.webp,.svg,.ttf,.otf,.woff,.woff2,.mp3,.wav,.flac,.m4a,.aac,.ogg,.mp4,.mov,.txt,.md,.pdf" multiple hidden></div></div>
-      <div class="row" style="align-items:flex-start"><label style="padding-top:6px"><span data-np-types="film audio-to-video mashup code-video">内容定位</span><span data-np-types="digital-human">人物对应说明</span></label>
+      <div class="row" style="align-items:flex-start"><label style="padding-top:6px"><span data-np-types="3d-motion">创意简报</span><span data-np-types="film audio-to-video mashup code-video">内容定位</span><span data-np-types="digital-human">人物对应说明</span></label>
         <textarea id="np-brief" style="height:90px" placeholder="如:剧情片还是纪录片、题材类型与基调、目标受众、改编取舍……"></textarea></div>
       <div class="row" style="align-items:flex-start" data-np-types="film audio-to-video"><label style="padding-top:6px">画面风格</label>
         <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0">
@@ -592,6 +598,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
           <textarea id="np-style" style="flex:none;height:74px" placeholder="画面视觉风格的系统提示词:影像质感、色调、光影、构图……可从风格库选择或自行填写"></textarea>
         </div></div>
       <div class="note" data-np-types="film">创建后主创将自动完成项目初始化:建目录、小说文本清洗与规范分章;内容定位、画面风格与叙事节奏会注入项目主创的系统提示词,作为最高创作前提。初始化完成后主创会提醒你从预览菜单的「参考文件」页上传参考素材。接下来几步完成项目初始设置(均有默认值,创建后可在 🎛️ 项目设置菜单随时修改)</div>
+      <div class="note" data-np-types="3d-motion">只上传有权使用的素材。主创核对后，回复「开工」启动制作。在项目资料的「3D Motion」中预览各阶段产物并签字。</div>
       <div class="note" data-np-types="code-video">创建时把选中的素材放进项目的参考文件里(图片进「其他」、字体进「字体」、音频进「音乐」、视频进「视频」,可在「参考文件」页改分类和写注释)。只放你有权使用的 logo、照片、字体与录音。主创核对后汇报,你回复开工它再按动效短片流程制作</div>
       <div class="note" data-np-types="audio-to-video digital-human mashup">创建时把选中的文件放进项目的参考文件里(没选的可之后在预览菜单「参考文件」页补传)。主创会核对素材并汇报缺项;素材齐了你回复开工,它再按该类型的流程立项制作。旁白、片头片尾、白模等影视剧专用开关已按类型关闭</div>
     </div>
@@ -687,7 +694,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
           <option value="1080p">1080p</option>
           <option value="4k">4K</option>
         </select></div>
-      <div class="row" data-np-types="film audio-to-video digital-human code-video"><label>成片分辨率</label>
+      <div class="row" data-np-types="film audio-to-video digital-human code-video 3d-motion"><label>成片分辨率</label>
         <select id="npo-final-res" style="flex:1">
           <option value="480p">480p</option>
           <option value="720p">720p</option>
@@ -695,11 +702,12 @@ a.hdr-icon:hover{border-color:var(--accent)}
           <option value="2k">2K</option>
           <option value="4k">4K</option>
         </select></div>
-      <div class="row" data-np-types="code-video"><label>目标片长(秒)</label><input type="number" id="npcv-len" min="5" max="600" step="5" value="45" style="width:90px;flex:none">
+      <div class="row" data-np-types="code-video 3d-motion"><label>目标片长(秒)</label><input type="number" id="npcv-len" min="5" max="600" step="5" value="45" style="width:90px;flex:none">
         <span id="npcv-len-hint" style="color:var(--dim);font-size:12px">30–60 秒最合适;超过 2–3 分钟,制作时间与 token 消耗会成倍增加</span></div>
-      <div class="row" data-np-types="code-video"><label>帧率</label>
+      <div class="row" data-np-types="code-video 3d-motion"><label>帧率</label>
         <select id="npcv-fps" style="flex:none;width:100px"><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
         <span id="npcv-fps-hint" style="color:var(--dim);font-size:12px"></span></div>
+      <div class="note" data-np-types="3d-motion">所选画幅用于母版和审片。确认母版后，另输出 16:9 和 9:16 两个 H.264 版本。</div>
       <div class="row" data-np-types="code-video"><label>旁白</label><input type="checkbox" id="npcv-narr" style="flex:none" checked>
         <span style="color:var(--dim);font-size:12px">按「🎨 生成模型」页 TTS 设置合成旁白(旁白声线卡固定声线)</span></div>
       <div class="row" data-np-types="code-video"><label>字幕</label><input type="checkbox" id="npcv-subs" style="flex:none" checked>
@@ -1630,7 +1638,8 @@ async function loadProjType(){
     const c=await api('/api/v1/projects/'+encodeURIComponent(p)+'/config');
     if(p===curProj()){PROJ_TYPE=(c.project||{}).type||'film';loadStageRow();
       $('#pv-code').style.display=PROJ_TYPE==='code-video'?'':'none';   // 代码预览只对动效短片项目显示
-      $('#pv-director').style.display=PROJ_TYPE==='code-video'?'none':''}   // 动效短片没有 3D 白模,不显示导演台
+      $('#pv-motion3d').style.display=PROJ_TYPE==='3d-motion'?'':'none';
+      $('#pv-director').style.display=['3d-motion','code-video'].includes(PROJ_TYPE)?'none':''}   // 动效短片没有 3D 白模,不显示导演台
   }catch(e){}
 }
 // 顶栏制作进度键排:每格 = 当前项目工作流的一个阶段(顺序同工作流预览页),圆键的灰度是阶段的先后(黑 → 白,--tone),
@@ -1641,6 +1650,7 @@ const STAGE_NAMES={extra:'加派任务',gate:'闸门',version:'版本管理',p0:
   av0:'音频立项',av1:'设定与美术',av2:'画面规划',av3:'视觉生成',av4:'剪辑与封装',av5:'终审',
   mx0:'音频立项与分镜',mx1:'素材检索与选片',mx1m:'选片合并与确认',mx2:'下载与切片',mx3:'剪辑封装',mx4:'终审',
   dh0:'输入与时间轴',dh1:'数字人导演',dh2:'片段生成',dh3:'合成与终审',
+  mt0:'简报与素材',mt1:'故事板',mt2:'风格选择',mt3:'逐镜动画',mt4:'合成与审片',mt5:'确认与导出',
   cv0:'立项与风格',cv1:'导演方案与故事板',cv2:'旁白与配乐',cv3:'画面编程与渲染',cv4:'混音与成片',cv5:'终审'};
 let STAGE_BUSY=false, STAGE_TIMER=null;
 async function loadStageRow(){
@@ -1661,9 +1671,9 @@ async function loadStageRow(){
       else if((LIVE.includes(n.state)&&!n.needs_review)||waiting.has(n.id))x.live=true;
       ph.set(n.phase,x);
     }
-    const ORDER=['p','av','mx','dh','cv','nv','fs'];
+    const ORDER=['p','av','mx','dh','cv','mt','nv','fs'];
     const rank=k=>{
-      const m=/^(p|av|mx|dh|cv|nv|fs)(\d+)(\w*)$/.exec(k);
+      const m=/^(p|av|mx|dh|cv|mt|nv|fs)(\d+)(\w*)$/.exec(k);
       return m?[ORDER.indexOf(m[1]),+m[2],m[3]]:[ORDER.length+(k==='extra'?1:0),0,k];
     };
     const keys=[...ph.keys()].sort((a,b)=>{const x=rank(a),y=rank(b);return x[0]-y[0]||x[1]-y[1]||x[2].localeCompare(y[2])});
@@ -1875,17 +1885,19 @@ $('#proj-import-file').onchange=async()=>{
 /* 项目类型(2026-10-20,services/runtime/project_types.py):第一步选类型,各类型走的步骤不同——影视剧专用的「视频节奏」
    其它类型都不走,「模型限制」只有生成视频的音频配画保留;字段按 data-np-types 显隐,服务端再按类型强制关掉主流程专用开关 */
 const NP_TYPE_STEPS={film:['type','basic','pace','model','output'],'audio-to-video':['type','basic','model','output'],
-  'digital-human':['type','basic','output'],mashup:['type','basic','output'],'code-video':['type','basic','codestyle','output']};
+  'digital-human':['type','basic','output'],mashup:['type','basic','output'],'3d-motion':['type','basic','output'],'code-video':['type','basic','codestyle','output']};
 const NP_STEP_LABELS={type:'项目类型',basic:'基础信息',pace:'视频节奏',model:'模型限制',output:'输出设置',codestyle:'风格'};
 const NP_TEXT_PH={film:'粘贴小说原文(可留空,之后手动放入 novel/ 目录)',
   'audio-to-video':'粘贴与讲述音频逐字对应的文稿(用来对齐时间轴)',
   'digital-human':'可留空:没有文稿会自动语音转写;有文稿请逐段写明起止时间、说话人和台词',
   mashup:'粘贴讲述文稿(画面按文稿逐句匹配;没有讲述音频时按它合成配音)',
+  '3d-motion':'想展示什么？可写产品卖点、故事节拍或屏幕文字。',
   'code-video':'这部片子讲什么:主题说明、要点、数据或现成的文稿都可以(也可以留空,只在下面的内容定位里写)'};
 const NP_BRIEF_PH={film:'如:剧情片还是纪录片、题材类型与基调、目标受众、改编取舍……',
   'audio-to-video':'如:题材与时代背景、基调、目标受众、画面取舍……',
   'digital-human':'说明每个说话人用哪张照片,如:第一个出现的说话人是主持人,用 host.png;第二个是嘉宾,用 guest.png',
   mashup:'如:题材与基调、画面偏好;没有讲述音频时可写配音的声线与语气……',
+  '3d-motion':'如主体材质、镜头运动、品牌色、声音节拍、要保持静止的元素……',
   'code-video':'如:给谁看、要传达的一句话、必须出现的名称 / 产品 / 数字、旁白的声线与语气……'};
 // 数字人「声音来源」= 克隆声音时(2026-10-20,code/dialogue_clone.py):台词稿必填、母带换成每人一段声音样本
 const NP_CLONE_TEXT_PH='每行一句「说话人:台词」,如\n主持人:欢迎收听本期节目\n嘉宾:谢谢邀请\n只有一个说话人可以不写人名';
@@ -1912,6 +1924,9 @@ function npApplyType(type){
   $('#np-brief').placeholder=t(clone?NP_CLONE_BRIEF_PH:NP_BRIEF_PH[NP_TYPE]);
   ['np-audio','np-images','np-voices','np-cvfiles'].forEach(id=>{$('#'+id+'-picked').textContent=npPickedText(id)});
   if(NP_TYPE==='mashup')npLoadLibs();
+  const files=$('#np-cvfiles');
+  if(!files.dataset.accept)files.dataset.accept=files.accept;
+  files.accept=NP_TYPE==='3d-motion'?'.glb,.png,.jpg,.jpeg,.webp,.svg,.ttf,.otf,.ttc,.mp3,.wav,.flac,.m4a,.aac,.ogg,.mp4,.mov,.txt,.md,.pdf':files.dataset.accept;
   if(NP_TYPE==='code-video')npCsLoad();
   if(clone)npCloneHint();
 }
@@ -1949,10 +1964,10 @@ document.querySelectorAll('#np-modal .np-pick').forEach(b=>{
   inp.onchange=()=>{$('#'+inp.id+'-picked').textContent=npPickedText(inp.id)};
 });
 // 动效短片素材按扩展名落参考文件分类(可在「参考文件」页改):图片 → 其他、字体 → 字体、音频 → 音乐、视频 → 视频、文本 → 文本
-const NP_CV_CATS=[[/\.(ttf|otf|woff2?)$/i,'fonts'],[/\.(mp3|wav|flac|m4a|aac|ogg)$/i,'music'],[/\.(mp4|mov)$/i,'video'],[/\.(txt|md|pdf)$/i,'text']];
+const NP_CV_CATS=[[/\.glb$/i,'models3d'],[/\.(ttf|otf|ttc|woff2?)$/i,'fonts'],[/\.(mp3|wav|flac|m4a|aac|ogg)$/i,'music'],[/\.(mp4|mov)$/i,'video'],[/\.(txt|md|pdf)$/i,'text']];
 function npFiles(){   // [{file,category}]:只收当前类型用得上的
   if(NP_TYPE==='film')return [];
-  if(NP_TYPE==='code-video')return [...$('#np-cvfiles').files].map(file=>({file,category:(NP_CV_CATS.find(([re])=>re.test(file.name))||[0,'other'])[1]}));
+  if(['3d-motion','code-video'].includes(NP_TYPE))return [...$('#np-cvfiles').files].map(file=>({file,category:(NP_CV_CATS.find(([re])=>re.test(file.name))||[0,'other'])[1]}));
   const out=npCloneVoice()?[...$('#np-voices').files].map(file=>({file,category:'voices'}))
     :[...$('#np-audio').files].map(file=>({file,category:'audio'}));
   if(NP_TYPE==='digital-human')out.push(...[...$('#np-images').files].map(file=>({file,category:'characters'})));
@@ -2216,6 +2231,7 @@ function npValidateStep(n){   // 返回错误文案,''=通过(规则与各设置
     const big=npFiles().find(x=>x.file.size>NP_MAX_FILE);
     if(big)return I18N.f('文件超过 100 MB:{name}',{name:big.file.name});
     if(npCloneVoice()&&!$('#np-novel').value.trim())return '克隆声音需要台词稿:每行一句「说话人:台词」';
+    if(NP_TYPE==='3d-motion'&&!$('#np-novel').value.trim()&&!$('#np-brief').value.trim())return '请填写主题或创意简报';
     if(NP_TYPE==='code-video'&&!$('#np-novel').value.trim()&&!$('#np-brief').value.trim())return '写一下片子的主题:主题 / 文稿和内容定位至少填一项';
   }else if(key==='codestyle'){
     if(!NP_CS)return '请选择一种风格';
@@ -2225,7 +2241,7 @@ function npValidateStep(n){   // 返回错误文案,''=通过(规则与各设置
   }else if(key==='output'){   // 输出设置
     if($('#npo-aspect').value==='custom'&&!/^\d+\s*:\s*\d+$/.test($('#npo-custom').value.trim()))
       return '自定义画幅格式:宽:高,如 21:9';
-    if(NP_TYPE==='code-video'){const L=parseFloat($('#npcv-len').value);if(!(L>=5&&L<=600))return '目标片长需在 5–600 秒之间'}
+    if(['3d-motion','code-video'].includes(NP_TYPE)){const L=parseFloat($('#npcv-len').value);if(!(L>=5&&L<=600))return '目标片长需在 5–600 秒之间'}
   }else if(key==='pace'){   // 视频节奏(时长)
     trModeInit('npd');
     const ep=parseFloat($('#npd-ep').value),mn=parseFloat($('#npd-smin').value),mx=parseFloat($('#npd-smax').value);
@@ -2276,6 +2292,7 @@ async function npCreate(){
   if(type==='film')body.rhythm=rhythmCollect('np');
   if(type==='mashup')body.footage_libraries=npCheckedLibs();
   if(type==='digital-human')body.voice_source=$('#np-voice-src').value;
+  if(type==='3d-motion')body.motion3d={length_s:parseFloat($('#npcv-len').value),fps:parseInt($('#npcv-fps').value)};
   if(type==='code-video')body.code_video={code_style:NP_CS,length_s:parseFloat($('#npcv-len').value),fps:parseInt($('#npcv-fps').value),
     narration:$('#npcv-narr').checked,subtitles:$('#npcv-subs').checked,storyboard_review:$('#npcv-board').checked,
     music_source:$('#npcv-music').value};
@@ -4693,6 +4710,12 @@ function showConfirm(c){
     const why=document.createElement('span');why.setAttribute('data-no-i18n','');why.textContent=c.auto_blocked;ab.appendChild(why);
     d.appendChild(ab);
   }
+  if(sign&&c.project&&/^gt[123]$/.test(c.gate_id)){
+    const link=document.createElement('a');
+    link.href='/preview/motion3d?project='+encodeURIComponent(c.project);
+    link.textContent=c.gate_id==='gt2'?'3D Motion · 选择风格并签字 ↗':'3D Motion · 预览与签字 ↗';
+    link.style.color='var(--accent)';d.appendChild(link);
+  }
   if(sign&&c.project&&String(c.checkpoint||'').toUpperCase().startsWith('H3A')){
     // H3A 分镜签字:在弹窗里确认本项目的视频提示词技能(改动即保存;签字时服务端冻结快照)
     const pr=document.createElement('div');pr.className='ps-row';
@@ -4715,6 +4738,7 @@ function showConfirm(c){
     iv=setInterval(()=>{left--;if(left<=0){clearInterval(iv);d.remove()}else tick()},1000);
   }
   (c.options||(sign?['签字','暂缓']:['重跑','跳过'])).forEach(o=>{
+    if(sign&&c.gate_id==='gt2'&&o==='签字')return;
     const b=document.createElement('button');b.textContent=t(o);
     if(o===(c.default||(sign?'签字':'重跑')))b.className='primary';
     b.onclick=async e=>{e.stopPropagation();
