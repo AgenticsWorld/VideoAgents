@@ -2,6 +2,18 @@
 
 All notable public changes to VideoAgents are documented here.
 
+## [1.0.51] - 2026-12-23
+
+### Added
+- **3D Motion projects.** Approve the storyboard, compare three visual styles across the same three shots and choose a direction before animation begins. Review each shot at its first, middle and last frame, then inspect the assembled film and sign off on the master. VideoAgents renders separate 16:9 and 9:16 compositions with the approved soundtrack.
+- **Continue a project in an external tool.** Choose `other` in the engine menu and copy the project prompt into Codex, Claude Code or another trusted tool with access to the same workspace. The WebUI shows progress, recent files and approval requests as the tool works. The selection survives a page refresh, and you can reopen the prompt at any time. Finish queued work and turn off automatic runs before handing over the project.
+
+### Fixed
+- **Episode approvals and scene references.** Approval checks now look at the current episode first. Shot prompts check reference image numbers and which subjects belong in the frame.
+- **Shot timing.** Duration estimates now account for previously missed dialogue and creature movements.
+- **Media jobs and downloads.** VideoAgents can reconnect to an existing RunningHub job without submitting it again. Usage records retain more job details, and interrupted downloads resume when the server supports it.
+- **CodeVideo checks.** Timeline validation flags hard-coded cut times. Final checks catch missing, empty or outdated posters.
+
 ## [1.0.50] - 2026-12-18
 
 ### Changed
