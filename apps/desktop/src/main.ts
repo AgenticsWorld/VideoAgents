@@ -4,7 +4,6 @@ import {ChildProcess, spawn, spawnSync} from 'node:child_process'
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
-import net from 'node:net'
 import path from 'node:path'
 import {activatePythonRuntime, PythonRuntime, resolvePythonRuntime, runtimeStore} from './runtime'
 import {fetchLatestRuntimeArtifact, installLatestPythonRuntime, RuntimeProgress} from './runtime-download'
@@ -18,6 +17,7 @@ import {
   fetchUserAccount, loadStoredAuth, parseAuthorizationCallback, PkceSession, saveStoredAuth,
   ServiceRegion, serviceRegion, UserAccount,
 } from './desktop-auth'
+import {allocateLocalPorts, LocalPorts, waitForWebServer, WebStartupError} from './web-startup'
 import {desktopExecutablePath} from './shell-environment'
 import {desktopUiLanguage, fillTemplate, UpdateLanguage, updateStrings, UpdateStrings} from './update-i18n'
 import {
@@ -25,8 +25,7 @@ import {
 } from './ffmpeg-environment'
 
 let webServer: ChildProcess | undefined
-let webPort = process.env.VIDEOAGENTS_WEB_PORT || ''
-let apiPort = process.env.VIDEOAGENTS_API_PORT || ''
+let localPorts: LocalPorts | undefined
 let webOrigin = process.env.VIDEOAGENTS_WEB_URL?.replace(/\/$/, '') || ''
 let window: BrowserWindow | undefined
 let mainWindowWasCreated = false
@@ -94,7 +93,7 @@ app.on('second-instance', (_event, argv) => {
 function stopWebServerTree(): void {
   const server = webServer
   webServer = undefined
-  if (!server || server.pid === undefined || server.exitCode !== null) return
+  if (!server || server.pid === undefined || server.exitCode !== null || server.signalCode !== null) return
   if (process.platform === 'win32') {
     const result = spawnSync(
       'taskkill.exe', ['/pid', String(server.pid), '/t', '/f'],
@@ -339,34 +338,6 @@ async function requireDesktopLogin(build: ReturnType<typeof readBuildInfo>): Pro
   saveStoredAuth(userData, auth, region.environment)
   authToken = auth.token
   authRegion = region
-}
-
-async function findAvailablePort(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer()
-    server.unref()
-    server.on('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address ? address.port : undefined
-      server.close(error => {
-        if (error) reject(error)
-        else if (port) resolve(String(port))
-        else reject(new Error('未能分配本地端口'))
-      })
-    })
-  })
-}
-
-async function ensureLocalPorts(): Promise<void> {
-  if (process.env.VIDEOAGENTS_WEB_URL) return
-  if (!webPort) webPort = await findAvailablePort()
-  if (!apiPort) {
-    do {
-      apiPort = await findAvailablePort()
-    } while (apiPort === webPort)
-  }
-  webOrigin = `http://127.0.0.1:${webPort}`
 }
 
 async function requestOk(url: string): Promise<boolean> {
@@ -624,8 +595,7 @@ async function ensurePythonRuntime(backend: string): Promise<PythonRuntime> {
 }
 
 async function ensureWebServer(): Promise<void> {
-  await ensureLocalPorts()
-  if (await healthy()) return
+  if (webOrigin && await healthy()) return
   if (process.env.VIDEOAGENTS_WEB_URL) throw new Error(`Web 服务不可用：${webOrigin}`)
 
   const dataRoot = desktopDataRoot()
@@ -640,10 +610,14 @@ async function ensureWebServer(): Promise<void> {
   console.log(`[runtime] ${activeRuntime.source}: ${activeRuntime.manifest?.version || activeRuntime.python}`)
   const chromiumPath = bundledChromiumPath(app.getPath('userData'), activeRuntime)
   const clientBuild = readBuildInfo(process.resourcesPath, app.isPackaged)
+  // 首次运行下载 Python 可能耗时较长，准备好运行时后再选端口。
+  localPorts ??= await allocateLocalPorts(process.env)
+  webOrigin = `http://127.0.0.1:${localPorts.VIDEOAGENTS_WEB_PORT}`
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: executableSearchPath(activeRuntime.python),
     PYTHONUTF8: '1',
+    PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     PYTHONNOUSERSITE: '1',
     PYTHONPYCACHEPREFIX: pythonCacheRoot,
@@ -654,8 +628,7 @@ async function ensureWebServer(): Promise<void> {
     VIDEOAGENTS_NODE: agenticsNodeExecutable(),
     VIDEOAGENTS_PERMISSION_MODE: process.env.VIDEOAGENTS_PERMISSION_MODE || 'bypassPermissions',
     VIDEOAGENTS_WEB_HOST: '127.0.0.1',
-    VIDEOAGENTS_WEB_PORT: webPort,
-    VIDEOAGENTS_API_PORT: apiPort,
+    ...localPorts,
     VIDEOAGENTS_USER_JWT: authToken,
     VIDEOAGENTS_SERVICE_ENV: authRegion?.environment || '',
     VIDEOAGENTS_SERVICE_DISTRIBUTION: authRegion?.distribution || 's3',
@@ -673,12 +646,7 @@ async function ensureWebServer(): Promise<void> {
   })
   webServer.stdout?.on('data', chunk => console.log(`[web] ${chunk}`))
   webServer.stderr?.on('data', chunk => console.error(`[web] ${chunk}`))
-  for (let attempt=0; attempt<60; attempt++) {
-    if (await healthy()) return
-    if (webServer.exitCode !== null) throw new Error(`Python Web 服务退出：${webServer.exitCode}`)
-    await new Promise(resolve => setTimeout(resolve, 500))
-  }
-  throw new Error('Python Web 服务启动超时')
+  await waitForWebServer(webServer, healthy, {token: authToken, ports: localPorts})
 }
 
 /** 麦克风权限(语音输入):只放行本机 Web 服务页面的音频采集,其它权限沿用 Electron 默认(允许)。
@@ -1120,7 +1088,8 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
-  const message = error instanceof Error ? error.stack || error.message : String(error)
+  const message = error instanceof WebStartupError ? error.message
+    : error instanceof Error ? error.stack || error.message : String(error)
   console.error(message)
   dialog.showErrorBox('VideoAgents 启动失败', message)
   app.quit()

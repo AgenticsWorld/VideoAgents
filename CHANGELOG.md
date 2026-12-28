@@ -2,6 +2,11 @@
 
 All notable public changes to VideoAgents are documented here.
 
+## [Unreleased]
+
+### Fixed
+- **Desktop startup.** The Web, API, drawing and preview services now use separate ports. VideoAgents no longer stops processes based on which port they occupy. Startup errors show the assigned ports and recent Python output, including tracebacks when available.
+
 ## [1.0.51] - 2026-12-23
 
 ### Added
