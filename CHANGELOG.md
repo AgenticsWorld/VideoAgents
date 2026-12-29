@@ -4,11 +4,14 @@ All notable public changes to VideoAgents are documented here.
 
 ## [Unreleased]
 
-### Changed
-- **Built-in engine and model provider.** Select `videoagents` in the engine menu or use `--engine videoagents` on the command line. The signed-in model provider now appears as **VideoAgents**. Existing settings and conversations carry over.
+## [1.0.52] - 2026-12-29
 
 ### Added
 - **Kling 4.5 Preview.** The RunningHub multi-image endpoint now has a model-limit preset and the `kling45-pe` prompt skill. VideoAgents checks that all 1–9 reference images are named before upload and converts project references to `@image_1` through `@image_9`.
+
+### Changed
+- **Built-in engine and model provider.** Select `videoagents` in the engine menu or use `--engine videoagents` on the command line. The signed-in model provider now appears as **VideoAgents**. Existing settings and conversations carry over.
+- **Smart Assignment.** The high tier now defaults to `gpt-6.3-astra` for Codex, `gemini-4-neon-high` for Antigravity and `kimi-code/k3.1-pro` for KimiCode. Low-tier defaults are unchanged.
 
 ### Fixed
 - **Desktop startup.** The Web, API, drawing and preview services now use separate ports. VideoAgents no longer stops processes based on which port they occupy. Startup errors show the assigned ports and recent Python output, including tracebacks when available.
