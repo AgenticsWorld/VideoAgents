@@ -13,6 +13,7 @@
 | Wan 3.0 | `镜头N xx-xx秒`，用户给多少逐字保留 | 写，同 2.5 切段 |
 | HappyWan（RH Standard / Prime） | 分镜时间段与逐镜动作、声音 | 写，同 2.5 切段 |
 | Kling 4.0（Fal 托管 kling/v4） | 官方提示词结构的事件序列 `0–X s: … X–Y s: … Y s–end: …`（Kling 4.0 User Guide） | 写，同 2.5 切段 |
+| Kling 4.5 Preview（RH 多图参考） | 接口以 duration 指定 3–45 整数秒 | 项目按 2.5 方式切段 |
 | MiniMax H3 | `[Shot N] At MM:SS.mmm, …` 切点时间戳，首镜不写，严格递增 | 写，逐镜精确切点 |
 | Seedance 2.0 | 官方指南：「模型对精确时间（如 0–3 秒）的支持不稳定，强行限制时长可能导致生成结果异常」 | **不写**，存量标签剔除 |
 | 其他 / 未知 | — | skipped |
@@ -21,7 +22,7 @@
 
 ## 写法
 
-**Seedance 2.5 / Wan 3.0 / HappyWan / Kling 4.0（Fal 托管 kling/v4）**：按 shot_list 累计边界四舍五入到整数秒切段，边界没前进的亚秒快切镜并入相邻段；
+**Seedance 2.5 / Wan 3.0 / HappyWan / Kling 4.0（Fal 托管 kling/v4） / Kling 4.5（RH 多图参考）**：按 shot_list 累计边界四舍五入到整数秒切段，边界没前进的亚秒快切镜并入相邻段；
 标签写在该段**第一镜**的段头后，段内其余镜不带标签；自 0 起、首尾相接、末段止于 `round(total_duration_s)`。
 
 ```

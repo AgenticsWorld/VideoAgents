@@ -32,7 +32,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from modules import happywan
+from modules import happywan, kling45
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("VIDEOAGENTS_DATA_DIR", ROOT / "data")).expanduser().resolve()
@@ -310,6 +310,20 @@ def _fetch_catalog(site: str) -> list[dict]:
         out = [r for r in ex.map(load, rows) if r]
     if not out:
         raise RuntimeError(f"RunningHub 模型目录解析为空({doc_root}/llms.txt)")
+    # 国际站接口页已上线，但 llms.txt 可能滞后。文档目录收录后优先采用在线 schema。
+    # https://www.runninghub.ai/zh-cn/call-api/api-detail/2136110560203849730
+    if site == "ai" and not any(m["id"] == kling45.ENDPOINT for m in out):
+        props = {
+            "prompt": {"type": "string"},
+            "imageUrls": {"type": "array", "minItems": 1, "maxItems": kling45.MAX_IMAGES},
+            "resolution": {"type": "string", "enum": ["480p", "1080p"]},
+            "duration": {"type": "string", "enum": [str(n) for n in range(kling45.MIN_SECONDS, kling45.MAX_SECONDS + 1)]},
+            "aspectRatio": {"type": "string", "enum": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"]},
+        }
+        out.append({"id": kling45.ENDPOINT, "name": "Kling 4.5 Preview · Reference to Video",
+                    "category": "Video Generation & Processing > reference-to-video", "task": "reference-to-video",
+                    "kind": "video", "schema": {"required": ["prompt", "imageUrls"], "properties": props},
+                    "caps": _caps(props)})
     # 同一端点在文档里可能挂在多个分类下:按 id 去重
     seen, uniq = set(), []
     for r in sorted(out, key=lambda r: (r["kind"], r["task"], r["id"])):
@@ -420,6 +434,11 @@ def find_entry(site: str, model_id: str) -> dict:
 def _need(entry: dict, first: bool, last: bool, refs: int, videos: int, audios: int) -> str:
     """该端点收不下本次输入时返回原因,收得下返回空串。"""
     c = entry["caps"]
+    if kling45.is_reference(entry["id"]):
+        if first or last:
+            return "多图参考不能混用首尾帧"
+        if not 1 <= refs <= kling45.MAX_IMAGES:
+            return f"多图参考需要 1–{kling45.MAX_IMAGES} 张图片(本次 {refs})"
     # HappyWan 的 schema 只把时长和分辨率列为必填，实际参考/首尾帧端点还需要素材。
     if (not (first or last or refs or videos or audios) and happywan.is_happywan(entry["id"])
             and entry["task"] != "text-to-video"):

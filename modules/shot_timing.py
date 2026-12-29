@@ -3,7 +3,7 @@
 背景:出片时只把组 total_duration_s 作 `--duration` 传给 genmedia,正文各 `Shot N:` 段从不带时长,模型自行分配组内节奏。
 各官方提示词技能(agents/08-video-gen/prompt/skills/<模型>-pe)对「时间」的口径不同,本模块按组生效模型分四种写法:
 
-  * Seedance 2.5(sd25)/ Wan 3.0(wan3)/ HappyWan / Kling 4.0(kling4,Fal 托管 kling/v4)——**连续整数秒时间段**
+  * Seedance 2.5(sd25)/ Wan 3.0(wan3)/ HappyWan / Kling 4.0(kling4,Fal 托管 kling/v4) / Kling 4.5(RH 多图参考)——**连续整数秒时间段**
     (官方 `0-5秒：…；5-10秒：…` / `镜头N xx-xx秒` / Kling `0–X s: … X–Y s: …`):
     时间段是「事件预算」不是帧级剪辑点,官方明说不能精确到 0.5 秒,事件过密应减段不细分。故按 shot_list 累计边界四舍五入
     到整数秒切段,亚秒级快切的相邻几镜并成一段;每段的标签写在该段**第一镜**的 `Shot N:` 段头之后:
@@ -30,14 +30,15 @@ import os
 import re
 from pathlib import Path
 
-from modules import happywan
+from modules import happywan, kling45
 from modules.whitebox import component, read
 
 KIND_SD25, KIND_SD20, KIND_H3, KIND_WAN3, KIND_KLING4 = 'sd25', 'sd20', 'h3', 'wan3', 'kling4'
 KIND_HAPPYWAN = 'happywan'
-SEGMENT_KINDS = (KIND_SD25, KIND_WAN3, KIND_HAPPYWAN, KIND_KLING4)
+KIND_KLING45 = 'kling45'
+SEGMENT_KINDS = (KIND_SD25, KIND_WAN3, KIND_HAPPYWAN, KIND_KLING4, KIND_KLING45)
 KIND_LABEL = {KIND_SD25: 'Seedance 2.5', KIND_SD20: 'Seedance 2.0', KIND_H3: 'MiniMax H3', KIND_WAN3: 'Wan 3.0',
-              KIND_HAPPYWAN: 'HappyWan', KIND_KLING4: 'Kling 4.0'}
+              KIND_HAPPYWAN: 'HappyWan', KIND_KLING4: 'Kling 4.0', KIND_KLING45: 'Kling 4.5 Preview'}
 
 CUM_TOL = 0.06        # H3 切点与累计时长允许误差(秒)
 TOTAL_TOL = 0.5       # 组 total_duration_s 与 Σ duration_s 允许误差
@@ -65,6 +66,8 @@ def model_kind(text) -> str:
         return KIND_SD25
     if 'seedance' in t or t.endswith('/sd20-pe') or 'sd20' in t:
         return KIND_SD20
+    if kling45.is_reference(t) or t.endswith('/kling45-pe'):
+        return KIND_KLING45
     if happywan.is_happywan(t):
         return KIND_HAPPYWAN
     if re.search(r'wan[-_ .]?3(?:[-_.]0)?(?![\d])', t) or t.endswith('/wan3-pe'):
@@ -300,7 +303,7 @@ def check_prompt(vp: str, durations, total, kind: str, gid: str) -> tuple[list[s
                 errs.append(f'{gid}: Shot {k} 切点 {t:.3f}s 不小于组总时长 {total}s')
             prev = t
         return errs, warns
-    # Seedance 2.5 / Wan 3.0 / HappyWan / Kling 4.0:时间段
+    # Seedance 2.5 / Wan 3.0 / HappyWan / Kling 4.0 / Kling 4.5:时间段
     found = []
     for k in range(1, n + 1):
         ms = list(TAG_RE.finditer(bodies[k]))
@@ -370,7 +373,7 @@ def sync_group(base: Path, ep: str, gid: str, write: bool, source: dict, zh=None
     kind = group_kind(base, ep, gid)
     result['kind'] = kind
     if not kind:
-        result['skipped'] = '生效视频模型未知(非 Seedance 2.x / MiniMax H3 / Wan 3.0 / HappyWan / Kling 4.0),不写镜次时长'
+        result['skipped'] = '生效视频模型未知(非 Seedance 2.x / MiniMax H3 / Wan 3.0 / HappyWan / Kling 4.0 / Kling 4.5),不写镜次时长'
         return result
     if total is None:
         result['errors'].append(f'{gid}: shot_list 组缺 total_duration_s')

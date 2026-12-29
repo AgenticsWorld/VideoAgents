@@ -2305,10 +2305,12 @@ def _image_rhapi(cfg, prompt, negative, refs, width, height, seed, output, aspec
 def _video_rhapi(cfg, prompt, first, last, duration, resolution, aspect, seed, output,
                  refs=None, audio_refs=None, gen_audio=None, return_last_frame="",
                  video_refs=None):
-    from modules import happywan, rh_models
+    from modules import happywan, kling45, rh_models
     refs, audio_refs, video_refs = list(refs or []), list(audio_refs or []), list(video_refs or [])
     entry = rh_models.pick_video_entry(cfg["site"], cfg["model"], bool(first), bool(last),
                                        len(refs), len(video_refs), len(audio_refs))
+    if kling45.is_reference(entry["id"]):
+        prompt = kling45.rh_prompt(prompt, len(refs))
     if happywan.is_happywan(entry["id"]):
         prompt = happywan.rh_prompt(prompt)
         for label, paths in (("参考视频", video_refs), ("参考音频", audio_refs)):

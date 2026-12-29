@@ -4,6 +4,9 @@ All notable public changes to VideoAgents are documented here.
 
 ## [Unreleased]
 
+### Added
+- **Kling 4.5 Preview.** The RunningHub multi-image endpoint now has a model-limit preset and the `kling45-pe` prompt skill. VideoAgents checks that all 1–9 reference images are named before upload and converts project references to `@image_1` through `@image_9`.
+
 ### Fixed
 - **Desktop startup.** The Web, API, drawing and preview services now use separate ports. VideoAgents no longer stops processes based on which port they occupy. Startup errors show the assigned ports and recent Python output, including tracebacks when available.
 
