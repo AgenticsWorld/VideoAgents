@@ -35,13 +35,15 @@ HTTP_METHODS = {"get", "post", "put", "delete", "patch", "options", "head", "tra
 def flat_routes(app):
     """按匹配顺序展开全部 API 路由(完整路径,含 include_router 的前缀)。
     FastAPI 旧版 include_router 把子路由摊平进 app.routes;新版(实测 0.142)留成一个节点、匹配时才展开,
-    节点的 effective_candidates() 给出带完整路径的条目。展开得对不对由 test_route_table_matches_openapi 用公开的 OpenAPI 对账。"""
+    0.170 的候选项延迟构建,需通过 effective_route_contexts() 取得完整路径。展开结果用公开的 OpenAPI 对账。"""
     out = []
 
     def walk(routes):
         for r in routes:
             if isinstance(r, APIRoute) or isinstance(getattr(r, "original_route", None), APIRoute):
                 out.append(FlatRoute(r.path, frozenset(r.methods), r.path_regex, r.path_format, r.include_in_schema))
+            elif hasattr(r, "effective_route_contexts"):
+                walk(r.effective_route_contexts())
             elif hasattr(r, "effective_candidates"):
                 walk(r.effective_candidates())
 

@@ -40,10 +40,18 @@ def _early_pts_clip(path: Path):
 def test_gray_frame_n_picks_exact_frame_despite_early_pts(tmp_path):
     clip = tmp_path / "early.mp4"
     _early_pts_clip(clip)
-    lum = lambda b: round(rt._mean(b))  # noqa: E731
+    # 不同 FFmpeg 版本在灰度与 yuv420p 之间转换时舍入不同。顺序解码作基准,按整帧字节核对定位结果。
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", str(clip), "-vf", "scale=16:9",
+        "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "-",
+    ])
+    size = 16 * 9
+    assert len(raw) == 48 * size
+    frames = [raw[i:i + size] for i in range(0, len(raw), size)]
+    assert len(set(frames)) == 48
     # 夹具确实复现了旧问题:按秒取第 12 帧时刻拿到的是第 13 帧
-    assert lum(rt._gray_frame(clip, 12 / FPS, 16, 9)) == 13 * 5 + 10
+    assert rt._gray_frame(clip, 12 / FPS, 16, 9) == frames[13]
     for n in (0, 1, 12, 24, 46, 47):
-        assert lum(rt._gray_frame_n(clip, n, FPS, 16, 9)) == n * 5 + 10
+        assert rt._gray_frame_n(clip, n, FPS, 16, 9) == frames[n]
     # 末帧之后抽空 → 退回 _gray_frame 的逐级回退(issue #88),拿到末尾附近一帧而非空
-    assert lum(rt._gray_frame_n(clip, 48, FPS, 16, 9)) >= 45 * 5 + 10
+    assert rt._gray_frame_n(clip, 48, FPS, 16, 9) in frames[45:]
