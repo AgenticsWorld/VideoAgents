@@ -38,6 +38,17 @@ def test_builtin_defaults_when_nothing_saved(cfg_file):
     assert core.default_agent_model(HIGH_AGENT, "global") == {"engine": "", "model": ""}
 
 
+@pytest.mark.parametrize("engine,high,low", [
+    ("codex", "gpt-6.3-astra", "gpt-6.1-terra"),
+    ("antigravity", "gemini-4-neon-high", "gemini-3.8-flash-medium"),
+    ("kimi", "kimi-code/k3.1-pro", "kimi-code/kimi-for-coding"),
+])
+def test_smart_engine_defaults(engine, high, low):
+    mode = core.SMART_MODE_BY_ENGINE[engine]
+    assert core.default_agent_model(HIGH_AGENT, mode, cfg={}) == {"engine": engine, "model": high}
+    assert core.default_agent_model(LOW_AGENT, mode, cfg={}) == {"engine": engine, "model": low}
+
+
 def test_override_one_tier_then_reset(cfg_file):
     _save({"agentmodel_mode": "smart_claude"})
     _save({"smart_models": {"smart_claude": {"high": "claude-opus-5-5", "low": ""}}})

@@ -193,7 +193,6 @@ def test_antigravity_models_and_effort():
     assert core.engine_effort_args("antigravity", "max") == ["--effort", "max"]
     assert core.engine_effort_args("antigravity", "") == []
     assert core.SMART_MODE_BY_ENGINE["antigravity"] == "smart_antigravity"
-    assert core.AM_MODE_MODELS["smart_antigravity"]["high"]["model"] == "gemini-4-argon-high"
     assert core.CLI_ENV_VARS["antigravity"] == "AGY_BIN" and "antigravity" in core.ENGINES
 
 

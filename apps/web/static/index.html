@@ -1351,12 +1351,12 @@ const SMART='__smart';
 const SMART_MODE_BY_ENGINE={claude:'smart_claude',codex:'smart_codex',kimi:'smart_kimi',pi:'smart_pi',opencode:'smart_deepseek',grok:'smart_grok',antigravity:'smart_antigravity'};
 const SMART_TITLES={
   claude:'按任务类型自动选 claude 模型:创作核心→opus(最新) 轻量→sonnet',
-  codex:'按任务类型自动选 codex 模型:创作核心→gpt-6.1-sol 轻量→gpt-6.1-terra',
-  kimi:'按任务类型自动选 kimi 模型:创作核心→K3 轻量→K2.7 Coding',
+  codex:'按任务类型自动选 codex 模型:创作核心→gpt-6.3-astra 轻量→gpt-6.1-terra',
+  kimi:'按任务类型自动选 kimi 模型:创作核心→K3.1 Pro 轻量→K2.7 Coding',
   pi:'按任务类型自动选 pi 模型:创作核心→openai-codex · gpt-6.1-sol 轻量→openai-codex · gpt-6-luna',
   opencode:'按任务类型自动选 DeepSeek 模型(opencode 引擎):创作核心→V4 Pro 轻量→V4.1 Flash',
   grok:'按任务类型自动选 grok 模型:创作核心→Grok 4.7 轻量→Grok 4.6',
-  antigravity:'按任务类型自动选 antigravity 模型:创作核心→Gemini 4 Argon High 轻量→Gemini 3.8 Flash Medium',
+  antigravity:'按任务类型自动选 antigravity 模型:创作核心→Gemini Neon (High) 轻量→Gemini 3.8 Flash Medium',
 };
 
 // opencode 静态兜底(动态列表读不到时用);具体模型区首项:DeepSeek V4 Pro(顶栏默认选「智能分配」)。
@@ -1369,6 +1369,7 @@ const OPENCODE_STATIC=[
 ];
 // codex 静态兜底(动态列表 GET /engines/codex/models 读不到时用;来源 `codex debug models` 官方目录)
 const CODEX_STATIC=[
+  ['gpt-6.3-astra','gpt-6.3-astra'],
   ['gpt-6.1-sol','gpt-6.1-sol'],['gpt-6-astra','gpt-6-astra'],['gpt-6.1-terra','gpt-6.1-terra'],['gpt-6-sol','gpt-6-sol'],['gpt-6-luna','gpt-6-luna'],
   ['gpt-5.6-sol','gpt-5.6-sol'],['gpt-5.6-terra','gpt-5.6-terra'],['gpt-5.6-luna','gpt-5.6-luna'],
   ['gpt-5.5','gpt-5.5'],
@@ -1393,6 +1394,7 @@ const KIMI_STATIC=[
 // antigravity 静态兜底(动态列表 GET /engines/antigravity/models 读不到时用;来源 `agy models`,
 // Google 账号登录凭证;推理档位写在模型 id 后缀里)
 const AGY_STATIC=[
+  ['gemini-4-neon-high','Gemini Neon (High)'],
   ['gemini-4-argon-high','Gemini 4 Argon (High)'],
   ['gemini-4-argon-medium','Gemini 4 Argon (Medium)'],
   ['gemini-4-argon-low','Gemini 4 Argon (Low)'],

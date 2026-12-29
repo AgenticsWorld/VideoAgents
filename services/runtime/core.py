@@ -3013,13 +3013,13 @@ AGENTMODELS_PATH = RUNTIME_DIR / "agentmodels.json"
 # 避免「跟随全局」与「智能分配」/旧手动配置并存冲突。
 #   global       全部 Agent 跟随顶栏全局设置
 #   smart_claude 按任务复杂度自动选 claude 模型(high→opus 最新版 low→sonnet)
-#   smart_codex  按任务复杂度自动选 codex 模型(high→gpt-6.1-sol low→gpt-6.1-terra)
-#   smart_kimi   按任务复杂度自动选 kimi 模型(high→K3 low→K2.7 Coding)
+#   smart_codex  按任务复杂度自动选 codex 模型(high→gpt-6.3-astra low→gpt-6.1-terra)
+#   smart_kimi   按任务复杂度自动选 kimi 模型(high→K3.1 Pro low→K2.7 Coding)
 #   smart_pi     按任务复杂度自动选 pi 模型(high→openai-codex/gpt-6.1-sol low→openai-codex/gpt-6-luna)
 #   smart_deepseek 按任务复杂度自动选 DeepSeek 模型(opencode 引擎,high→V4 Pro low→V4.1 Flash;
 #     Go 渠道的 V4 Flash 已于 2026-10 从模型目录下架,OpenCode 2 直接报 Model unavailable)
 #   smart_grok   按任务复杂度自动选 grok 模型(high→Grok 4.7 low→Grok 4.6)
-#   smart_antigravity 按任务复杂度自动选 antigravity 模型(high→Gemini 4 Argon High
+#   smart_antigravity 按任务复杂度自动选 antigravity 模型(high→Gemini Neon (High)
 #                low→Gemini 3.8 Flash Medium)
 AM_MODES = ("global", "smart_claude", "smart_codex", "smart_kimi", "smart_pi",
             "smart_deepseek", "smart_grok", "smart_antigravity")
@@ -3055,9 +3055,9 @@ AM_MODE_MODELS = {
     # opus 不锁版本号:CLI 侧别名始终指向最新 opus
     "smart_claude": {"high": {"engine": "claude", "model": "opus"},
                      "low": {"engine": "claude", "model": "sonnet"}},
-    "smart_codex": {"high": {"engine": "codex", "model": "gpt-6.1-sol"},
+    "smart_codex": {"high": {"engine": "codex", "model": "gpt-6.3-astra"},
                     "low": {"engine": "codex", "model": "gpt-6.1-terra"}},
-    "smart_kimi": {"high": {"engine": "kimi", "model": "kimi-code/k3"},
+    "smart_kimi": {"high": {"engine": "kimi", "model": "kimi-code/k3.1-pro"},
                    "low": {"engine": "kimi", "model": "kimi-code/kimi-for-coding"}},
     # pi 引擎经 openai-codex 渠道调用(模型 id 为 pi --list-models 的 provider/model)
     "smart_pi": {"high": {"engine": "pi", "model": "openai-codex/gpt-6.1-sol"},
@@ -3071,7 +3071,7 @@ AM_MODE_MODELS = {
                    "low": {"engine": "grok", "model": "grok-4.6"}},
     # antigravity 引擎(Antigravity CLI,Google 账号登录凭证;模型 id 同 `agy models` 列表,
     # 推理档位写在模型 id 后缀里)
-    "smart_antigravity": {"high": {"engine": "antigravity", "model": "gemini-4-argon-high"},
+    "smart_antigravity": {"high": {"engine": "antigravity", "model": "gemini-4-neon-high"},
                           "low": {"engine": "antigravity", "model": "gemini-3.8-flash-medium"}},
 }
 
