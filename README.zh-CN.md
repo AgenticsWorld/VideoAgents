@@ -80,14 +80,14 @@
 
 |                     | 支持                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 🤖 **执行引擎**     | Agentics（内置：随程序打包的 Pi，使用 VideoAgents 账号或本地 OpenAI 兼容模型）· Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
-| 🖼 **图像**         | Agentics · OpenRouter · 火山引擎 · BytePlus · Fal · RunningHub · ComfyUI                                           |
-| 🎬 **视频**         | Agentics · OpenRouter · 火山引擎 · BytePlus · Fal · RunningHub · ComfyUI                                           |
-| 🎙 **语音 / TTS**   | Agentics · OpenRouter · 火山引擎 · ElevenLabs · MiniMax · ComfyUI                                                  |
-| 🎵 **音乐**         | 代码作曲 · Agentics · OpenRouter · ElevenLabs · ComfyUI                                                            |
+| 🤖 **执行引擎**     | VideoAgents（内置：随程序打包的 Pi，使用 VideoAgents 账号或本地 OpenAI 兼容模型）· Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
+| 🖼 **图像**         | VideoAgents · OpenRouter · 火山引擎 · BytePlus · Fal · RunningHub · ComfyUI                                           |
+| 🎬 **视频**         | VideoAgents · OpenRouter · 火山引擎 · BytePlus · Fal · RunningHub · ComfyUI                                           |
+| 🎙 **语音 / TTS**   | VideoAgents · OpenRouter · 火山引擎 · ElevenLabs · MiniMax · ComfyUI                                                  |
+| 🎵 **音乐**         | 代码作曲 · VideoAgents · OpenRouter · ElevenLabs · ComfyUI                                                            |
 | 🔊 **音效**         | 代码音效 · Openverse · ElevenLabs · Fal                                                                            |
-| 🧑 **数字人**       | Agentics · HeyGen · Kling AI · ComfyUI                                                                             |
-| 🔍 **超分**         | FFmpeg · Agentics · 火山引擎 · MiniMax · ComfyUI                                                                   |
+| 🧑 **数字人**       | VideoAgents · HeyGen · Kling AI · ComfyUI                                                                             |
+| 🔍 **超分**         | FFmpeg · VideoAgents · 火山引擎 · MiniMax · ComfyUI                                                                   |
 | 🌍 **世界模型**     | World Labs Marble · HunyuanWorld（自有 GPU 部署）                                                                  |
 | ☁️ **对象存储**     | 火山引擎 TOS · 阿里云 OSS · 腾讯云 COS · 任意 S3 兼容服务                                                          |
 | 📣 **发布平台**     | YouTube · YouTube Shorts · Bilibili · TikTok · Instagram · 抖音 · 小红书                                                       |
@@ -265,7 +265,7 @@ python apps/web/server.py
 
 需要无人值守的全自动流水线时，用 `make run-auto` 启动，`claude` 引擎的 Agent 执行命令时不再弹审批。该模式下 Agent 可以执行任意命令，请只在可信的机器上使用。
 
-桌面端开发、打包、发版和内置 Agentics 引擎见 [`docs/DEVELOPMENT.zh-CN.md`](docs/DEVELOPMENT.zh-CN.md)。
+桌面端开发、打包、发版和内置 VideoAgents 引擎见 [`docs/DEVELOPMENT.zh-CN.md`](docs/DEVELOPMENT.zh-CN.md)。
 
 <br/>
 

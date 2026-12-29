@@ -120,8 +120,8 @@ def test_synth_refuses_to_overwrite_user_master_and_keeps_failures(tmp_path):
 
 
 def test_clone_support_matrix():
-    assert genmedia.clone_support({"provider": "agentics", "clone": "qwen3tts-clone"})[0]
-    assert not genmedia.clone_support({"provider": "agentics", "clone": ""})[0]
+    assert genmedia.clone_support({"provider": "videoagents", "clone": "qwen3tts-clone"})[0]
+    assert not genmedia.clone_support({"provider": "videoagents", "clone": ""})[0]
     assert genmedia.clone_support({"provider": "comfyui", "mode": "local", "workflow": "comfy/x.json"})[0]
     assert not genmedia.clone_support({"provider": "comfyui", "mode": "rh_cn", "workflow": "comfy/x.json"})[0]
     assert genmedia.clone_support({"provider": "volcengine", "model": genmedia.SEEDAUDIO_MODEL})[0]
@@ -156,14 +156,14 @@ def test_clone_from_dispatch(tmp_path, monkeypatch):
     genmedia.generate_tts("你好", str(out), clone_from=str(sample))
     assert "@音频1" in seen["volc"][0] and "你好" in seen["volc"][0] and len(seen["volc"][1]) == 1
 
-    monkeypatch.setattr(genmedia, "get_config", lambda kind, *a, **k: {"provider": "agentics", "clone": "voice-only",
+    monkeypatch.setattr(genmedia, "get_config", lambda kind, *a, **k: {"provider": "videoagents", "clone": "voice-only",
                                                                        "model": "", "profile_code": ""})
-    monkeypatch.setattr(genmedia, "_agentics_profile", lambda kind, code: {"token_schema": {"files": {}}})
+    monkeypatch.setattr(genmedia, "_videoagents_profile", lambda kind, code: {"token_schema": {"files": {}}})
     with pytest.raises(RuntimeError, match="不收参考音频"):
         genmedia.generate_tts("你好", str(out), clone_from=str(sample))
-    monkeypatch.setattr(genmedia, "_agentics_profile",
+    monkeypatch.setattr(genmedia, "_videoagents_profile",
                         lambda kind, code: {"token_schema": {"files": {"reference_audios": {"required": True}}}})
-    monkeypatch.setattr(genmedia, "_agentics_generate",
+    monkeypatch.setattr(genmedia, "_videoagents_generate",
                         lambda kind, cfg, params, files, profile=None: seen.setdefault("ag", (cfg["model"], files)) and b"ID3")
     genmedia.generate_tts("你好", str(out), clone_from=str(sample))
     assert seen["ag"] == ("voice-only", {"reference_audios": [str(sample.resolve())]})

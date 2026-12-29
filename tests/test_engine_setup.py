@@ -288,7 +288,7 @@ def test_api_engine_login_and_terminal_install(monkeypatch, tmp_path):
     assert asyncio.run(core.api_engine_install("claude", {"mode": "terminal"}))["opened"]
     assert opened[-1][1] == "install-claude" and "claude.ai/install" in opened[-1][2]
     with pytest.raises(core.ServiceError) as ei:
-        asyncio.run(core.api_engine_install("deepagents", {}))
+        asyncio.run(core.api_engine_install("videoagents", {}))
     assert ei.value.status_code == 404
 
 

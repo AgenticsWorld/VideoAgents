@@ -55,16 +55,16 @@ def test_prompt_file(tmp_path, monkeypatch, kind):
         genmedia.main()
 
 
-def test_agentics_limits_and_reclaim_metadata(tmp_path, monkeypatch):
-    genmedia._check_agentics_files(["i"] * 9, ["a"])
+def test_videoagents_limits_and_reclaim_metadata(tmp_path, monkeypatch):
+    genmedia._check_videoagents_files(["i"] * 9, ["a"])
     with pytest.raises(RuntimeError, match="11"):
-        genmedia._check_agentics_files(["i"] * 9, ["a"], ["v"])
+        genmedia._check_videoagents_files(["i"] * 9, ["a"], ["v"])
     monkeypatch.setattr(genmedia, "_forbid_dispatch_layer", lambda kind: None)
     task_id = "3fd38092-a00e-4853-8ebc-827f65e16f16"
     task = {"task_id": task_id, "status": 2, "profile_code": "video-test", "cost_usd": "0.5",
             "result": {"artifacts": [{"url": "https://example.invalid/private"}]}}
-    monkeypatch.setattr(genmedia, "_agentics_json", lambda *a, **kw: {"task": task})
-    monkeypatch.setattr(genmedia, "_agentics_download", lambda *a: b"video")
+    monkeypatch.setattr(genmedia, "_videoagents_json", lambda *a, **kw: {"task": task})
+    monkeypatch.setattr(genmedia, "_videoagents_download", lambda *a: b"video")
     path = tmp_path / "sample.mp4"
     genmedia.reclaim_video(task_id, str(path))
     usage = json.loads(path.with_suffix(".meta.json").read_text())["usage"]
@@ -94,24 +94,24 @@ def test_runninghub_reclaim_never_creates_or_cancels(tmp_path, monkeypatch):
     assert calls == ["/task/openapi/status"]
 
 
-def test_agentics_bad_profile_fails_before_upload():
-    profile = {"profile_code": "bad", "media_type": genmedia.AGENTICS_MEDIA_TYPES["music"],
+def test_videoagents_bad_profile_fails_before_upload():
+    profile = {"profile_code": "bad", "media_type": genmedia.VIDEOAGENTS_MEDIA_TYPES["music"],
                "token_schema": {"version": 1, "media_type": "music",
                "parameters": {"duration": {"targets": [{"input": "top_k"}]}}}}
     with pytest.raises(RuntimeError, match="duration"):
-        genmedia._agentics_payload(profile, {"duration": 12}, {})
+        genmedia._videoagents_payload(profile, {"duration": 12}, {})
 
 
-def test_agentics_video_metadata_allowlist(tmp_path, monkeypatch):
+def test_videoagents_video_metadata_allowlist(tmp_path, monkeypatch):
     profile = {"profile_code": "selected", "media_type": 1, "token_schema": {"version": 1, "media_type": "video", "parameters": {"prompt": {}}}}
     task = {"task_id": "job", "status": 2, "consume_coins": 7, "api_key": "exclude",
             "result": {"artifacts": [{"url": "https://example.invalid/token"}]}}
-    monkeypatch.setattr(genmedia, "_agentics_profile", lambda *args: profile)
-    monkeypatch.setattr(genmedia, "_agentics_json", lambda *args, **kwargs: {"task": task})
-    monkeypatch.setattr(genmedia, "_agentics_download", lambda *args: b"video")
+    monkeypatch.setattr(genmedia, "_videoagents_profile", lambda *args: profile)
+    monkeypatch.setattr(genmedia, "_videoagents_json", lambda *args, **kwargs: {"task": task})
+    monkeypatch.setattr(genmedia, "_videoagents_download", lambda *args: b"video")
     monkeypatch.setattr(genmedia, "_probe_video_meta", lambda path: {"width": 1280, "height": 720})
     output = tmp_path / "sample.mp4"
-    genmedia._generate_video_with({"provider": "agentics", "_user_resolution": True}, "hello", str(output),
+    genmedia._generate_video_with({"provider": "videoagents", "_user_resolution": True}, "hello", str(output),
                                   "", "", 5, "720p", "16:9", 1, [], [], False, "", [], "")
     usage = json.loads(output.with_suffix(".meta.json").read_text())["usage"]
     assert usage["consume_coins"] == 7 and usage["usage_status"] == "reported"

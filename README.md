@@ -80,14 +80,14 @@ To continue in an existing Codex or Claude Code session, choose **Engine → oth
 
 |                         | Supported                                                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 🤖 **Agent engines**    | Agentics (built in: bundled Pi running on your VideoAgents account or a local OpenAI-compatible model) · Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
-| 🖼 **Image**            | Agentics · OpenRouter · Volcano Engine · BytePlus · Fal · RunningHub · ComfyUI                                                  |
-| 🎬 **Video**            | Agentics · OpenRouter · Volcano Engine · BytePlus · Fal · RunningHub · ComfyUI                                                  |
-| 🎙 **Voice / TTS**      | Agentics · OpenRouter · Volcano Engine · ElevenLabs · MiniMax · ComfyUI                                                         |
-| 🎵 **Music**            | Code composition · Agentics · OpenRouter · ElevenLabs · ComfyUI                                                                 |
+| 🤖 **Agent engines**    | VideoAgents (built in: bundled Pi running on your VideoAgents account or a local OpenAI-compatible model) · Claude Code · Codex CLI · Kimi Code · Pi · OpenCode · Grok Build · Antigravity CLI |
+| 🖼 **Image**            | VideoAgents · OpenRouter · Volcano Engine · BytePlus · Fal · RunningHub · ComfyUI                                                  |
+| 🎬 **Video**            | VideoAgents · OpenRouter · Volcano Engine · BytePlus · Fal · RunningHub · ComfyUI                                                  |
+| 🎙 **Voice / TTS**      | VideoAgents · OpenRouter · Volcano Engine · ElevenLabs · MiniMax · ComfyUI                                                         |
+| 🎵 **Music**            | Code composition · VideoAgents · OpenRouter · ElevenLabs · ComfyUI                                                                 |
 | 🔊 **Sound effects**    | Code-synthesized · Openverse · ElevenLabs · Fal                                                                                 |
-| 🧑 **Digital human**    | Agentics · HeyGen · Kling AI · ComfyUI                                                                                          |
-| 🔍 **Upscale**          | FFmpeg · Agentics · Volcano Engine · MiniMax · ComfyUI                                                                          |
+| 🧑 **Digital human**    | VideoAgents · HeyGen · Kling AI · ComfyUI                                                                                          |
+| 🔍 **Upscale**          | FFmpeg · VideoAgents · Volcano Engine · MiniMax · ComfyUI                                                                          |
 | 🌍 **World model**      | World Labs Marble · HunyuanWorld (self-hosted GPU)                                                                              |
 | ☁️ **Object storage**   | Volcano Engine TOS · Alibaba Cloud OSS · Tencent Cloud COS · any S3-compatible service                                          |
 | 📣 **Publishing**       | YouTube · YouTube Shorts · Bilibili · TikTok · Instagram · Douyin · Xiaohongshu                                                             |
@@ -263,7 +263,7 @@ Open <http://127.0.0.1:8630>. API documentation is at <http://127.0.0.1:8630/api
 
 For unattended pipelines, `make run-auto` starts the console in full-auto mode, so the creator on the `claude` engine runs shell commands without approval prompts. The creator can then execute any command, so use it only on a trusted machine.
 
-Desktop development, packaging, releases and the built-in Agentics engine are covered in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+Desktop development, packaging, releases and the built-in VideoAgents engine are covered in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 <br/>
 

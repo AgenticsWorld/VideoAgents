@@ -38,7 +38,7 @@ CLI:
   python3 modules/genmedia.py reclaim [--task-id <UUID|cgt-xxxx>;Fal 任务可省略] --output out.mp4 \
       [--return-last-frame tail.png]
 
-  恢复已建成的视频任务:AgenticsLLM UUID 或方舟 cgt-… task ID 均可;Fal 任务按 --output 找在途任务台账
+  恢复已建成的视频任务:VideoAgents UUID 或方舟 cgt-… task ID 均可;Fal 任务按 --output 找在途任务台账
   (data/.videoagents/pending_tasks/,任务一建成就落盘),不必给 ID。仅查询状态并
   下载产物,绝不重新提交、不重复计费。Fal 渠道(图像 / 视频 / 音效)另有自动续接:进程中途被掐后,
   同一条命令原样重跑会接着等原任务,不重新提交。适用于提交后被网络/工具超时掐断的场景
@@ -60,7 +60,7 @@ CLI:
     comfyui    SeedVR2 类工作流,自有连接配置:本地/Comfy Cloud 用超分段选中的 comfy/scale-* 模板
                (默认 scale-seedvr2-api.json);RunningHub 用超分段自有的云端工作流(无占位符时直绑
                源视频加载节点 + SeedVR2Preprocess 上游缩放节点 + 采样器种子;源视频 ≤30MB)
-    agentics   AgenticsLLM 超分 profile(media_type=Scale,如 scale-seedvr2;登录桌面端账号计费):
+    videoagents   VideoAgents 超分 profile(media_type=Scale,如 scale-seedvr2;登录桌面端账号计费):
                源视频按 profile 声明的附件位上传,目标档位/宽高/种子按固定字段提交,任务同视频
                为长任务(中断后 reclaim --task-id <UUID> 续等);产物尺寸≠目标时自动缩到成片档
   目标尺寸 = --resolution(缺省项目成片档)短边 × 画幅(--aspect 缺省跟随源视频实测宽高),
@@ -83,7 +83,7 @@ Python:
       generate_music, generate_sfx, generate_tts, get_config
 
 渠道:
-  图像: agentics(登录账号 + 后端 profile) / openrouter(图像 API POST /images:画幅、分辨率档按在线目录里
+  图像: videoagents(登录账号 + 后端 profile) / openrouter(图像 API POST /images:画幅、分辨率档按在线目录里
         该模型支持的取;目录没收录的模型走 chat completions, modalities=image)
         / volcengine(方舟 images/generations,Seedream 系列)
         / byteplus(海外 ModelArk,与方舟同构 API)
@@ -96,7 +96,7 @@ Python:
         尺寸/画幅/参考图上限/seed/负面提示词按家族映射;Key 与视频段 Fal 共用,环境变量兜底 FAL_KEY;
         清单以外的模型(设置页「搜索 Fal 模型」选来的)按 Fal 模型目录里该端点的参数表组请求体,见 modules/fal_models.py)
         / comfyui(本地 / Comfy Cloud / RunningHub 云托管)
-  视频: agentics(登录账号 + 后端 profile) / openrouter(POST /v1/videos 异步任务;Seedance 2.0/2.5 与
+  视频: videoagents(登录账号 + 后端 profile) / openrouter(POST /v1/videos 异步任务;Seedance 2.0/2.5 与
         MiniMax H3(minimax/hailuo-3)支持多参考图/参考视频/参考音频 input_references,上限同各自直连,
         其它模型仅首尾帧)
         / volcengine(方舟 contents/generations/tasks)
@@ -118,7 +118,7 @@ Python:
         / minimax(POST /v2/video_regeneration Regenerate-2K;模型固定 MiniMax-H3,2K 后缩到成片档)
         / comfyui(SeedVR2 类工作流,超分段自有连接;本地/Cloud 用 comfy/scale-* 模板,RunningHub 用
         自有云端工作流)——渠道只看「生成模型」页超分段,失败即报错不降级
-  音乐: agentics(登录账号 + 后端 profile) / openrouter(chat completions 流式, modalities=audio;Lyria 3 Pro 完整歌曲 /
+  音乐: videoagents(登录账号 + 后端 profile) / openrouter(chat completions 流式, modalities=audio;Lyria 3 Pro 完整歌曲 /
         Lyria 3 Clip 30s 片段;输出格式按扩展名 mp3/wav/flac/opus)
         / elevenlabs(POST /v1/music,Eleven Music v1/v2;--duration 指定时长 3–600s,
         省略=模型自定;force_instrumental 由「生成模型」页配置,默认纯音乐;仅 .mp3/.opus)
@@ -137,7 +137,7 @@ Python:
   TTS : 每个渠道有语音模式(2026-10-02,modules/voice_library.py):音色设计=Voice Design 模型按声纹卡描述出嗓音样本、
         Voice Clone 模型拿样本当参考出对白/旁白;音色库=从音色库给每个人物选音色(登记 casting.json)再合成。音色库不在
         界面设置,宿主自动拉取,候选见 `voices` 子命令;不带人物也没给音色的调用自动取旁白型音色。
-        agentics(登录账号 + 后端 profile;音色设计=design/clone 两个 profile,音色库=clone profile + 本地音色库
+        videoagents(登录账号 + 后端 profile;音色设计=design/clone 两个 profile,音色库=clone profile + 本地音色库
         data/TimbreModel)/ openrouter(仅音色库;POST /api/v1/audio/speech,原始字节流;.mp3 或 pcm 裸流;
         Grok Voice / MAI-Voice-2 / Voxtral / Kokoro 等,音色名因模型而异,取自模型目录 supported_voices)
         / volcengine(豆包语音;凭证=新版语音技术控制台「API Key 管理」的 API Key,
@@ -213,6 +213,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:  # direct CLI also uses package-based continuation helpers
     sys.path.insert(0, str(ROOT))
 from modules.studio_tasks import track as _studio_track
+from modules import engine_compat
 
 DATA_DIR = Path(os.environ.get("VIDEOAGENTS_DATA_DIR", ROOT / "data")).expanduser().resolve()
 RUNTIME_DIR = Path(os.environ.get(
@@ -228,20 +229,20 @@ ENV_KEYS = {"openrouter": "OPENROUTER_API_KEY",
             "elevenlabs": "ELEVENLABS_API_KEY", "minimax": "MINIMAX_API_KEY",
             "fal": "FAL_KEY"}
 OPENROUTER_DIRECT_BASE = "https://openrouter.ai/api/v1"
-AGENTICS_SERVICE_ORIGINS = {
+VIDEOAGENTS_SERVICE_ORIGINS = {
     "https://api.agentics.world",
     "https://devapi.agentics.world",
     "https://api.shumati.cn",
 }
-# Agentics 媒体 profile 的 media_type 枚举(与 services/runtime/core.py 同步)。
+# VideoAgents 媒体 profile 的 media_type 枚举(与 services/runtime/core.py 同步)。
 # digital_human(2026-09-18)=数字人:人物图 + 对白音频出说话片段,现有 profile
 # infiniteTalk-1char / infiniteTalk-2char;数值按服务端枚举顺序取 5
 # upscale(2026-09-25)=超分:源视频出高分辨率版,现有 profile scale-seedvr2;数值按服务端枚举顺序取 6
 # (媒体类型 Scale;本机无 JWT 未实测,若目录里 scale-* profile 归不进超分段即此值须订正)
-AGENTICS_MEDIA_TYPES = {"video": 1, "image": 2, "music": 3, "tts": 4, "digital_human": 5,
+VIDEOAGENTS_MEDIA_TYPES = {"video": 1, "image": 2, "music": 3, "tts": 4, "digital_human": 5,
                         "upscale": 6}
 # 长任务类别:等待上限同视频,超时不自动取消服务端任务(可 reclaim 继续等)
-AGENTICS_LONG_KINDS = {"video", "digital_human", "upscale"}
+VIDEOAGENTS_LONG_KINDS = {"video", "digital_human", "upscale"}
 
 ASPECT_SIZES = {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (1024, 1024),
                 "4:3": (1152, 864), "3:4": (864, 1152), "21:9": (1680, 720)}
@@ -290,11 +291,11 @@ LTX25_DEFAULTS = {
 
 VIDEO_POLL_INTERVAL = 10
 VIDEO_TIMEOUT = 1800
-AGENTICS_VIDEO_TIMEOUT = 7200
+VIDEOAGENTS_VIDEO_TIMEOUT = 7200
 # 图像生成单次请求/等待上限(秒),各云端图像渠道共用;与视频、ComfyUI 同口径 1800s。
-# 原 600s:Agentics 转发的 FLUX.2 多参考链实测 10 张参考约 706s(2026-10-09),会在出图前被主动取消
+# 原 600s:VideoAgents 转发的 FLUX.2 多参考链实测 10 张参考约 706s(2026-10-09),会在出图前被主动取消
 IMAGE_TIMEOUT = 1800
-AGENTICS_HEARTBEAT_INTERVAL = 60
+VIDEOAGENTS_HEARTBEAT_INTERVAL = 60
 COMFY_TIMEOUT = 1800
 COMFY_QUEUE_SUBMIT_GRACE = 30
 COMFY_QUEUE_DISAPPEAR_GRACE = 15
@@ -306,7 +307,7 @@ def _forbid_dispatch_layer(kind: str) -> None:
     """调度层守卫:00-orchestration 各 Agent(总制片/context/evaluation 等)只派单
     不生成,禁止直接调用生成能力(SOUL.md 边界)。VIDEOAGENTS_AGENT 由 runtime 注入运行
     环境并传递到全部子进程,所以总制片自己写 driver 脚本绕道也拦得住;对 codex /
-    agentics(内置 pi)等引擎(没有 PreToolUse hook)这里是唯一的机制级硬拦截。"""
+    videoagents(内置 pi)等引擎(没有 PreToolUse hook)这里是唯一的机制级硬拦截。"""
     agent = os.environ.get("VIDEOAGENTS_AGENT", "")
     # 修改师(00-orchestration/reviser)归入调度层分组但亲手代行专业工位重出产物,放行
     if agent.startswith("00-orchestration/") and agent != "00-orchestration/reviser":
@@ -322,7 +323,7 @@ def _openrouter_connection(api_key: str = "") -> tuple[str, str, bool]:
     return OPENROUTER_DIRECT_BASE, configured, False
 
 
-def _agentics_connection() -> tuple[str, str]:
+def _videoagents_connection() -> tuple[str, str]:
     """Return the trusted service origin and signed-in desktop JWT."""
     jwt = str(os.environ.get("VIDEOAGENTS_USER_JWT") or "").strip()
     origin = str(os.environ.get("VIDEOAGENTS_SERVICE_API_ORIGIN") or "").strip().rstrip("/")
@@ -331,9 +332,9 @@ def _agentics_connection() -> tuple[str, str]:
         if wrapper.endswith("/wrapper/openrouter"):
             origin = wrapper[:-len("/wrapper/openrouter")]
     if not jwt:
-        raise RuntimeError("AgenticsLLM 仅支持已登录的桌面端账号；请先在生成模型页登录")
-    if origin not in AGENTICS_SERVICE_ORIGINS:
-        raise RuntimeError("AgenticsLLM 服务域未配置或不受信任")
+        raise RuntimeError("VideoAgents 仅支持已登录的桌面端账号；请先在生成模型页登录")
+    if origin not in VIDEOAGENTS_SERVICE_ORIGINS:
+        raise RuntimeError("VideoAgents 服务域未配置或不受信任")
     return origin, jwt
 
 
@@ -363,7 +364,7 @@ def resolve_video_override(settings_dir: Path, grp: str, global_provider: str, g
     返回 {provider, video_model, source(global|episode|group), notes[]}(与 services.runtime.core.group_video_candidates 同口径)。"""
     out = {"provider": global_provider, "video_model": global_model, "source": "global", "notes": []}
     es = _read_override_json(settings_dir / "episode.json")
-    ov, eprov = str(es.get("video_model") or ""), str(es.get("provider") or "")
+    ov, eprov = str(es.get("video_model") or ""), engine_compat.provider_id(str(es.get("provider") or ""))
     if ov and es.get("provider_override") and eprov and eprov != global_provider:
         try:
             get_config("video", provider_override=eprov, model_override=ov)
@@ -385,7 +386,7 @@ def resolve_video_override(settings_dir: Path, grp: str, global_provider: str, g
         else:
             out.update(video_model=ov, source="episode")
     gs = _read_override_json(settings_dir / f"{grp}.json")
-    gov, gprov = str(gs.get("video_model") or ""), str(gs.get("provider") or "")
+    gov, gprov = str(gs.get("video_model") or ""), engine_compat.provider_id(str(gs.get("provider") or ""))
     base = "本集" if out["source"] == "episode" else "全局"
     if gov and gs.get("provider_override") and gprov and gprov != out["provider"]:
         # 组级切换渠道(2026-11-08):同集级,按该渠道取整份配置,不可用则按本集/全局执行
@@ -491,7 +492,7 @@ def nsfw_settings() -> dict:
     out["failover"] = bool(saved.get("failover", True))
     for k, fields in (("text", ("engine", "model")), ("image", ("provider", "model")), ("video", ("provider", "model"))):
         sub = saved.get(k) if isinstance(saved.get(k), dict) else {}
-        out[k] = {f: str(sub.get(f) or "").strip() for f in fields}
+        out[k] = engine_compat.migrate_selection({f: str(sub.get(f) or "").strip() for f in fields})
     return out
 
 
@@ -696,7 +697,7 @@ def image_model_pref(kind: str) -> dict:
     if pref is None and kind == "sketch":
         pref = st.get("sketch_model")
     pref = pref if isinstance(pref, dict) else {}
-    provider = str(pref.get("provider") or "").strip()
+    provider = engine_compat.provider_id(str(pref.get("provider") or "").strip())
     return {"provider": provider, "model": str(pref.get("model") or "").strip() if provider else ""}
 
 
@@ -714,7 +715,7 @@ def image_pref_env(kind_or_output: str | os.PathLike | None):
         yield ""
         return
     try:
-        allcfg = json.loads(CONFIG_PATH.read_text()) if CONFIG_PATH.is_file() else {}
+        allcfg = engine_compat.migrate_generation(json.loads(CONFIG_PATH.read_text())) if CONFIG_PATH.is_file() else {}
     except Exception:
         allcfg = {}
     if not isinstance((allcfg.get("image") or {}).get(pref["provider"]), dict):
@@ -747,7 +748,7 @@ def get_config(kind: str, provider_override: str = "", model_override: str = "")
     genconfig 里保存的配置;图像另可用环境变量 VIDEOAGENTS_IMAGE_PROVIDER/MODEL 指定。"""
     if not CONFIG_PATH.is_file():
         raise RuntimeError(f"未找到生成模型配置 {CONFIG_PATH};先在 Web 控制台「🎨 生成模型」页保存配置")
-    cfg = json.loads(CONFIG_PATH.read_text())[kind]
+    cfg = engine_compat.migrate_generation(json.loads(CONFIG_PATH.read_text()))[kind]
     provider = cfg["provider"]
     # 调用方指定渠道/模型(2026-09-11,仅图像):故事板草图等轻量出图链路按页面单独选的
     # 便宜模型出图,不动全局「生成模型」设置;Key 仍取该渠道在 genconfig 里保存的配置。
@@ -755,22 +756,23 @@ def get_config(kind: str, provider_override: str = "", model_override: str = "")
     ov_provider = (provider_override or "").strip() or (os.environ.get("VIDEOAGENTS_IMAGE_PROVIDER", "").strip() if kind == "image" else "")
     ov_model = (model_override or "").strip() or (os.environ.get("VIDEOAGENTS_IMAGE_MODEL", "").strip() if kind == "image" else "")
     if ov_provider:
+        ov_provider = engine_compat.provider_id(ov_provider)
         if ov_provider not in cfg or not isinstance(cfg.get(ov_provider), dict):
             raise RuntimeError(f"{kind} 渠道 {ov_provider} 未在「生成模型」页配置过,无法按指定渠道生成")
         provider = ov_provider
     # Upgrade the historical desktop default: an empty OpenRouter key used to
-    # mean "bill the signed-in Agentics account". That behavior now has its own
+    # mean "bill the signed-in VideoAgents account". That behavior now has its own
     # explicit provider and OpenRouter always means a user-owned key.
     if (provider == "openrouter" and os.environ.get("VIDEOAGENTS_USER_JWT")
             and not str((cfg.get("openrouter") or {}).get("api_key")
                         or os.environ.get("OPENROUTER_API_KEY") or "").strip()):
-        provider = "agentics"
+        provider = "videoagents"
     pc = dict(cfg.get(provider) or {})
     if provider == "minimax":
         # 海外/国内区域 Key 分别保存,按 api_base 归一到 api_key 供下游统一取用
         pc["api_key"] = _minimax_key(pc)
-    if provider == "agentics":
-        _agentics_connection()
+    if provider == "videoagents":
+        _videoagents_connection()
         if kind == "image":
             # 图像分文生图(t2i)/图生图(i2i)两个 profile(2026-09-18):出图时按有无参考图自动选,
             # 单一 model/profile_code 只在调用方显式 --model 时才有值(见下 ov_model)
@@ -786,7 +788,7 @@ def get_config(kind: str, provider_override: str = "", model_override: str = "")
         else:
             pc["profile_code"] = str(pc.get("profile_code") or "").strip()
             # Keep the common model field aligned so existing group-level video
-            # overrides can target another Agentics profile without a special path.
+            # overrides can target another VideoAgents profile without a special path.
             pc["model"] = pc["profile_code"]
     elif provider == "rhapi":
         # RunningHub 标准模型 API:站点 ai/cn 账号与 Key 不互通,Key 按站点分存(api_key_ai/api_key_cn);
@@ -834,7 +836,7 @@ def get_config(kind: str, provider_override: str = "", model_override: str = "")
         pc["model"] = ov_model or pc.get("custom_model") or pc.get("model") or ""
         if not pc["model"]:
             raise RuntimeError(f"{kind} 渠道 {provider} 未选择模型")
-    if ov_model and provider == "agentics":
+    if ov_model and provider == "videoagents":
         pc["profile_code"] = pc["model"] = ov_model
     if ov_model and provider == "comfyui":
         # ComfyUI 的二级选项是运行方式(本地/云端/RunningHub 国内/国际),不是模型 id
@@ -963,14 +965,14 @@ def _decode_data_url(url: str) -> bytes:
     return _request(url, timeout=300)
 
 
-# ---------------- AgenticsLLM 账号媒体生成 ----------------
+# ---------------- VideoAgents 账号媒体生成 ----------------
 
-_AGENTICS_PROFILE_LIST_CACHE: tuple[float, list[dict]] | None = None
-_AGENTICS_PROFILE_DETAIL_CACHE: dict[str, tuple[str, dict]] = {}
-_AGENTICS_PROFILE_TTL = 60
+_VIDEOAGENTS_PROFILE_LIST_CACHE: tuple[float, list[dict]] | None = None
+_VIDEOAGENTS_PROFILE_DETAIL_CACHE: dict[str, tuple[str, dict]] = {}
+_VIDEOAGENTS_PROFILE_TTL = 60
 
 
-class AgenticsServiceError(RuntimeError):
+class VideoAgentsServiceError(RuntimeError):
     """Structured service error used for field diagnostics and safe retries."""
 
     def __init__(self, status: int, code: int, message: str, details: dict | None = None):
@@ -987,27 +989,27 @@ class AgenticsServiceError(RuntimeError):
         suffix = f" [{where}]" if where else ""
         if self.reason:
             suffix += f" ({self.reason})"
-        super().__init__(f"AgenticsLLM 服务错误 {code or status}{suffix}:"
+        super().__init__(f"VideoAgents 服务错误 {code or status}{suffix}:"
                          f"{detail_message or message or '请求失败'}")
 
 
-def _agentics_data(payload: dict, status: int = 200) -> dict:
-    """Unwrap agentics-service's ``{code,msg,data}`` envelope."""
+def _videoagents_data(payload: dict, status: int = 200) -> dict:
+    """Unwrap videoagents-service's ``{code,msg,data}`` envelope."""
     if not isinstance(payload, dict):
-        raise RuntimeError("AgenticsLLM 服务返回了无效响应")
+        raise RuntimeError("VideoAgents 服务返回了无效响应")
     if "code" not in payload:
         return payload
     if payload.get("code") != 0 or not isinstance(payload.get("data"), dict):
         details = payload.get("details") if isinstance(payload.get("details"), dict) else {}
-        raise AgenticsServiceError(status, int(payload.get("code") or status),
-                                   str(payload.get("msg") or "AgenticsLLM 服务请求失败")[:500],
+        raise VideoAgentsServiceError(status, int(payload.get("code") or status),
+                                   str(payload.get("msg") or "VideoAgents 服务请求失败")[:500],
                                    details)
     return payload["data"]
 
 
-def _agentics_json(path: str, payload: dict | None = None,
+def _videoagents_json(path: str, payload: dict | None = None,
                     extra_headers: dict | None = None, timeout: int = 30) -> dict:
-    origin, jwt = _agentics_connection()
+    origin, jwt = _videoagents_connection()
     headers = {"Authorization": f"Bearer {jwt}", **(extra_headers or {})}
     url = origin + path
     try:
@@ -1019,88 +1021,88 @@ def _agentics_json(path: str, payload: dict | None = None,
         except (TypeError, json.JSONDecodeError):
             error_payload = {}
         if isinstance(error_payload, dict) and error_payload.get("code"):
-            raise AgenticsServiceError(
+            raise VideoAgentsServiceError(
                 exc.status, int(error_payload.get("code") or exc.status),
-                str(error_payload.get("msg") or "AgenticsLLM 服务请求失败")[:500],
+                str(error_payload.get("msg") or "VideoAgents 服务请求失败")[:500],
                 error_payload.get("details") if isinstance(error_payload.get("details"), dict) else {},
             ) from exc
         retryable = exc.status in (408, 425, 429, 500, 502, 503, 504)
-        raise AgenticsServiceError(
-            exc.status, exc.status, "AgenticsLLM 服务请求失败",
+        raise VideoAgentsServiceError(
+            exc.status, exc.status, "VideoAgents 服务请求失败",
             {"retryable": retryable, "message": exc.body or f"HTTP {exc.status}"},
         ) from exc
-    except AgenticsServiceError:
+    except VideoAgentsServiceError:
         raise
     except _TransportError:
         raise
     except json.JSONDecodeError as exc:
         raise _TransportError(url, RuntimeError("服务响应不是完整 JSON")) from exc
     except RuntimeError as exc:
-        raise RuntimeError(f"AgenticsLLM 服务请求失败:{exc}") from exc
-    return _agentics_data(raw)
+        raise RuntimeError(f"VideoAgents 服务请求失败:{exc}") from exc
+    return _videoagents_data(raw)
 
 
-def _agentics_profiles(kind: str, refresh: bool = False) -> list[dict]:
+def _videoagents_profiles(kind: str, refresh: bool = False) -> list[dict]:
     """Fetch the lightweight catalog once, then split it locally by media type."""
-    global _AGENTICS_PROFILE_LIST_CACHE
-    cached = _AGENTICS_PROFILE_LIST_CACHE
-    if not cached or refresh or time.time() - cached[0] >= _AGENTICS_PROFILE_TTL:
-        data = _agentics_json("/v1/media_generation/profiles")
+    global _VIDEOAGENTS_PROFILE_LIST_CACHE
+    cached = _VIDEOAGENTS_PROFILE_LIST_CACHE
+    if not cached or refresh or time.time() - cached[0] >= _VIDEOAGENTS_PROFILE_TTL:
+        data = _videoagents_json("/v1/media_generation/profiles")
         profiles = [p for p in data.get("profiles") or []
                     if isinstance(p, dict) and p.get("profile_code")]
-        _AGENTICS_PROFILE_LIST_CACHE = (time.time(), profiles)
+        _VIDEOAGENTS_PROFILE_LIST_CACHE = (time.time(), profiles)
     else:
         profiles = cached[1]
-    media_type = AGENTICS_MEDIA_TYPES[kind]
+    media_type = VIDEOAGENTS_MEDIA_TYPES[kind]
     return [profile for profile in profiles if profile.get("media_type") == media_type]
 
 
-def _agentics_profile(kind: str, configured: str, refresh: bool = False) -> dict:
+def _videoagents_profile(kind: str, configured: str, refresh: bool = False) -> dict:
     """Resolve a catalog summary and fetch/cache its full schema-bearing detail."""
-    profiles = _agentics_profiles(kind, refresh)
+    profiles = _videoagents_profiles(kind, refresh)
     selected = next((profile for profile in profiles
                      if not configured or profile.get("profile_code") == configured), None)
     if selected is None and configured and not refresh:
-        return _agentics_profile(kind, configured, True)
+        return _videoagents_profile(kind, configured, True)
     if selected is None:
         if configured:
-            raise RuntimeError(f"AgenticsLLM {kind} profile 不存在或已下线:{configured}")
-        raise RuntimeError(f"AgenticsLLM 后端暂无{kind} profile")
+            raise RuntimeError(f"VideoAgents {kind} profile 不存在或已下线:{configured}")
+        raise RuntimeError(f"VideoAgents 后端暂无{kind} profile")
     profile_code = str(selected["profile_code"])
     updated_at = str(selected.get("updated_at") or "")
-    cached = _AGENTICS_PROFILE_DETAIL_CACHE.get(profile_code)
+    cached = _VIDEOAGENTS_PROFILE_DETAIL_CACHE.get(profile_code)
     if cached and not refresh and cached[0] == updated_at:
         return cached[1]
-    data = _agentics_json(
+    data = _videoagents_json(
         "/v1/media_generation/profiles/" + urllib.parse.quote(profile_code, safe=""))
     profile = data.get("profile")
     if not isinstance(profile, dict) or profile.get("profile_code") != profile_code:
-        raise RuntimeError(f"AgenticsLLM profile 详情响应无效:{profile_code}")
+        raise RuntimeError(f"VideoAgents profile 详情响应无效:{profile_code}")
     contract = str(profile.get("contract_version") or "")
     if contract and contract != "media-generation/v1":
-        raise RuntimeError(f"AgenticsLLM profile 契约版本不受支持:{contract}")
-    if profile.get("media_type") != AGENTICS_MEDIA_TYPES[kind]:
-        raise RuntimeError(f"AgenticsLLM profile 类型与 {kind} 不匹配:{profile_code}")
-    _AGENTICS_PROFILE_DETAIL_CACHE[profile_code] = (
+        raise RuntimeError(f"VideoAgents profile 契约版本不受支持:{contract}")
+    if profile.get("media_type") != VIDEOAGENTS_MEDIA_TYPES[kind]:
+        raise RuntimeError(f"VideoAgents profile 类型与 {kind} 不匹配:{profile_code}")
+    _VIDEOAGENTS_PROFILE_DETAIL_CACHE[profile_code] = (
         str(profile.get("updated_at") or updated_at), profile)
     return profile
 
 
-def _agentics_upload(token: str, file_path: str) -> dict:
+def _videoagents_upload(token: str, file_path: str) -> dict:
     path = Path(file_path)
     if not path.is_file():
-        raise RuntimeError(f"AgenticsLLM 参考文件不存在:{file_path}")
+        raise RuntimeError(f"VideoAgents 参考文件不存在:{file_path}")
     size = path.stat().st_size
     if size <= 0 or size > 200 * 1024 * 1024:
-        raise RuntimeError(f"AgenticsLLM 参考文件大小须在 1B–200MB 之间:{path.name}")
+        raise RuntimeError(f"VideoAgents 参考文件大小须在 1B–200MB 之间:{path.name}")
     content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    upload = _agentics_json("/v1/user/upload", {
+    upload = _videoagents_json("/v1/user/upload", {
         "file_name": path.name, "content_type": content_type, "size": size,
     })
     upload_url = str(upload.get("upload_url") or "")
     file_url = str(upload.get("file_url") or "")
     if not upload_url or not file_url:
-        raise RuntimeError("AgenticsLLM 文件上传服务未返回有效 URL")
+        raise RuntimeError("VideoAgents 文件上传服务未返回有效 URL")
     headers = {str(k): str(v) for k, v in (upload.get("headers") or {}).items()}
     _request(upload_url, path.read_bytes(), headers,
              method=str(upload.get("method") or "PUT"), timeout=600)
@@ -1114,7 +1116,7 @@ def _agentics_upload(token: str, file_path: str) -> dict:
     }
 
 
-_AGENTICS_FIXED_PARAMETERS = {
+_VIDEOAGENTS_FIXED_PARAMETERS = {
     "video": {
         "prompt": ("string", 1, None), "negative_prompt": ("string", None, None),
         "duration": ("integer", 1, None), "resolution": ("string", None, None),
@@ -1140,7 +1142,7 @@ _AGENTICS_FIXED_PARAMETERS = {
     },
     "tts": {
         "text": ("string", 1, None), "voice_id": ("string", None, None),
-        # 嗓音文字描述(Voice Design profile 声明其一即可):instruction 为 Agentics 后端 TTS 固定契约的
+        # 嗓音文字描述(Voice Design profile 声明其一即可):instruction 为 VideoAgents 后端 TTS 固定契约的
         # 正式名(2026-10-14 起);instruct 与 RunningHub Qwen3-TTS VoiceDesign 节点输入位同名;其余为兼容名
         "instruction": ("string", None, None),
         "instruct": ("string", None, None), "voice_instruction": ("string", None, None),
@@ -1152,7 +1154,7 @@ _AGENTICS_FIXED_PARAMETERS = {
     },
 }
 
-_AGENTICS_FIXED_FILES = {
+_VIDEOAGENTS_FIXED_FILES = {
     "video": {"reference_images", "reference_videos", "reference_audios",
               "first_frame", "last_frame"},
     "image": {"input_images", "style_images", "mask_image", "control_images"},
@@ -1160,7 +1162,7 @@ _AGENTICS_FIXED_FILES = {
     "tts": {"reference_audios"},
 }
 # media_type=5 uses the service's DIGITAL_HUMAN.md contract, not video inputs.
-_AGENTICS_FIXED_PARAMETERS["digital_human"] = {
+_VIDEOAGENTS_FIXED_PARAMETERS["digital_human"] = {
     "avatar_id": ("string", 1, None), "text": ("string", 1, None),
     "audio_id": ("string", 1, None), "voice_id": ("string", 1, None),
     "language": ("string", 1, None), "speed": ("number", 0.1, None),
@@ -1176,14 +1178,14 @@ _AGENTICS_FIXED_PARAMETERS["digital_human"] = {
     "audio_guidance_scale": ("number", 0, None), "mode": ("string", 1, None),
     "background_color": ("string", 1, None), "output_format": ("string", 1, None),
 }
-_AGENTICS_FIXED_FILES["digital_human"] = {
+_VIDEOAGENTS_FIXED_FILES["digital_human"] = {
     "avatar_image", "avatar_video", "driving_audios", "dialogue_audio",
     "speaker_masks", "reference_audios", "background_image", "background_video",
 }
 # 超分 profile(media_type=Scale,2026-09-25):固定字段=目标档位/宽高/放大倍数/种子/步数/fps,
 # prompt 可选(SeedVR2 类不需要);源视频只可能走 input_video / input_videos / reference_videos
 # 之一(按 profile 实际映射选第一个声明的附件位),客户端不猜其它 token
-_AGENTICS_FIXED_PARAMETERS["upscale"] = {
+_VIDEOAGENTS_FIXED_PARAMETERS["upscale"] = {
     "prompt": ("string", None, None), "negative_prompt": ("string", None, None),
     "resolution": ("string", None, None), "aspect_ratio": ("string", None, None),
     "width": ("integer", 64, None), "height": ("integer", 64, None),
@@ -1191,10 +1193,10 @@ _AGENTICS_FIXED_PARAMETERS["upscale"] = {
     "steps": ("integer", 1, None), "fps": ("integer", 1, 120),
     "guidance_scale": ("number", 0, None),
 }
-_AGENTICS_UPSCALE_VIDEO_TOKENS = ("input_video", "input_videos", "reference_videos", "video")
-_AGENTICS_FIXED_FILES["upscale"] = set(_AGENTICS_UPSCALE_VIDEO_TOKENS)
+_VIDEOAGENTS_UPSCALE_VIDEO_TOKENS = ("input_video", "input_videos", "reference_videos", "video")
+_VIDEOAGENTS_FIXED_FILES["upscale"] = set(_VIDEOAGENTS_UPSCALE_VIDEO_TOKENS)
 # token_schema.media_type 文本别名 -> 本地 kind
-_AGENTICS_SCHEMA_KIND_ALIASES = {
+_VIDEOAGENTS_SCHEMA_KIND_ALIASES = {
     "digital_human": "digital_human", "digitalhuman": "digital_human",
     "digital-human": "digital_human", "avatar": "digital_human",
     "upscale": "upscale", "scale": "upscale", "video_upscale": "upscale",
@@ -1202,22 +1204,22 @@ _AGENTICS_SCHEMA_KIND_ALIASES = {
 }
 
 
-def _agentics_profile_kind(profile: dict, schema: dict) -> str:
-    expected = next((kind for kind, media_type in AGENTICS_MEDIA_TYPES.items()
+def _videoagents_profile_kind(profile: dict, schema: dict) -> str:
+    expected = next((kind for kind, media_type in VIDEOAGENTS_MEDIA_TYPES.items()
                      if media_type == profile.get("media_type")), "")
     actual = str(schema.get("media_type") or "")
-    actual = _AGENTICS_SCHEMA_KIND_ALIASES.get(actual.lower(), actual)
+    actual = _VIDEOAGENTS_SCHEMA_KIND_ALIASES.get(actual.lower(), actual)
     if schema.get("version") != 1 or not expected or actual != expected:
         raise RuntimeError(
-            f"AgenticsLLM profile {profile.get('profile_code')} 不是有效的 media-generation/v1 映射")
+            f"VideoAgents profile {profile.get('profile_code')} 不是有效的 media-generation/v1 映射")
     return expected
 
 
-def _agentics_fixed_value(kind: str, name: str, value: object,
+def _videoagents_fixed_value(kind: str, name: str, value: object,
                            mapping: dict) -> object:
-    spec = _AGENTICS_FIXED_PARAMETERS[kind].get(name)
+    spec = _VIDEOAGENTS_FIXED_PARAMETERS[kind].get(name)
     if spec is None:
-        raise RuntimeError(f"AgenticsLLM profile 包含未知的 {kind} 参数:{name}")
+        raise RuntimeError(f"VideoAgents profile 包含未知的 {kind} 参数:{name}")
     expected, minimum, maximum = spec
     number_value = isinstance(value, (int, float)) and not isinstance(value, bool)
     valid = {
@@ -1227,81 +1229,81 @@ def _agentics_fixed_value(kind: str, name: str, value: object,
         "boolean": isinstance(value, bool),
     }[expected]
     if not valid:
-        raise RuntimeError(f"AgenticsLLM 参数 {name} 必须是 {expected}")
+        raise RuntimeError(f"VideoAgents 参数 {name} 必须是 {expected}")
     if expected == "integer" and isinstance(value, float):
         value = int(value)
     if (expected == "string" and name in ("prompt", "text") and not value
             and not (kind == "digital_human" and name == "prompt")):
-        raise RuntimeError(f"AgenticsLLM 参数 {name} 不能为空")
+        raise RuntimeError(f"VideoAgents 参数 {name} 不能为空")
     if number_value and minimum is not None and value < minimum:
-        raise RuntimeError(f"AgenticsLLM 参数 {name} 不能小于 {minimum}")
+        raise RuntimeError(f"VideoAgents 参数 {name} 不能小于 {minimum}")
     if number_value and maximum is not None and value > maximum:
-        raise RuntimeError(f"AgenticsLLM 参数 {name} 不能大于 {maximum}")
+        raise RuntimeError(f"VideoAgents 参数 {name} 不能大于 {maximum}")
     value_map = mapping.get("value_map") or {}
     if value_map:
         if not isinstance(value, str) or not isinstance(value_map, dict):
-            raise RuntimeError(f"AgenticsLLM profile 参数 {name} 的 value_map 无效")
+            raise RuntimeError(f"VideoAgents profile 参数 {name} 的 value_map 无效")
         if value not in value_map:
             match = next((candidate for candidate in value_map
                           if candidate.lower() == value.lower()), "")
             if not match:
                 raise RuntimeError(
-                    f"AgenticsLLM profile {name} 不支持值 {value!r};可选:{list(value_map)}")
+                    f"VideoAgents profile {name} 不支持值 {value!r};可选:{list(value_map)}")
             value = match
     return value
 
 
-AGENTICS_FILE_LIMIT = 10
+VIDEOAGENTS_FILE_LIMIT = 10
 
 
-def _check_agentics_files(*groups):
+def _check_videoagents_files(*groups):
     count = sum(1 for group in groups for path in (group or []) if path)
-    if count > AGENTICS_FILE_LIMIT:
-        raise RuntimeError(f"AgenticsLLM 单个任务最多支持 {AGENTICS_FILE_LIMIT} 个参考文件，实际 {count} 个（含首尾帧、图像、音频和视频）")
+    if count > VIDEOAGENTS_FILE_LIMIT:
+        raise RuntimeError(f"VideoAgents 单个任务最多支持 {VIDEOAGENTS_FILE_LIMIT} 个参考文件，实际 {count} 个（含首尾帧、图像、音频和视频）")
 
 
-def _agentics_target_conflict(mapping, fields):
+def _videoagents_target_conflict(mapping, fields):
     # Reject known incompatible target names without guessing workflow node IDs.
     return any(isinstance(value, str) and value.rsplit(".", 1)[-1] in fields
                for target in mapping.get("targets") or [] if isinstance(target, dict)
                for value in target.values())
 
 
-def _agentics_payload(profile: dict, values: dict,
+def _videoagents_payload(profile: dict, values: dict,
                        available_files: dict[str, list[str]]) -> tuple[dict, list[dict]]:
     schema = profile.get("token_schema") or {}
     if not isinstance(schema, dict):
-        raise RuntimeError(f"AgenticsLLM profile {profile.get('profile_code')} 缺少 token_schema")
-    kind = _agentics_profile_kind(profile, schema)
+        raise RuntimeError(f"VideoAgents profile {profile.get('profile_code')} 缺少 token_schema")
+    kind = _videoagents_profile_kind(profile, schema)
     mappings = schema.get("parameters")
     file_mappings = schema.get("files") or {}
     if (not isinstance(mappings, dict) or not isinstance(file_mappings, dict)
             or (not mappings and not (kind == "digital_human" and file_mappings))):
-        raise RuntimeError(f"AgenticsLLM profile {profile.get('profile_code')} 映射结构无效")
+        raise RuntimeError(f"VideoAgents profile {profile.get('profile_code')} 映射结构无效")
 
     parameters: dict = {}
     missing: list[str] = []
     for name, raw_mapping in mappings.items():
         if not isinstance(raw_mapping, dict):
-            raise RuntimeError(f"AgenticsLLM profile 参数 {name} 的映射结构无效")
+            raise RuntimeError(f"VideoAgents profile 参数 {name} 的映射结构无效")
         mapping = raw_mapping
-        if name not in _AGENTICS_FIXED_PARAMETERS[kind]:
-            raise RuntimeError(f"AgenticsLLM profile 包含未知的 {kind} 参数:{name}")
+        if name not in _VIDEOAGENTS_FIXED_PARAMETERS[kind]:
+            raise RuntimeError(f"VideoAgents profile 包含未知的 {kind} 参数:{name}")
         value = values.get(name)
-        if kind == "music" and name == "duration" and _agentics_target_conflict(mapping, {"top_k", "cfg_scale"}):
-            raise RuntimeError("AgenticsLLM 音乐 profile 将 duration 绑定到采样参数，请修正服务端映射后重试")
+        if kind == "music" and name == "duration" and _videoagents_target_conflict(mapping, {"top_k", "cfg_scale"}):
+            raise RuntimeError("VideoAgents 音乐 profile 将 duration 绑定到采样参数，请修正服务端映射后重试")
         allow_empty_prompt = kind == "digital_human" and name == "prompt"
         if value is not None and (allow_empty_prompt or not (isinstance(value, str) and not value)):
-            parameters[name] = _agentics_fixed_value(kind, name, value, mapping)
+            parameters[name] = _videoagents_fixed_value(kind, name, value, mapping)
         elif mapping.get("required") and "default" not in mapping:
             missing.append(name)
 
     prepared_files: dict[str, list[str]] = {}
     for token, raw_mapping in file_mappings.items():
-        if token not in _AGENTICS_FIXED_FILES[kind]:
-            raise RuntimeError(f"AgenticsLLM profile 包含未知的 {kind} 附件字段:{token}")
+        if token not in _VIDEOAGENTS_FIXED_FILES[kind]:
+            raise RuntimeError(f"VideoAgents profile 包含未知的 {kind} 附件字段:{token}")
         if not isinstance(raw_mapping, dict):
-            raise RuntimeError(f"AgenticsLLM profile 附件 {token} 的映射结构无效")
+            raise RuntimeError(f"VideoAgents profile 附件 {token} 的映射结构无效")
         mapping = raw_mapping
         paths = [str(path) for path in (available_files.get(token) or []) if path]
         minimum = int(mapping.get("min_items") or 0)
@@ -1310,23 +1312,23 @@ def _agentics_payload(profile: dict, values: dict,
             missing.append(f"{token}(至少 {minimum or 1} 个)")
             continue
         if maximum < 1:
-            raise RuntimeError(f"AgenticsLLM profile 附件 {token} 的 max_items 无效")
+            raise RuntimeError(f"VideoAgents profile 附件 {token} 的 max_items 无效")
         if len(paths) > maximum:
             raise RuntimeError(
-                f"AgenticsLLM profile {token} 最多接受 {maximum} 个附件，实际 {len(paths)} 个")
+                f"VideoAgents profile {token} 最多接受 {maximum} 个附件，实际 {len(paths)} 个")
         prepared_files[token] = paths
 
     unsupported_files = sorted(token for token, paths in available_files.items()
                                if paths and token not in file_mappings)
     if unsupported_files:
         raise RuntimeError(
-            f"AgenticsLLM profile {profile.get('profile_code')} 不支持附件:"
+            f"VideoAgents profile {profile.get('profile_code')} 不支持附件:"
             + ", ".join(unsupported_files))
     if missing:
         raise RuntimeError(
-            f"AgenticsLLM profile {profile.get('profile_code')} 缺少必填参数/参考文件:"
+            f"VideoAgents profile {profile.get('profile_code')} 缺少必填参数/参考文件:"
             + ", ".join(sorted(missing)))
-    _check_agentics_files(*prepared_files.values())
+    _check_videoagents_files(*prepared_files.values())
 
     files: list[dict] = []
     uploaded_files: dict[str, dict] = {}
@@ -1334,25 +1336,25 @@ def _agentics_payload(profile: dict, values: dict,
         for index, path in enumerate(paths):
             uploaded = uploaded_files.get(path)
             if uploaded is None:
-                uploaded = _agentics_upload(token, path)
+                uploaded = _videoagents_upload(token, path)
                 uploaded_files[path] = uploaded
             files.append({**uploaded, "token": token, "index": index})
     return parameters, files
 
 
-def _agentics_cancel(task_id: str) -> None:
+def _videoagents_cancel(task_id: str) -> None:
     try:
-        _agentics_json(
+        _videoagents_json(
             "/v1/media_generation/task/" + urllib.parse.quote(task_id, safe="") + "/cancel", {})
-        print(f"[genmedia] AgenticsLLM 任务已取消 {task_id}", file=sys.stderr, flush=True)
-    except AgenticsServiceError as exc:
+        print(f"[genmedia] VideoAgents 任务已取消 {task_id}", file=sys.stderr, flush=True)
+    except VideoAgentsServiceError as exc:
         if exc.status != 409:
-            print(f"[genmedia] AgenticsLLM 取消任务失败:{exc}", file=sys.stderr, flush=True)
+            print(f"[genmedia] VideoAgents 取消任务失败:{exc}", file=sys.stderr, flush=True)
     except RuntimeError as exc:
-        print(f"[genmedia] AgenticsLLM 取消任务失败:{exc}", file=sys.stderr, flush=True)
+        print(f"[genmedia] VideoAgents 取消任务失败:{exc}", file=sys.stderr, flush=True)
 
 
-def _agentics_download(task_id: str, artifact_url: str, deadline: float) -> bytes:
+def _videoagents_download(task_id: str, artifact_url: str, deadline: float) -> bytes:
     """Download a completed artifact without turning a transient TLS fault into a rerun."""
     failures = 0
     while True:
@@ -1369,22 +1371,22 @@ def _agentics_download(task_id: str, artifact_url: str, deadline: float) -> byte
             error = exc
         if time.time() >= deadline:
             raise RuntimeError(
-                f"AgenticsLLM 任务 {task_id} 已成功，但产物下载持续失败；"
+                f"VideoAgents 任务 {task_id} 已成功，但产物下载持续失败；"
                 f"可用 reclaim --task-id {task_id} 继续取回，最后错误:{error}") from error
         delay = min(30, 2 ** min(failures, 5))
-        print(f"[genmedia] AgenticsLLM 任务 {task_id} 已成功，产物下载暂时失败；"
+        print(f"[genmedia] VideoAgents 任务 {task_id} 已成功，产物下载暂时失败；"
               f"{delay}s 后继续下载(不会重新生成):{error}", file=sys.stderr, flush=True)
         time.sleep(delay)
 
 
-def _agentics_wait(kind: str, task_id: str, task: dict | None = None, *, metadata=None) -> bytes:
+def _videoagents_wait(kind: str, task_id: str, task: dict | None = None, *, metadata=None) -> bytes:
     """Wait for one existing task; transport failures never create a replacement task."""
-    timeout = {"video": AGENTICS_VIDEO_TIMEOUT, "digital_human": AGENTICS_VIDEO_TIMEOUT,
-               "upscale": AGENTICS_VIDEO_TIMEOUT,
+    timeout = {"video": VIDEOAGENTS_VIDEO_TIMEOUT, "digital_human": VIDEOAGENTS_VIDEO_TIMEOUT,
+               "upscale": VIDEOAGENTS_VIDEO_TIMEOUT,
                "image": IMAGE_TIMEOUT, "music": MUSIC_TIMEOUT, "tts": TTS_TIMEOUT}.get(kind, 600)
     started = time.time()
     deadline = started + timeout
-    long_task = kind in AGENTICS_LONG_KINDS
+    long_task = kind in VIDEOAGENTS_LONG_KINDS
     poll_interval = VIDEO_POLL_INTERVAL if long_task else 2
     last_status: int | None = None
     last_beat = 0.0
@@ -1399,12 +1401,12 @@ def _agentics_wait(kind: str, task_id: str, task: dict | None = None, *, metadat
                     status = int(task.get("status", 0))
                 except (TypeError, ValueError) as exc:
                     raise RuntimeError(
-                        f"AgenticsLLM 任务 {task_id} 返回无效状态:{task.get('status')!r}") from exc
+                        f"VideoAgents 任务 {task_id} 返回无效状态:{task.get('status')!r}") from exc
                 now = time.time()
-                if status != last_status or now - last_beat >= AGENTICS_HEARTBEAT_INTERVAL:
+                if status != last_status or now - last_beat >= VIDEOAGENTS_HEARTBEAT_INTERVAL:
                     state = {0: "排队中", 1: "生成中", 2: "已完成",
                              3: "失败", 4: "已取消"}.get(status, f"状态 {status}")
-                    print(f"[genmedia] AgenticsLLM {kind} 任务 {task_id}: {state}，"
+                    print(f"[genmedia] VideoAgents {kind} 任务 {task_id}: {state}，"
                           f"已等待 {int(now - started)}s", file=sys.stderr, flush=True)
                     last_status, last_beat = status, now
                 if status == 2:
@@ -1419,7 +1421,7 @@ def _agentics_wait(kind: str, task_id: str, task: dict | None = None, *, metadat
                                      if isinstance(item, dict) and item.get("url")), None)
                     if not artifact:
                         raise RuntimeError(
-                            f"AgenticsLLM 任务 {task_id} 成功但未返回可下载产物")
+                            f"VideoAgents 任务 {task_id} 成功但未返回可下载产物")
                     if metadata is not None:
                         # Never persist the task payload, prompts, or signed artifact URLs.
                         metadata["task_id"] = task_id
@@ -1432,56 +1434,56 @@ def _agentics_wait(kind: str, task_id: str, task: dict | None = None, *, metadat
                                 value = usage.get(key)
                             if isinstance(value, (int, float)) or (isinstance(value, str) and re.fullmatch(r"-?\d+(?:\.\d+)?", value)):
                                 metadata[key] = value
-                    return _agentics_download(
+                    return _videoagents_download(
                         task_id, str(artifact["url"]), max(deadline, time.time() + 600))
                 if status in (3, 4):
                     state = "已取消" if status == 4 else "失败"
                     raise RuntimeError(
-                        f"AgenticsLLM 任务 {task_id} {state}(status={status},"
+                        f"VideoAgents 任务 {task_id} {state}(status={status},"
                         f"code={task.get('error_code') or '-'}):"
                         f"{task.get('error_message') or '未知错误'}")
 
             if time.time() >= deadline:
                 if not long_task:
-                    _agentics_cancel(task_id)
+                    _videoagents_cancel(task_id)
                 action = ("任务未被取消，可用 reclaim --task-id 继续等待，切勿重新提交"
                           if long_task else "任务已请求取消")
                 raise RuntimeError(
-                    f"AgenticsLLM {kind} 等待超过 {timeout}s，任务 {task_id} 未确认终态；"
+                    f"VideoAgents {kind} 等待超过 {timeout}s，任务 {task_id} 未确认终态；"
                     f"{action}")
 
             if next_delay:
                 time.sleep(min(next_delay, max(0, deadline - time.time())))
             try:
-                task = _agentics_json(task_url).get("task") or {}
+                task = _videoagents_json(task_url).get("task") or {}
                 failures = 0
                 next_delay = poll_interval
-            except AgenticsServiceError as exc:
+            except VideoAgentsServiceError as exc:
                 if not exc.retryable:
                     raise
                 failures += 1
                 next_delay = min(30, poll_interval * (2 ** min(failures - 1, 3)))
-                print(f"[genmedia] AgenticsLLM 任务 {task_id} 轮询暂时失败；"
+                print(f"[genmedia] VideoAgents 任务 {task_id} 轮询暂时失败；"
                       f"{next_delay}s 后继续查询同一任务:{exc}", file=sys.stderr, flush=True)
             except _TransportError as exc:
                 failures += 1
                 next_delay = min(30, poll_interval * (2 ** min(failures - 1, 3)))
-                print(f"[genmedia] AgenticsLLM 任务 {task_id} 轮询网络异常；"
+                print(f"[genmedia] VideoAgents 任务 {task_id} 轮询网络异常；"
                       f"{next_delay}s 后继续查询同一任务(不会重新提交):{exc}",
                       file=sys.stderr, flush=True)
     except KeyboardInterrupt:
-        _agentics_cancel(task_id)
+        _videoagents_cancel(task_id)
         raise
 
 
-def _agentics_generate(kind: str, cfg: dict, values: dict,
+def _videoagents_generate(kind: str, cfg: dict, values: dict,
                         available_files: dict[str, list[str]], profile: dict | None = None,
                         on_submit=None, metadata=None) -> bytes:
-    """创建一个 Agentics 媒体任务并等待产物;on_submit(task_id) 在任务创建后立即回调
+    """创建一个 VideoAgents 媒体任务并等待产物;on_submit(task_id) 在任务创建后立即回调
     (数字人台账据此记录 task_id,进程中断后可接着轮询同一任务)。"""
     configured = str(cfg.get("model") or cfg.get("profile_code") or "")
-    profile = profile or _agentics_profile(kind, configured)
-    parameters, files = _agentics_payload(profile, values, available_files)
+    profile = profile or _videoagents_profile(kind, configured)
+    parameters, files = _videoagents_payload(profile, values, available_files)
     idempotency_key = str(uuid.uuid4())
     create_payload = {"profile_code": profile["profile_code"], "parameters": parameters,
                       **({"files": files} if files else {})}
@@ -1490,28 +1492,28 @@ def _agentics_generate(kind: str, cfg: dict, values: dict,
     while True:
         try:
             # A retry deliberately reuses the same key: if the first response
-            # was lost after creation, agentics-service returns that task.
-            data = _agentics_json(
+            # was lost after creation, videoagents-service returns that task.
+            data = _videoagents_json(
                 "/v1/media_generation/task", create_payload,
                 {"Idempotency-Key": idempotency_key}, timeout=60)
             break
-        except AgenticsServiceError as exc:
+        except VideoAgentsServiceError as exc:
             if (exc.status == 422 and exc.reason in ("unknown_field", "unsupported_field")
                     and not schema_refreshed):
                 # The catalog summary may have changed inside its short TTL.
                 # Refresh just the selected detail and rebuild the fixed-field payload.
-                profile = _agentics_profile(kind, configured or str(profile["profile_code"]), True)
-                parameters, files = _agentics_payload(profile, values, available_files)
+                profile = _videoagents_profile(kind, configured or str(profile["profile_code"]), True)
+                parameters, files = _videoagents_payload(profile, values, available_files)
                 create_payload = {"profile_code": profile["profile_code"],
                                   "parameters": parameters,
                                   **({"files": files} if files else {})}
-                print("[genmedia] AgenticsLLM profile 已更新，按最新详情重建请求",
+                print("[genmedia] VideoAgents profile 已更新，按最新详情重建请求",
                       file=sys.stderr, flush=True)
                 schema_refreshed = True
                 continue
             if not exc.retryable or retry_count >= 4:
                 raise
-            print("[genmedia] AgenticsLLM 服务暂不可用，正在用相同幂等键重试",
+            print("[genmedia] VideoAgents 服务暂不可用，正在用相同幂等键重试",
                   file=sys.stderr, flush=True)
             time.sleep(max(1, int(exc.details.get("retry_after_seconds")
                                   or min(15, 2 ** retry_count))))
@@ -1519,7 +1521,7 @@ def _agentics_generate(kind: str, cfg: dict, values: dict,
         except _TransportError as exc:
             if retry_count >= 4:
                 raise
-            print(f"[genmedia] AgenticsLLM 创建任务响应中断，正在用相同幂等键重试:"
+            print(f"[genmedia] VideoAgents 创建任务响应中断，正在用相同幂等键重试:"
                   f"{exc}",
                   file=sys.stderr, flush=True)
             time.sleep(min(15, 2 ** retry_count))
@@ -1527,15 +1529,15 @@ def _agentics_generate(kind: str, cfg: dict, values: dict,
     task = data.get("task") or {}
     task_id = str(task.get("task_id") or "")
     if not task_id:
-        raise RuntimeError("AgenticsLLM 媒体任务未返回 task_id")
-    print(f"[genmedia] AgenticsLLM {kind} 任务已创建 {task_id}"
+        raise RuntimeError("VideoAgents 媒体任务未返回 task_id")
+    print(f"[genmedia] VideoAgents {kind} 任务已创建 {task_id}"
           f" (profile={profile['profile_code']})", file=sys.stderr, flush=True)
     if on_submit is not None:
         on_submit(task_id)
     if metadata is not None:
         metadata["model"] = profile["profile_code"]
-        return _agentics_wait(kind, task_id, task, metadata=metadata)
-    return _agentics_wait(kind, task_id, task)
+        return _videoagents_wait(kind, task_id, task, metadata=metadata)
+    return _videoagents_wait(kind, task_id, task)
 
 
 # 对象存储:AK/SK 为空时的环境变量兜底(按渠道)
@@ -4306,7 +4308,7 @@ def image_ref_capacity(cfg: dict) -> int | None:
 
     comfyui:RunningHub 运行方式且已选图生图工作流时,按模板 LoadImage 个数(原图重绘模板算 0);
     本地 / Comfy Cloud 的 ref_workflow 是多 LoadImage 参考链模板时同样按槽位数,单图 img2img 模板算 0。
-    agentics:图生图 profile(显式 --model 优先)的 input_images.max_items;未选或 profile 不收图算 0。
+    videoagents:图生图 profile(显式 --model 优先)的 input_images.max_items;未选或 profile 不收图算 0。
     取不到模板/详情(未登录、断网)按 0,只提醒不报错。"""
     provider = cfg.get("provider")
     try:
@@ -4322,11 +4324,11 @@ def image_ref_capacity(cfg: dict) -> int | None:
             if not ref_id:
                 return 0
             return _rh_image_ref_slots(json.loads(_rh_workflow_text({**cfg, "rh_workflow_id": ref_id})))
-        if provider == "agentics":
+        if provider == "videoagents":
             code = str(cfg.get("model") or cfg.get("i2i") or "").strip()
             if not code:
                 return 0
-            schema = _agentics_profile("image", code).get("token_schema") or {}
+            schema = _videoagents_profile("image", code).get("token_schema") or {}
             mapping = (schema.get("files") or {}).get("input_images")
             return max(0, int((mapping or {}).get("max_items") or 0)) if isinstance(mapping, dict) else 0
     except Exception as error:  # noqa: BLE001
@@ -5181,7 +5183,7 @@ def _record_video_usage(output, task_id, cfg, usage, resolution, duration):
            "completion_tokens": usage.get("completion_tokens"),
            "total_tokens": usage.get("total_tokens"),
            "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    if cfg.get("provider") == "agentics":
+    if cfg.get("provider") == "videoagents":
         rec.update({k: usage[k] for k in ("cost_usd", "consume_coins", "provider_task_cost_time") if k in usage})
         rec["usage_status"] = "reported" if any(rec.get(k) is not None for k in
             ("cost_usd", "consume_coins", "completion_tokens", "total_tokens")) else "unavailable"
@@ -6192,11 +6194,11 @@ def _video_fal(cfg, prompt, first, last, duration, resolution, aspect, seed, out
     return saved
 
 
-# ---------------- 超分:ffmpeg / 火山样片模式 / MiniMax / ComfyUI SeedVR2 / AgenticsLLM ----------------
+# ---------------- 超分:ffmpeg / 火山样片模式 / MiniMax / ComfyUI SeedVR2 / VideoAgents ----------------
 # 2026-09-23 起唯一路由源 = genconfig.upscale(「生成模型」页超分段),不再跟随 video.provider。
-# agentics(2026-09-25):超分 profile(media_type=Scale,如 scale-seedvr2),与视频段同一份媒体目录
+# videoagents(2026-09-25):超分 profile(media_type=Scale,如 scale-seedvr2),与视频段同一份媒体目录
 
-UPSCALE_PROVIDERS = ("ffmpeg", "volcengine", "minimax", "comfyui", "agentics")
+UPSCALE_PROVIDERS = ("ffmpeg", "volcengine", "minimax", "comfyui", "videoagents")
 UPSCALE_FFMPEG_FILTERS = ("lanczos", "bicubic", "spline", "bilinear")
 UPSCALE_FFMPEG_PRESETS = ("ultrafast", "fast", "medium", "slow", "veryslow")
 UPSCALE_DEFAULTS = {"provider": "ffmpeg",
@@ -6208,7 +6210,7 @@ def _upscale_config() -> dict:
     """读取「生成模型」页超分段;旧版 genconfig 无该段时按默认 ffmpeg(升级后首次保存即落盘)。
     无降级开关:所选渠道失败即由 generate_upscale 抛错。"""
     try:
-        up = dict((json.loads(CONFIG_PATH.read_text())).get("upscale") or {})
+        up = dict(engine_compat.migrate_generation(json.loads(CONFIG_PATH.read_text())).get("upscale") or {})
     except Exception:
         up = {}
     provider = str(up.get("provider") or UPSCALE_DEFAULTS["provider"]).lower()
@@ -6226,7 +6228,7 @@ def _upscale_config() -> dict:
         ff["crf"] = 18
     return {"provider": provider, "ffmpeg": ff,
             "comfyui": dict(up.get("comfyui") or {}),
-            "agentics": dict(up.get("agentics") or {}), "raw": up}
+            "videoagents": dict(up.get("videoagents") or {}), "raw": up}
 
 
 # /v2/video_regeneration 仅支持 MiniMax-H3 + resolution=2K;源视频须满足 H3 768P
@@ -6716,40 +6718,40 @@ def _upscale_seedvr2(cfg, input_video: str, output: str, resolution: str,
     return _comfy_run(base, workflow, output, want_video=True, headers=headers)
 
 
-AGENTICS_UPSCALE_DEFAULT_PROFILE = "scale-seedvr2"
+VIDEOAGENTS_UPSCALE_DEFAULT_PROFILE = "scale-seedvr2"
 
 
-def _agentics_upscale_config() -> dict:
-    """超分渠道 agentics:读「生成模型」页超分段 Agentics 标签页选中的 profile_code
-    (缺省 scale-seedvr2);凭证同其它 Agentics 段 = 登录桌面端账号 JWT。"""
-    ac = dict(_upscale_config()["agentics"] or {})
-    code = str(ac.get("profile_code") or ac.get("model") or "").strip() or AGENTICS_UPSCALE_DEFAULT_PROFILE
-    return {"provider": "agentics", "profile_code": code, "model": code}
+def _videoagents_upscale_config() -> dict:
+    """超分渠道 videoagents:读「生成模型」页超分段 VideoAgents 标签页选中的 profile_code
+    (缺省 scale-seedvr2);凭证同其它 VideoAgents 段 = 登录桌面端账号 JWT。"""
+    ac = dict(_upscale_config()["videoagents"] or {})
+    code = str(ac.get("profile_code") or ac.get("model") or "").strip() or VIDEOAGENTS_UPSCALE_DEFAULT_PROFILE
+    return {"provider": "videoagents", "profile_code": code, "model": code}
 
 
-def _upscale_agentics(cfg, input_video: str, output: str, resolution: str, aspect: str,
+def _upscale_videoagents(cfg, input_video: str, output: str, resolution: str, aspect: str,
                       width: int, height: int, seed: int) -> tuple[str, dict]:
-    """AgenticsLLM 超分:源视频按 profile 声明的视频附件位上传,目标档位/宽高/画幅/种子按固定字段
-    提交(未映射的字段由 _agentics_payload 忽略);任务同视频为长任务,进程中断后
+    """VideoAgents 超分:源视频按 profile 声明的视频附件位上传,目标档位/宽高/画幅/种子按固定字段
+    提交(未映射的字段由 _videoagents_payload 忽略);任务同视频为长任务,进程中断后
     `reclaim --task-id <UUID>` 续等。返回 (保存路径, 记录信息)。"""
     p = Path(input_video or "")
     if not input_video or not p.is_file():
         raise RuntimeError(f"源视频不存在: {input_video or '(未传 --input)'}")
-    profile = _agentics_profile("upscale", cfg.get("profile_code") or "")
+    profile = _videoagents_profile("upscale", cfg.get("profile_code") or "")
     schema = profile.get("token_schema") or {}
     file_mappings = schema.get("files") if isinstance(schema, dict) else {}
     file_mappings = file_mappings if isinstance(file_mappings, dict) else {}
-    token = next((t for t in _AGENTICS_UPSCALE_VIDEO_TOKENS if t in file_mappings), "")
+    token = next((t for t in _VIDEOAGENTS_UPSCALE_VIDEO_TOKENS if t in file_mappings), "")
     if not token:
-        raise RuntimeError(f"AgenticsLLM 超分 profile {profile.get('profile_code')} 未声明源视频附件位"
-                           f"(可选 {'/'.join(_AGENTICS_UPSCALE_VIDEO_TOKENS)})")
+        raise RuntimeError(f"VideoAgents 超分 profile {profile.get('profile_code')} 未声明源视频附件位"
+                           f"(可选 {'/'.join(_VIDEOAGENTS_UPSCALE_VIDEO_TOKENS)})")
     src = _probe_video_meta(str(p)) or {}
     values: dict = {"resolution": resolution, "aspect_ratio": aspect,
                     "width": width, "height": height, "seed": seed}
     if src.get("width") and src.get("height"):
         values["scale"] = round(max(width / src["width"], height / src["height"]), 4)
     info: dict = {"profile": profile.get("profile_code"), "video_token": token}
-    data = _agentics_generate("upscale", cfg, values, {token: [str(p)]}, profile=profile,
+    data = _videoagents_generate("upscale", cfg, values, {token: [str(p)]}, profile=profile,
                               on_submit=lambda tid: info.update(task_id=tid))
     return _save(data, output), info
 
@@ -7934,26 +7936,26 @@ def _resolve_tts_reference(cfg, text, output, voice="", character="", variant=""
     )
 
 
-# Agentics Voice Design profile 的嗓音描述参数名:首选后端 TTS 固定契约的 instruction,
+# VideoAgents Voice Design profile 的嗓音描述参数名:首选后端 TTS 固定契约的 instruction,
 # 其次与 RunningHub 节点输入位一致的 instruct
-_AGENTICS_TTS_DESC_KEYS = ("instruction", "instruct", "voice_instruction", "voice_description", "instructions")
+_VIDEOAGENTS_TTS_DESC_KEYS = ("instruction", "instruct", "voice_instruction", "voice_description", "instructions")
 
 
 # ---------------- TTS:按用户上传的音频样本克隆声音(2026-10-20,数字人项目「克隆声音」,code/dialogue_clone.py) ----------------
 # 零样本克隆 = 每次合成都把同一段样本当参考音频传给 Voice Clone 模型,不在平台注册音色。能做的渠道:
-# Agentics(Voice Clone profile 须收参考音频)、ComfyUI(Voice Clone 工作流,与音色库模式同一套)、
+# VideoAgents(Voice Clone profile 须收参考音频)、ComfyUI(Voice Clone 工作流,与音色库模式同一套)、
 # 火山 Doubao-音频生成 1.0(references);火山 Seed-TTS 2.0 的声音复刻要先在平台注册音色,OpenRouter / MiniMax /
 # ElevenLabs 未接零样本克隆——这些渠道直接报错,不得退回音色库或声纹卡描述冒充克隆。
 CLONE_SAMPLE_EXTS = (".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg")
 
 
 def clone_support(cfg: dict) -> tuple[bool, str]:
-    """当前 TTS 配置能否按任意音频样本克隆声音:(能否, 一句说明)。不联网(Agentics profile 是否收参考音频提交时再核)。"""
+    """当前 TTS 配置能否按任意音频样本克隆声音:(能否, 一句说明)。不联网(VideoAgents profile 是否收参考音频提交时再核)。"""
     prov = cfg.get("provider") or ""
-    if prov == "agentics":
+    if prov == "videoagents":
         code = str(cfg.get("model") or cfg.get("profile_code") or cfg.get("clone") or "").strip()
-        return (True, f"Agentics Voice Clone 模型 {code}") if code else \
-            (False, "Agentics 没选 Voice Clone 模型(「🎨 生成模型」页 TTS › Agentics)")
+        return (True, f"VideoAgents Voice Clone 模型 {code}") if code else \
+            (False, "VideoAgents 没选 Voice Clone 模型(「🎨 生成模型」页 TTS › VideoAgents)")
     if prov == "comfyui":
         wf = str((cfg.get("rh_workflow_id") if _comfy_is_rh(cfg) else cfg.get("workflow")) or "").strip()
         return (True, f"ComfyUI Voice Clone 工作流 {wf}") if wf else \
@@ -7964,7 +7966,7 @@ def clone_support(cfg: dict) -> tuple[bool, str]:
         return False, ("火山 Seed-TTS 2.0 不能按上传样本直接克隆(声音复刻要先在平台注册音色);"
                        "把 TTS › 火山引擎切到音色设计模式(Doubao-音频生成 1.0 / 1.5)")
     return False, (f"TTS 渠道 {prov or '(未配置)'} 不支持按上传样本克隆声音;"
-                   "到「🎨 生成模型」页 TTS 换成 Agentics(Voice Clone 模型)、ComfyUI(Voice Clone 工作流)"
+                   "到「🎨 生成模型」页 TTS 换成 VideoAgents(Voice Clone 模型)、ComfyUI(Voice Clone 工作流)"
                    "或火山 Doubao-音频生成 1.0 / 1.5")
 
 
@@ -7986,15 +7988,15 @@ def _tts_clone_from(cfg, text, output, sample, speed, instructions, direction, s
         raise RuntimeError(why)
     prov = cfg["provider"]
     print(f"[genmedia] 克隆声音:{prov} · {why} · 样本 {ref.name}", file=sys.stderr, flush=True)
-    if prov == "agentics":
+    if prov == "videoagents":
         code = str(cfg.get("model") or cfg.get("profile_code") or cfg.get("clone") or "").strip()
         cfg = {**cfg, "model": code, "profile_code": code}
-        profile = _agentics_profile("tts", code)
+        profile = _videoagents_profile("tts", code)
         files = (profile.get("token_schema") or {}).get("files") or {}
         if not isinstance(files, dict) or not isinstance(files.get("reference_audios"), dict):
-            raise RuntimeError(f"Agentics TTS 模型 {code} 不收参考音频,不能按上传样本克隆声音;"
-                               "到「🎨 生成模型」页 TTS › Agentics 换一个收参考音频的 Voice Clone 模型(如 qwen3tts-clone)")
-        data = _agentics_generate("tts", cfg, {
+            raise RuntimeError(f"VideoAgents TTS 模型 {code} 不收参考音频,不能按上传样本克隆声音;"
+                               "到「🎨 生成模型」页 TTS › VideoAgents 换一个收参考音频的 Voice Clone 模型(如 qwen3tts-clone)")
+        data = _videoagents_generate("tts", cfg, {
             "text": text, "voice_id": "", "speed": speed, "output_format": _output_format(output),
         }, {"reference_audios": [str(ref)]}, profile=profile)
         return _save(data, output)
@@ -8163,7 +8165,7 @@ def _check_output_size(width, height, *, aspect="", resolution="", size=""):
     if re.fullmatch(r"\d+[pP]", resolution or ""):
         mismatch |= abs(min(width, height) - int(resolution[:-1])) > 16
     if mismatch:
-        print(f"[genmedia] 警告：AgenticsLLM 产物 {width}x{height} 与请求 {size or resolution} {aspect} 不符，保留原文件", file=sys.stderr)
+        print(f"[genmedia] 警告：VideoAgents 产物 {width}x{height} 与请求 {size or resolution} {aspect} 不符，保留原文件", file=sys.stderr)
 
 
 def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = "",
@@ -8176,24 +8178,24 @@ def _generate_image_with(cfg: dict, prompt: str, output: str, negative: str = ""
     seed = seed if seed is not None else random.randint(1, 2**31)
     if region and cfg["provider"] != "fal":       # 方舟的坐标框只在提示词里;其余渠道没有原生通道
         _region_ignored(region, f"{cfg['provider']} {cfg.get('model') or ''}".strip())
-    if cfg["provider"] == "agentics":
+    if cfg["provider"] == "videoagents":
         # 显式 --model 优先;否则带参考图走图生图 profile、无参考图走文生图 profile
         code = str(cfg.get("model") or (cfg.get("i2i") if refs else cfg.get("t2i")) or "").strip()
         if not code:
-            raise RuntimeError("image 渠道 agentics 未选择" + ("图生图" if refs else "文生图")
-                               + "模型(「🎨 生成模型」页图像 › Agentics)")
-        print(f"[genmedia] agentics 图像按{'图生图' if refs else '文生图'} profile {code} 出图",
+            raise RuntimeError("image 渠道 videoagents 未选择" + ("图生图" if refs else "文生图")
+                               + "模型(「🎨 生成模型」页图像 › VideoAgents)")
+        print(f"[genmedia] videoagents 图像按{'图生图' if refs else '文生图'} profile {code} 出图",
               file=sys.stderr, flush=True)
-        profile = _agentics_profile("image", code) if negative else None
+        profile = _videoagents_profile("image", code) if negative else None
         negative_mapping = (((profile or {}).get("token_schema") or {}).get("parameters") or {}).get("negative_prompt")
-        if profile and (negative_mapping is None or _agentics_target_conflict(negative_mapping, {"reference_latents_method"})):
+        if profile and (negative_mapping is None or _videoagents_target_conflict(negative_mapping, {"reference_latents_method"})):
             # profile 未声明负面文本位(如 cfg=1 的 Lightning 工作流):自动并入正面提示词,
             # 与 RunningHub 直绑同一写法,否则 --negative 会被静默丢弃
             prompt = f"{prompt}\nExclude from the image: {negative}"
             negative = ""
-            print(f"[genmedia] AgenticsLLM profile {code} 无独立负面文本位,--negative 已自动并入"
+            print(f"[genmedia] VideoAgents profile {code} 无独立负面文本位,--negative 已自动并入"
                   "正面提示词(Exclude from the image: …)", file=sys.stderr, flush=True)
-        data = _agentics_generate("image", {**cfg, "model": code, "profile_code": code}, {
+        data = _videoagents_generate("image", {**cfg, "model": code, "profile_code": code}, {
             "prompt": prompt, "negative_prompt": negative,
             "width": width, "height": height, "aspect_ratio": aspect or _closest_aspect(width, height),
             "seed": seed, "num_images": 1, "output_format": _output_format(output),
@@ -8301,8 +8303,8 @@ def generate_video(prompt: str, output: str, first_frame: str = "",
                                f"当前是 {base_cfg.get('provider')} {base_cfg.get('mode') or ''}".rstrip())
         base_cfg = dict(base_cfg, workflow=workflow)
     cfg = base_cfg if pin_channel else apply_nsfw_route("video", base_cfg, group)
-    if cfg["provider"] == "agentics":
-        _check_agentics_files(refs, audio_refs, video_refs, [first_frame, last_frame])
+    if cfg["provider"] == "videoagents":
+        _check_videoagents_files(refs, audio_refs, video_refs, [first_frame, last_frame])
     _upscale_plate_refs(refs)
     if not resolution_gate:
         cfg = dict(cfg, _user_resolution=True)
@@ -8349,9 +8351,9 @@ def _generate_video_with(cfg: dict, prompt: str, output: str, first_frame: str, 
     if not cfg.get("_user_resolution"):
         resolution = _resolution_gate(resolution)
     seed = seed if seed is not None else random.randint(1, 2**31)
-    if cfg["provider"] == "agentics":
+    if cfg["provider"] == "videoagents":
         metadata = {}
-        data = _agentics_generate("video", cfg, {
+        data = _videoagents_generate("video", cfg, {
             "prompt": prompt, "duration": duration, "resolution": resolution,
             "aspect_ratio": aspect, "seed": seed, "generate_audio": generate_audio,
         }, {
@@ -8444,11 +8446,11 @@ def _ark_reclaim_config() -> dict:
 
 @_studio_track("reclaim")
 def reclaim_video(task_id: str, output: str, return_last_frame: str = "", *, runninghub=False) -> str:
-    """恢复 AgenticsLLM / 方舟 / Fal 侧已建成的视频任务，只查询并下载，绝不重新提交。
+    """恢复 VideoAgents / 方舟 / Fal 侧已建成的视频任务，只查询并下载，绝不重新提交。
 
     适用场景:提交或下载阶段被网络/工具超时掐断,但服务端任务已经建成——
     succeeded 直接取回产物;排队/运行中则继续轮询到完成;failed/查无此任务
-    如实报错。AgenticsLLM 使用 UUID；方舟使用 cgt-… ID;Fal 按 output 找在途任务台账
+    如实报错。VideoAgents 使用 UUID；方舟使用 cgt-… ID;Fal 按 output 找在途任务台账
     (task_id 可省略,给了就须与台账里的 request_id 一致)。"""
     _forbid_dispatch_layer("视频")
     task_id = str(task_id or "").strip()
@@ -8466,18 +8468,18 @@ def reclaim_video(task_id: str, output: str, return_last_frame: str = "", *, run
     if pending and pending.get("provider") == "fal" and task_id in ("", pending.get("request_id")):
         return _fal_reclaim_video(pending, output, return_last_frame)
     if not task_id:
-        raise RuntimeError("reclaim 需要 --task-id(AgenticsLLM UUID 或方舟 cgt-…);只有 Fal 任务可以省略——"
+        raise RuntimeError("reclaim 需要 --task-id(VideoAgents UUID 或方舟 cgt-…);只有 Fal 任务可以省略——"
                            "它按 --output 找在途任务记录,而该输出路径上没有未完成的 Fal 任务")
     try:
-        is_agentics = str(uuid.UUID(task_id)) == task_id.lower()
+        is_videoagents = str(uuid.UUID(task_id)) == task_id.lower()
     except ValueError:
-        is_agentics = False
-    if is_agentics:
-        print(f"[genmedia] 恢复 AgenticsLLM 任务 {task_id} → {Path(output).name}"
+        is_videoagents = False
+    if is_videoagents:
+        print(f"[genmedia] 恢复 VideoAgents 任务 {task_id} → {Path(output).name}"
               "(仅查询/下载，不重新提交不重复计费)", file=sys.stderr, flush=True)
         metadata = {}
-        saved = _save(_agentics_wait("video", task_id, metadata=metadata), output)
-        _record_video_usage(saved, task_id, {"provider": "agentics", "model": metadata.get("model")},
+        saved = _save(_videoagents_wait("video", task_id, metadata=metadata), output)
+        _record_video_usage(saved, task_id, {"provider": "videoagents", "model": metadata.get("model")},
                             metadata, None, None)
         if return_last_frame:
             _extract_last_frame(saved, return_last_frame)
@@ -8495,7 +8497,7 @@ def generate_upscale(input_video: str = "", output: str = "", prompt: str = "",
                      aspect: str = "", seed: int | None = None) -> str:
     """视频超分,返回保存的绝对路径。渠道只看「生成模型」页超分段(genconfig.upscale):
     ffmpeg 插值放大 / volcengine 样片模式按 Draft 任务 ID 出 1080p / 4k 原片 / minimax Regenerate-2K
-    (2K 后缩到成片档)/ comfyui SeedVR2 类工作流 / agentics AgenticsLLM 超分 profile(scale-seedvr2 等)。
+    (2K 后缩到成片档)/ comfyui SeedVR2 类工作流 / videoagents VideoAgents 超分 profile(scale-seedvr2 等)。
     目标尺寸 = 成片档短边 × 画幅(缺省跟随源视频)。
     所选渠道预检失败/出错直接抛错,不降级(用户拍板 2026-09-23)。
     成功后把 upscale 段合并写进输出同名 .meta.json。
@@ -8538,10 +8540,10 @@ def generate_upscale(input_video: str = "", output: str = "", prompt: str = "",
                              "site": cfg.get("mode") if _comfy_is_rh(cfg) else ""}
             if _rescale_to(saved, width, height):
                 rec["rescaled_to_target"] = True
-        elif provider == "agentics":
-            cfg = _agentics_upscale_config()
+        elif provider == "videoagents":
+            cfg = _videoagents_upscale_config()
             seed = seed if seed is not None else random.randint(1, 2**31)
-            saved, info = _upscale_agentics(cfg, input_video, output, resolution, aspect,
+            saved, info = _upscale_videoagents(cfg, input_video, output, resolution, aspect,
                                             width, height, seed)
             rec["model"] = info.get("profile") or cfg["profile_code"]
             rec["params"] = {"resolution": resolution, "seed": seed,
@@ -8589,7 +8591,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
     voice/personality/appearance,按 modules/timbre_catalog.json 索引的远端
     ComfyUI-Index-TTS/TimbreModel 音频库自动选择参考音频(首次使用下载缓存到
     data/TimbreModel/);旁白不传 character;voice 仅保留真实本地音频文件的兼容覆盖。
-    AgenticsLLM 仅在所选 profile 的固定映射声明 files.reference_audios 时复用同一套
+    VideoAgents 仅在所选 profile 的固定映射声明 files.reference_audios 时复用同一套
     自动参考音频逻辑；纯文本/voice-ID profile 不触发选型或上传。
     instructions:openrouter 仅 OpenAI 系模型生效,volcengine 注入 context_texts
     情绪指令,minimax/elevenlabs 不支持(忽略),comfyui 参与音色自动匹配、不注入合成。
@@ -8609,7 +8611,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
     if direction and not seedaudio:
         # 不支持导演式提示词的渠道:演法降级成语气指令(火山 Seed-TTS 2.0、OpenAI 系生效;其余渠道照旧忽略)
         instructions = direction
-    if cfg["provider"] == "agentics":
+    if cfg["provider"] == "videoagents":
         # 显式模型优先;否则出嗓音样本(*_voiceprint.*,且未显式给本地参考音频)走 Voice Design profile,其余走 Voice Clone
         explicit = str(cfg.get("model") or cfg.get("profile_code") or "").strip()
         voice_file = bool(voice) and any(p.is_file() for p in (
@@ -8622,32 +8624,32 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
                                and _seedaudio_ref("", "", project, output) is None)
         if (not explicit and design_mode and design_code and not voice_file
                 and (_is_voiceprint_sample(output) or no_sample_narration)):
-            profile = _agentics_profile("tts", design_code)
+            profile = _videoagents_profile("tts", design_code)
             declared = ((profile.get("token_schema") or {}).get("parameters") or {})
-            desc_keys = [k for k in _AGENTICS_TTS_DESC_KEYS if k in declared]
+            desc_keys = [k for k in _VIDEOAGENTS_TTS_DESC_KEYS if k in declared]
             if desc_keys:
                 desc, tone = _seedaudio_desc(voice, instructions, character, variant, project, output)
                 if tone and tone != "平静自然":
                     desc = f"{desc},语气:{tone}"
-                print(f"[genmedia] agentics TTS 按 Voice Design profile {design_code} 出嗓音样本:{desc}",
+                print(f"[genmedia] videoagents TTS 按 Voice Design profile {design_code} 出嗓音样本:{desc}",
                       file=sys.stderr, flush=True)
-                data = _agentics_generate("tts", {**cfg, "model": design_code, "profile_code": design_code}, {
+                data = _videoagents_generate("tts", {**cfg, "model": design_code, "profile_code": design_code}, {
                     "text": text, **{k: desc for k in desc_keys},
                     "speed": speed, "output_format": _output_format(output),
                 }, {"reference_audios": []}, profile=profile)
                 return _save(data, output)
-            print(f"[genmedia] AgenticsLLM Voice Design profile {design_code} 未声明嗓音描述参数"
-                  f"({' / '.join(_AGENTICS_TTS_DESC_KEYS)}),无法按描述出声;本次改按 Voice Clone profile 处理",
+            print(f"[genmedia] VideoAgents Voice Design profile {design_code} 未声明嗓音描述参数"
+                  f"({' / '.join(_VIDEOAGENTS_TTS_DESC_KEYS)}),无法按描述出声;本次改按 Voice Clone profile 处理",
                   file=sys.stderr, flush=True)
         code = explicit or str(cfg.get("clone") or "").strip()
         if not code:
-            raise RuntimeError("tts 渠道 agentics 未选择 Voice Clone 模型(「🎨 生成模型」页 TTS › Agentics)")
+            raise RuntimeError("tts 渠道 videoagents 未选择 Voice Clone 模型(「🎨 生成模型」页 TTS › VideoAgents)")
         if not explicit:
-            print(f"[genmedia] agentics TTS 按 Voice Clone profile {code} 出声", file=sys.stderr, flush=True)
+            print(f"[genmedia] videoagents TTS 按 Voice Clone profile {code} 出声", file=sys.stderr, flush=True)
         cfg = {**cfg, "model": code, "profile_code": code}
-        profile = _agentics_profile("tts", code)
+        profile = _videoagents_profile("tts", code)
         schema = profile.get("token_schema") or {}
-        _agentics_profile_kind(profile, schema)
+        _videoagents_profile_kind(profile, schema)
         file_mappings = schema.get("files") if isinstance(schema, dict) else {}
         reference_mapping = ((file_mappings or {}).get("reference_audios")
                              if isinstance(file_mappings, dict) else None)
@@ -8673,7 +8675,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
                 card, voiceprint = _narrator_card(project, output)
                 if card and voiceprint is not None and voiceprint.is_file():
                     voice_path = str(voiceprint.resolve())
-                    print(f"[genmedia] AgenticsLLM TTS 使用旁白声线卡冻结样本 {voiceprint.name}",
+                    print(f"[genmedia] VideoAgents TTS 使用旁白声线卡冻结样本 {voiceprint.name}",
                           file=sys.stderr)
             if not voice_path and design_mode and character and not (voice or "").strip():
                 # 音色设计模式的角色对白:用项目冻结的嗓音样本(Voice Design 出的 *_voiceprint),全片同一副嗓子
@@ -8682,7 +8684,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
                     raise RuntimeError(f"音色设计模式:{character} 还没有嗓音样本"
                                        f"(assets/audio/voice/refs/{character}[_<形态>]_voiceprint.mp3),先出样本再合成对白")
                 voice_path = str(frozen.resolve())
-                print(f"[genmedia] AgenticsLLM TTS 使用项目嗓音样本 {frozen.name}", file=sys.stderr)
+                print(f"[genmedia] VideoAgents TTS 使用项目嗓音样本 {frozen.name}", file=sys.stderr)
             # 音色库模式:参考音频取本地音色库——casting 登记的条目(--voice 传文件名),没登记按人物自动选。
             # 必填文件必须补齐；可选参考音频仅在用户没有明确 voice ID 时自动附加。
             library_voice = "" if (design_mode or voice_is_local) else (voice or "").strip()
@@ -8693,21 +8695,21 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
                     if library_voice and selection["reason"].startswith("casting"):
                         voice_is_local = True          # 本地音色库条目名不是云端 voice_id,不随请求发出
                     voice_path = selection["path"]
-                    print(f"[genmedia] AgenticsLLM TTS 自动参考音频:"
+                    print(f"[genmedia] VideoAgents TTS 自动参考音频:"
                           f" {selection['file']} (score={selection['score']}, {selection['reason']})",
                           file=sys.stderr)
                 except RuntimeError as exc:
                     if requires_reference_audio:
                         raise RuntimeError(
-                            f"AgenticsLLM TTS profile {profile.get('profile_code')} 需要参考音频，"
+                            f"VideoAgents TTS profile {profile.get('profile_code')} 需要参考音频，"
                             f"但自动音色选择失败:{exc}") from exc
-                    print(f"[genmedia] AgenticsLLM TTS 可选参考音频选择失败，按无参考提交:{exc}",
+                    print(f"[genmedia] VideoAgents TTS 可选参考音频选择失败，按无参考提交:{exc}",
                           file=sys.stderr)
         params = schema.get("parameters") or {}
         tone_key = next((key for key in ("instruction", "instructions", "instruct") if key in params), None)
         if direction and not tone_key:
-            print("[genmedia] 当前 AgenticsLLM 克隆模型未声明演法参数，本句仅使用冻结声线，不传演法", file=sys.stderr)
-        data = _agentics_generate("tts", cfg, {
+            print("[genmedia] 当前 VideoAgents 克隆模型未声明演法参数，本句仅使用冻结声线，不传演法", file=sys.stderr)
+        data = _videoagents_generate("tts", cfg, {
             **({tone_key: instructions} if instructions and tone_key else {}),
             "text": text, "voice_id": "" if voice_is_local else voice,
             "speed": speed, "output_format": _output_format(output),
@@ -8741,7 +8743,7 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
           "comfyui": _tts_comfyui}.get(cfg["provider"])
     if not fn:
         raise RuntimeError(f"TTS 不支持渠道 {cfg['provider']}"
-                           "(可选 agentics / openrouter / volcengine / minimax / elevenlabs / comfyui)")
+                           "(可选 videoagents / openrouter / volcengine / minimax / elevenlabs / comfyui)")
     if cfg["provider"] == "volcengine":
         return fn(cfg, text, output, voice, speed, instructions,
                   character, variant, project, direction, scene, target_s)
@@ -8751,18 +8753,18 @@ def generate_tts(text: str, output: str, voice: str = "", speed: float | None = 
     return fn(cfg, text, output, voice, speed, instructions)
 
 
-# 新装默认:网页版代码作曲(2026-10-20)、桌面端 Agentics(2026-10-22;桌面端拉起服务时才设 VIDEOAGENTS_CLIENT_VERSION,
+# 新装默认:网页版代码作曲(2026-10-20)、桌面端 VideoAgents(2026-10-22;桌面端拉起服务时才设 VIDEOAGENTS_CLIENT_VERSION,
 # 成员进程继承);与 core.DEFAULT_GENCONFIG 同口径,已保存过配置的沿用保存值
-MUSIC_DEFAULT_PROVIDER = "agentics" if os.environ.get("VIDEOAGENTS_CLIENT_VERSION", "").strip() else "code"
+MUSIC_DEFAULT_PROVIDER = "videoagents" if os.environ.get("VIDEOAGENTS_CLIENT_VERSION", "").strip() else "code"
 
 
 def _music_provider(provider: str = "") -> str:
     """显式指定的渠道,否则「生成模型」页保存的音乐渠道;没有保存过配置返回 ''(交给 get_config 报「先保存配置」)。"""
     p = (provider or "").strip().lower()
     if p:
-        return p
+        return engine_compat.provider_id(p)
     try:
-        sec = json.loads(CONFIG_PATH.read_text()).get("music") or {}
+        sec = engine_compat.migrate_generation(json.loads(CONFIG_PATH.read_text())).get("music") or {}
     except Exception:
         return ""
     return str(sec.get("provider") or MUSIC_DEFAULT_PROVIDER).strip().lower()
@@ -8817,9 +8819,9 @@ def generate_music(prompt: str, output: str, duration_s: float | None = None,
 
     输出格式按 output 扩展名(openrouter:mp3/wav/flac/opus;elevenlabs:mp3/opus;
     minimax:mp3/wav)。
-    duration_s:AgenticsLLM 按 profile 约束、elevenlabs 生效(music_length_ms,3–600s);comfyui 注入 DURATION 占位符
+    duration_s:VideoAgents 按 profile 约束、elevenlabs 生效(music_length_ms,3–600s);comfyui 注入 DURATION 占位符
     (默认 30s);openrouter/minimax 省略或忽略=模型按 prompt 自定。
-    AgenticsLLM 默认生成纯音乐并为必填歌词字段发送 [Instrumental]；显式 lyrics 时
+    VideoAgents 默认生成纯音乐并为必填歌词字段发送 [Instrumental]；显式 lyrics 时
     作为歌词提交并关闭 instrumental 标记。
     openrouter 时长由模型决定:Lyria 3 Pro 完整歌曲,Lyria 3 Clip 30s 片段/Loop。
     code(代码作曲,2026-10-20 新装默认):不调模型,script = Agent 写的作曲脚本,宿主在采样乐器 / 合成器环境下运行
@@ -8832,9 +8834,9 @@ def generate_music(prompt: str, output: str, duration_s: float | None = None,
     if script:
         raise RuntimeError("--script 只用于代码作曲渠道(--provider code 或「生成模型」页音乐选「代码作曲」)")
     cfg = get_config("music", provider_override=provider) if provider else get_config("music")
-    if cfg["provider"] == "agentics":
+    if cfg["provider"] == "videoagents":
         instrumental = not bool(lyrics.strip()) if instrumental is None else instrumental
-        data = _agentics_generate("music", cfg, {
+        data = _videoagents_generate("music", cfg, {
             "prompt": prompt, "duration": duration_s,
             "lyrics": lyrics.strip() or ("[Instrumental]" if instrumental else ""),
             "instrumental": instrumental, "output_format": _output_format(output),
@@ -8848,7 +8850,7 @@ def generate_music(prompt: str, output: str, duration_s: float | None = None,
         return _music_comfyui(cfg, prompt, output, duration_s)
     if cfg["provider"] != "openrouter":
         raise RuntimeError(f"音乐生成不支持渠道 {cfg['provider']}"
-                           "(可选 agentics / openrouter / elevenlabs / minimax / comfyui)")
+                           "(可选 videoagents / openrouter / elevenlabs / minimax / comfyui)")
     if duration_s:
         print("[genmedia] openrouter 音乐渠道不支持 --duration,已忽略(时长由模型决定)",
               file=sys.stderr)
@@ -8998,9 +9000,9 @@ def _cmd_info(args):
                 else _comfy_desc(cfg)
             if cfg.get("_nsfw_route"):
                 desc += f"  🔞 NSFW 路由({cfg['_nsfw_route']})"
-            if kind == "video" and cfg["provider"] == "agentics":
-                desc += f"  max_total_files={AGENTICS_FILE_LIMIT} (含首尾帧、图像、音频和视频)"
-            if cfg["provider"] == "agentics" and not cfg.get("model"):
+            if kind == "video" and cfg["provider"] == "videoagents":
+                desc += f"  max_total_files={VIDEOAGENTS_FILE_LIMIT} (含首尾帧、图像、音频和视频)"
+            if cfg["provider"] == "videoagents" and not cfg.get("model"):
                 sides = {"image": ("t2i", "i2i"), "tts": ("design", "clone")}.get(kind)
                 if sides:   # 两个 profile 按用途自动选,没有单一模型 id
                     desc = " ".join(f"{side}={cfg.get(side) or '—'}" for side in sides)
@@ -9100,8 +9102,8 @@ def _cmd_video(args):
     if args.dry_run:
         cfg = apply_nsfw_route("video", apply_group_video_override(get_config("video"), group), group)
         from modules.continuity_refs import validate_request
-        if cfg["provider"] == "agentics":
-            _check_agentics_files(args.ref, args.audio_ref, args.ref_video, [args.first_frame, args.last_frame])
+        if cfg["provider"] == "videoagents":
+            _check_videoagents_files(args.ref, args.audio_ref, args.ref_video, [args.first_frame, args.last_frame])
         validate_request(args.output, args.prompt, args.ref, args.ref_video, cfg, args.first_frame, args.last_frame)
         resolution = _resolution_gate(args.resolution)
         desc = _comfy_desc(cfg) if cfg["provider"] == "comfyui" \
@@ -9193,15 +9195,15 @@ def _cmd_upscale(args):
             print(f"{head} model={MINIMAX_UPSCALE_MODEL} resolution=2K(→缩到 {width}x{height})"
                   f" api_base={_minimax_base(cfg)} → {args.output}")
             return
-        if provider == "agentics":
-            cfg = _agentics_upscale_config()
+        if provider == "videoagents":
+            cfg = _videoagents_upscale_config()
             if not args.input or not Path(args.input).is_file():
                 raise RuntimeError(f"源视频不存在: {args.input or '(未传 --input)'}")
             # 只核对登录态与 profile 存在(拉目录不上传、不建任务)
-            profile = _agentics_profile("upscale", cfg["profile_code"])
+            profile = _videoagents_profile("upscale", cfg["profile_code"])
             files = (profile.get("token_schema") or {}).get("files") or {}
-            token = next((t for t in _AGENTICS_UPSCALE_VIDEO_TOKENS if t in files), "(未声明)")
-            print(f"{head} agentics profile={profile.get('profile_code')} video_token={token}"
+            token = next((t for t in _VIDEOAGENTS_UPSCALE_VIDEO_TOKENS if t in files), "(未声明)")
+            print(f"{head} videoagents profile={profile.get('profile_code')} video_token={token}"
                   f" seed={args.seed if args.seed is not None else '(random)'} → {args.output}")
             return
         cfg = _seedvr2_config()
@@ -9424,11 +9426,11 @@ def main():
                          "缺省从 --output 路径 …/epNN/grpNNN.mp4 自动推断")
     pv.add_argument("--dry-run", action="store_true")
 
-    pr = sub.add_parser("reclaim", help="恢复 AgenticsLLM/方舟/Fal 侧已建成的视频任务:"
+    pr = sub.add_parser("reclaim", help="恢复 VideoAgents/方舟/Fal 侧已建成的视频任务:"
                                         "仅查询+下载，不重新提交不重复计费")
     pr.add_argument("--runninghub", action="store_true", help="只查询当前 ComfyUI RunningHub 站点的已有视频任务")
     pr.add_argument("--task-id", default="",
-                    help="AgenticsLLM UUID 或方舟 cgt-… ID(见「任务已创建」日志);"
+                    help="VideoAgents UUID 或方舟 cgt-… ID(见「任务已创建」日志);"
                          "Fal 任务可省略,按 --output 找在途任务记录")
     pr.add_argument("--output", required=True, help="输出 mp4 路径")
     pr.add_argument("--return-last-frame", default="",
@@ -9472,7 +9474,7 @@ def main():
                     help="配合 --direction:目标时长(秒),写进提示词让模型按它出声(仅火山 Doubao-音频生成 1.0)")
     pt.add_argument("--clone-from", default="",
                     help="克隆声音:按这段音频样本的音色出声(零样本克隆,忽略 --voice / --character);"
-                         "仅 Agentics Voice Clone / ComfyUI Voice Clone / 火山 Doubao-音频生成 1.0 支持")
+                         "仅 VideoAgents Voice Clone / ComfyUI Voice Clone / 火山 Doubao-音频生成 1.0 支持")
     pt.add_argument("--dry-run", action="store_true")
 
     pvo = sub.add_parser("voices", help="音色库候选(音色库模式):按人物声纹卡自动打分排序,输出 JSON;"
@@ -9501,13 +9503,13 @@ def main():
     pm.add_argument("--prompt", required=True, help="英文音乐描述:风格/情绪/乐器/节奏(Lyria Pro 可含歌词)")
     pm.add_argument("--output", required=True, help="输出音频路径(.mp3/.wav/.flac/.opus;elevenlabs 仅 .mp3/.opus;minimax 仅 .mp3/.wav)")
     pm.add_argument("--duration", type=float, default=None,
-                    help="目标时长秒(AgenticsLLM:按 profile;elevenlabs:3–600;"
+                    help="目标时长秒(VideoAgents:按 profile;elevenlabs:3–600;"
                          "comfyui:注入 DURATION,默认 30;"
                          "openrouter/minimax 忽略;省略=模型/工作流默认)")
     pm.add_argument("--lyrics", default="",
-                    help="歌词(AgenticsLLM profile 支持时提交；省略按纯音乐 [Instrumental])")
+                    help="歌词(VideoAgents profile 支持时提交；省略按纯音乐 [Instrumental])")
     pm.add_argument("--provider", default="",
-                    help="渠道:code=代码作曲(配 --script)/ agentics / openrouter / elevenlabs / minimax / comfyui;"
+                    help="渠道:code=代码作曲(配 --script)/ videoagents / openrouter / elevenlabs / minimax / comfyui;"
                          "省略=「生成模型」页音乐段选中的渠道(新装默认 code)")
     pm.add_argument("--script", default="",
                     help="代码作曲脚本(.py;按环境变量 CODE_AUDIO_OUT 写 wav,可用 core.audio.sampler / sfx);仅 code 渠道")

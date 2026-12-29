@@ -39,7 +39,7 @@ def runtime(monkeypatch, tmp_path):
                       (core.PROMPT_SKILL_KLING45, "conditional"),
                       (PERFORMANCE, "soul"), (CUSTOM, "generic"), (PLUGIN, "generic"),
                       ("09-audio/audio-transcription/audio-transcription", "always"),
-                      ("08-video-gen/video-generation/agentics-media-generation", "conditional")]:
+                      ("08-video-gen/video-generation/videoagents-media-generation", "conditional")]:
         agent, directory = sid.rsplit("/", 1)
         catalog.append({"id": sid, "agent_id": agent, "agent_name": "对白优化" if sid == CUSTOM else agent,
                         "category_name": "test", "plugin": "demo" if sid == PLUGIN else None,
@@ -310,3 +310,14 @@ def test_not_installed_prompt_line_is_conditional(stale, monkeypatch):
     contract = core.agent_skill_prompt(PROMPT, "one")
     assert "表演控制:项目未勾选" in contract and f"`{PERFORMANCE}`、`{GONE}`" not in contract
     assert f"`{GONE}`、`{PERFORMANCE}` 未安装" in contract
+
+
+def test_renamed_media_skill_keeps_saved_selection(runtime):
+    core, _ = runtime
+    previous = f"{core.VIDEO_AGENT_ID}/agentics-media-generation"
+    current = f"{core.VIDEO_AGENT_ID}/videoagents-media-generation"
+    stale_settings(core, "one", {previous: True})
+    assert core.load_project_settings("one")["project_skills"]["overrides"] == {current: True}
+    assert current in selected(core, "one")
+    core.STATE["skills_disabled"] = [previous]
+    assert current not in selected(core, "one")

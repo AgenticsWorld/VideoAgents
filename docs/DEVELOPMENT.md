@@ -77,7 +77,7 @@ Local `make desktop` packaging defaults to `CSC_IDENTITY_AUTO_DISCOVERY=false`, 
 
 ### CLI discovery and model menus
 
-When launched from Finder, the macOS desktop client imports the login shell `PATH` and supplements common Homebrew, `~/.local/bin`, Kimi, OpenCode, Grok, Volta, and pnpm locations. Existing `claude`, `codex`, `kimi`, `pi`, `opencode`, `grok`, and `agy` (Antigravity CLI) installations are therefore inherited by the local Python service and its Agent child processes instead of being bundled into the client. When the `pi` engine is selected, its language-model menus are populated from `pi --list-models`, so they reflect the providers and models available to the current Pi login. The `opencode` engine likewise populates its menus from `opencode models`, and the `grok` engine (Grok Build CLI, install from https://grok.com/build, sign in with `grok login`) from `grok models`, and the `antigravity` engine (Antigravity CLI, binary `agy`, install from https://antigravity.google/docs/getting-started?tab=cli, sign in by running `agy` once in a terminal) from `agy models`. For every engine except agentics the language-model menu defaults to Smart Assignment, which picks a model per agent by task complexity (e.g. on the opencode engine creative-core agents go to DeepSeek V4 Pro and the rest to DeepSeek V4 Flash); switching the engine or language model automatically re-syncs every agent's model settings.
+When launched from Finder, the macOS desktop client imports the login shell `PATH` and supplements common Homebrew, `~/.local/bin`, Kimi, OpenCode, Grok, Volta, and pnpm locations. Existing `claude`, `codex`, `kimi`, `pi`, `opencode`, `grok`, and `agy` (Antigravity CLI) installations are therefore inherited by the local Python service and its Agent child processes instead of being bundled into the client. When the `pi` engine is selected, its language-model menus are populated from `pi --list-models`, so they reflect the providers and models available to the current Pi login. The `opencode` engine likewise populates its menus from `opencode models`, and the `grok` engine (Grok Build CLI, install from https://grok.com/build, sign in with `grok login`) from `grok models`, and the `antigravity` engine (Antigravity CLI, binary `agy`, install from https://antigravity.google/docs/getting-started?tab=cli, sign in by running `agy` once in a terminal) from `agy models`. For every engine except videoagents the language-model menu defaults to Smart Assignment, which picks a model per agent by task complexity (e.g. on the opencode engine creative-core agents go to DeepSeek V4 Pro and the rest to DeepSeek V4 Flash); switching the engine or language model automatically re-syncs every agent's model settings.
 
 ### Setup dialog
 
@@ -90,7 +90,7 @@ Once the CLI is installed and signed in, the app checks its version (`GET /api/v
 In the console, Enter sends a new task (queued if the same agent's previous task is still running). Ctrl+Enter (or ⌘+Enter on macOS) instead adds the message to the task that agent is running in the current project (`POST /api/v1/runs/steer`). The message reaches the model after the current tool call finishes and before its next model call, so a long command has to finish first. How each engine takes it (`services/runtime/run_steer.py`):
 
 - `claude`: runs use `-p --input-format stream-json --replay-user-messages`; the prompt and any added messages are written to stdin as user messages, and the service closes stdin after the `result`. A message that arrives during the turn's final model output is run by the CLI as one more turn.
-- `pi` and `agentics`: runs use `--mode rpc`; the prompt is a `prompt` command, added messages are `prompt` with `streamingBehavior: "steer"`, and stdin is closed after `agent_settled`. The session id comes from the `get_state` reply.
+- `pi` and `videoagents`: runs use `--mode rpc`; the prompt is a `prompt` command, added messages are `prompt` with `streamingBehavior: "steer"`, and stdin is closed after `agent_settled`. The session id comes from the `get_state` reply.
 - `opencode` 2.x: a separate `opencode api --standalone` call writes the message to the session's inbox with `delivery: "steer"` and `resume: false`; the running `--standalone` process picks it up at its next step. Anything still in the inbox when the run ends is withdrawn.
 - `codex`, `kimi`, `grok`, `antigravity` and opencode 1.x cannot take input once a run has started: the message is merged into that agent's queued task, or sent as a new task if none is queued, and the chat says why.
 
@@ -100,7 +100,7 @@ Messages that arrive while the task is still queued or before its process has st
 
 For unattended pipelines, start the console in full-auto mode so agents on the
 `claude` engine can run shell commands without approval prompts (the `codex`,
-`pi`, and `agentics` engines already run unattended):
+`pi`, and `videoagents` engines already run unattended):
 
 ```bash
 make run-auto
@@ -120,9 +120,10 @@ python -m pip install -e ".[storage]"
 python -m pip install -e ".[dev]"
 ```
 
-## Agentics engine (bundled pi)
+## VideoAgents engine (bundled pi)
 
-The `agentics` engine (engine id `deepagents` in settings, APIs and `dispatch.py`) is
+Use `videoagents` in the engine menu, API requests and `dispatch.py --engine videoagents`.
+The built-in engine is
 [Pi Coding Agent](https://github.com/earendil-works/pi) shipped with the app. The version is
 pinned in `vendor/pi/package.json` and `vendor/pi/package-lock.json`; it is separate from a
 `pi` you install and sign in to yourself, which stays available as the `pi` engine.
@@ -134,14 +135,17 @@ pinned in `vendor/pi/package.json` and `vendor/pi/package-lock.json`; it is sepa
 - **From source**: run `make install-pi` once (needs Node.js 22.19 or newer on `PATH`;
   `VIDEOAGENTS_NODE` can point at another Node). `make desktop-dev` does this automatically.
 
-The language model comes from 🎨 Generation Models → Language Model/Agentics: Agentics (the
+The `videoagents.provider` field in `genconfig.json` selects the language model provider.
+Upgrades read previous settings and reuse existing sessions. New installations store sessions in
+`videoagents-pi/sessions/`.
+
+Choose the provider under 🎨 Generation Models → Language Model/VideoAgents. Options include VideoAgents (the
 signed-in desktop account), a local OpenAI-compatible endpoint, a cloud endpoint (any
 OpenAI-compatible provider; the Base URL, API key and model have no defaults and must be filled
 in by the user), and — hidden unless already active — OpenRouter. Each run gets its own pi configuration directory under
-`<data>/.videoagents/agentics-pi/runs/` with a `models.json` for the active channel (the API key
+`<data>/.videoagents/videoagents-pi/runs/` with a `models.json` for the active channel (the API key
 is referenced as `$VIDEOAGENTS_LLM_API_KEY` and passed only through the environment) and is
-removed when the run ends; sessions live in `agentics-pi/sessions/` and are resumed with
-`--session`. pi is started with `--no-extensions --no-skills --no-prompt-templates
+removed when the run ends. The engine resumes sessions with `--session`. pi is started with `--no-extensions --no-skills --no-prompt-templates
 --no-context-files`, so a user's own `~/.pi/agent` setup never applies.
 
 Models are declared with a 128,000-token context window and a 65,536-token output cap
@@ -151,11 +155,11 @@ whose last reply is cut off by the cap (`stopReason=length`) is marked as failed
 values only when the model server allows the larger ones:
 
 ```bash
-AGENTICS_CONTEXT_WINDOW=262144 AGENTICS_MAX_OUTPUT_TOKENS=131072 ./run.sh
+VIDEOAGENTS_CONTEXT_WINDOW=262144 VIDEOAGENTS_MAX_OUTPUT_TOKENS=131072 ./run.sh
 ```
 
 A model is declared with image input (`"input": ["text", "image"]`) when it can take images: for
-the Agentics and OpenRouter channels this follows `architecture.input_modalities` in OpenRouter's model
+the VideoAgents and OpenRouter channels this follows `architecture.input_modalities` in OpenRouter's model
 catalog, and for the local and cloud channels the 图片输入 checkbox on that page (ticked by default).
 Without it, pi drops every image an agent reads.
 

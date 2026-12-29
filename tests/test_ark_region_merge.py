@@ -75,7 +75,7 @@ def test_save_syncs_region_and_rejects_bad_region(cfg_file):
 
 
 def test_image_channels_hide_the_other_region(cfg_file):
-    _write(cfg_file, image={"provider": "agentics", "volcengine": {"api_key": "k1", "region": "byteplus"},
+    _write(cfg_file, image={"provider": "videoagents", "volcengine": {"api_key": "k1", "region": "byteplus"},
                             "byteplus": {"api_key": "k2"}})
     rows = {r["id"]: r for r in core._image_channels()}
     assert rows["volcengine"]["hidden"] and not rows["byteplus"]["hidden"]

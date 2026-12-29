@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the pinned Pi Coding Agent used by the built-in Agentics engine.
+"""Install the pinned Pi Coding Agent used by the built-in VideoAgents engine.
 
 vendor/pi/package.json + package-lock.json pin the version.  This script runs
 `npm ci` there (production dependencies only, no lifecycle scripts), optionally

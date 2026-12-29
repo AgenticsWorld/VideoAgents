@@ -35,7 +35,7 @@ def no_network(monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("unexpected network access")
     monkeypatch.setattr(g, "_request", forbidden)
-    monkeypatch.setattr(g, "_agentics_json", forbidden)
+    monkeypatch.setattr(g, "_videoagents_json", forbidden)
 
 
 @pytest.fixture
@@ -47,14 +47,14 @@ def uploads(monkeypatch):
         return {"token": token, "key": "temp/" + path,
                 "url": "https://uploads.example/" + path}
 
-    monkeypatch.setattr(g, "_agentics_upload", upload)
+    monkeypatch.setattr(g, "_videoagents_upload", upload)
     return calls
 
 
 def test_infinitetalk_profile_and_explicit_audio_parameters(profile, uploads):
     values = {"audio_guidance_scale": 1.5, "audio_strength": 0.8,
               "audio_mode": "parallel", "fps": 23.976}
-    params, files = g._agentics_payload(profile, values, {
+    params, files = g._videoagents_payload(profile, values, {
         "avatar_image": ["avatar.png"], "driving_audios": ["speech.wav"],
     })
     assert params == values
@@ -64,7 +64,7 @@ def test_infinitetalk_profile_and_explicit_audio_parameters(profile, uploads):
 
 
 def test_defaults_remain_server_owned(profile, uploads):
-    params, _ = g._agentics_payload(profile, {}, {
+    params, _ = g._videoagents_payload(profile, {}, {
         "avatar_image": ["avatar.png"], "driving_audios": ["speech.wav"],
     })
     assert params == {}
@@ -72,7 +72,7 @@ def test_defaults_remain_server_owned(profile, uploads):
 
 def test_files_only_profile(profile, uploads):
     profile["token_schema"]["parameters"] = {}
-    params, files = g._agentics_payload(profile, {}, {
+    params, files = g._videoagents_payload(profile, {}, {
         "avatar_image": ["avatar.png"], "driving_audios": ["speech.wav"],
     })
     assert params == {} and len(files) == 2
@@ -80,7 +80,7 @@ def test_files_only_profile(profile, uploads):
 
 def test_empty_visual_prompt_is_valid(profile, uploads):
     profile["token_schema"]["parameters"]["prompt"] = {"required": True}
-    params, _ = g._agentics_payload(profile, {"prompt": ""}, {
+    params, _ = g._videoagents_payload(profile, {"prompt": ""}, {
         "avatar_image": ["avatar.png"], "driving_audios": ["speech.wav"],
     })
     assert params == {"prompt": ""}
@@ -89,7 +89,7 @@ def test_empty_visual_prompt_is_valid(profile, uploads):
 @pytest.mark.parametrize("value", [-1, "1", True])
 def test_invalid_audio_guidance_rejected_before_upload(profile, uploads, value):
     with pytest.raises(RuntimeError, match="audio_guidance_scale"):
-        g._agentics_payload(profile, {"audio_guidance_scale": value}, {
+        g._videoagents_payload(profile, {"audio_guidance_scale": value}, {
             "avatar_image": ["avatar.png"], "driving_audios": ["speech.wav"],
         })
     assert uploads == []
@@ -98,7 +98,7 @@ def test_invalid_audio_guidance_rejected_before_upload(profile, uploads, value):
 def test_unknown_parameter_still_rejected(profile, uploads):
     profile["token_schema"]["parameters"]["invented_parameter"] = {}
     with pytest.raises(RuntimeError, match="invented_parameter"):
-        g._agentics_payload(profile, {}, {})
+        g._videoagents_payload(profile, {}, {})
     assert uploads == []
 
 
@@ -106,7 +106,7 @@ def test_dual_speaker_indexes_and_soundtrack(profile, uploads):
     mappings = profile["token_schema"]["files"]
     mappings["driving_audios"].update(min_items=2, max_items=2)
     mappings["dialogue_audio"] = {"required": True, "min_items": 1, "max_items": 1}
-    _, files = g._agentics_payload(profile, {}, {
+    _, files = g._videoagents_payload(profile, {}, {
         "avatar_image": ["scene.png"], "driving_audios": ["left.wav", "right.wav"],
         "dialogue_audio": ["complete.wav"],
     })
@@ -123,7 +123,7 @@ def test_single_speaker_adapter_submits_service_tokens(
         profile, uploads, monkeypatch, tmp_path, required_duration):
     profile["token_schema"]["parameters"]["duration"] = {"required": required_duration}
     original = copy.deepcopy(profile)
-    monkeypatch.setattr(d, "_agentics_profile", lambda *a: profile)
+    monkeypatch.setattr(d, "_videoagents_profile", lambda *a: profile)
 
     def duration(path):
         assert required_duration, "optional duration must stay controlled by the workflow"
@@ -138,10 +138,10 @@ def test_single_speaker_adapter_submits_service_tokens(
         assert headers["Idempotency-Key"]
         return {"task": {"task_id": "mock-task"}}
 
-    monkeypatch.setattr(g, "_agentics_json", create)
-    monkeypatch.setattr(g, "_agentics_wait", lambda *a, **kw: b"mock-video")
+    monkeypatch.setattr(g, "_videoagents_json", create)
+    monkeypatch.setattr(g, "_videoagents_wait", lambda *a, **kw: b"mock-video")
     out = tmp_path / "clip.mp4"
-    d._agentics("avatar.png", "speech.wav", str(out), "natural speaking", 42,
+    d._videoagents("avatar.png", "speech.wav", str(out), "natural speaking", 42,
                 {"profile_code": "infiniteTalk-1char"})
     assert out.read_bytes() == b"mock-video"
     assert len(requests) == 1
@@ -156,18 +156,18 @@ def test_single_speaker_adapter_submits_service_tokens(
 def test_single_speaker_adapter_rejects_dual_profile_before_upload(
         profile, uploads, monkeypatch, tmp_path):
     profile["token_schema"]["files"]["driving_audios"].update(min_items=2, max_items=2)
-    monkeypatch.setattr(d, "_agentics_profile", lambda *a: profile)
+    monkeypatch.setattr(d, "_videoagents_profile", lambda *a: profile)
     with pytest.raises(RuntimeError, match="driving_audios"):
-        d._agentics("avatar.png", "speech.wav", str(tmp_path / "clip.mp4"), "", 42,
+        d._videoagents("avatar.png", "speech.wav", str(tmp_path / "clip.mp4"), "", 42,
                     {"profile_code": "infiniteTalk-2char"})
     assert uploads == []
 
 
 def test_video_contract_stays_separate():
     with pytest.raises(RuntimeError, match="audio_guidance_scale"):
-        g._agentics_fixed_value("video", "audio_guidance_scale", 1, {})
+        g._videoagents_fixed_value("video", "audio_guidance_scale", 1, {})
     with pytest.raises(RuntimeError, match="不能为空"):
-        g._agentics_fixed_value("video", "prompt", "", {})
+        g._videoagents_fixed_value("video", "prompt", "", {})
 
 
 @pytest.mark.parametrize("cfg, adapter", [
@@ -178,7 +178,7 @@ def test_video_contract_stays_separate():
     ({"provider": "comfyui", "mode": "rh_ai"}, "_runninghub"),
     ({"provider": "comfyui", "mode": "rh_cn"}, "_runninghub"),
 ])
-def test_other_channels_never_enter_agentics(cfg, adapter, monkeypatch, tmp_path):
+def test_other_channels_never_enter_videoagents(cfg, adapter, monkeypatch, tmp_path):
     image, audio, output = [str(tmp_path / name) for name in
                             ("avatar.png", "speech.wav", "clip.mp4")]
     Path(image).write_bytes(b"image")
@@ -187,13 +187,13 @@ def test_other_channels_never_enter_agentics(cfg, adapter, monkeypatch, tmp_path
     monkeypatch.setattr(d, "get_config", lambda: cfg)
 
     def forbidden(*args, **kwargs):
-        pytest.fail("entered an unrelated channel or Agentics validation")
+        pytest.fail("entered an unrelated channel or VideoAgents validation")
 
-    for name in ("_agentics", "_heygen", "_kling", "_comfy", "_runninghub",
-                 "_agentics_profile", "_agentics_generate"):
+    for name in ("_videoagents", "_heygen", "_kling", "_comfy", "_runninghub",
+                 "_videoagents_profile", "_videoagents_generate"):
         monkeypatch.setattr(d, name, forbidden)
-    monkeypatch.setattr(g, "_agentics_payload", forbidden)
-    monkeypatch.setattr(g, "_agentics_fixed_value", forbidden)
+    monkeypatch.setattr(g, "_videoagents_payload", forbidden)
+    monkeypatch.setattr(g, "_videoagents_fixed_value", forbidden)
     calls = []
 
     def generate(*args):
@@ -210,20 +210,28 @@ def test_other_channels_never_enter_agentics(cfg, adapter, monkeypatch, tmp_path
 
 
 @pytest.mark.parametrize("kind", ["video", "image", "music", "tts", "upscale"])
-def test_other_agentics_media_keep_existing_validation(kind, uploads):
+def test_other_videoagents_media_keep_existing_validation(kind, uploads):
     schema_kind = "scale" if kind == "upscale" else kind
     field = "text" if kind == "tts" else "prompt"
     profile = {
-        "profile_code": "other-media", "media_type": g.AGENTICS_MEDIA_TYPES[kind],
+        "profile_code": "other-media", "media_type": g.VIDEOAGENTS_MEDIA_TYPES[kind],
         "token_schema": {"version": 1, "media_type": schema_kind,
                          "parameters": {field: {"required": True}}, "files": {}},
     }
-    assert g._agentics_payload(profile, {field: "hello"}, {}) == ({field: "hello"}, [])
+    assert g._videoagents_payload(profile, {field: "hello"}, {}) == ({field: "hello"}, [])
     with pytest.raises(RuntimeError, match="缺少必填"):
-        g._agentics_payload(profile, {field: ""}, {})
+        g._videoagents_payload(profile, {field: ""}, {})
     with pytest.raises(RuntimeError, match="audio_guidance_scale"):
-        g._agentics_fixed_value(kind, "audio_guidance_scale", 1, {})
+        g._videoagents_fixed_value(kind, "audio_guidance_scale", 1, {})
     profile["token_schema"]["parameters"] = {}
     with pytest.raises(RuntimeError, match="映射结构无效"):
-        g._agentics_payload(profile, {}, {})
+        g._videoagents_payload(profile, {}, {})
     assert uploads == []
+
+
+def test_resume_job_saved_before_provider_rename(tmp_path):
+    job = tmp_path / "job.json"
+    job.write_text('{"provider": "agentics", "task_id": "already-submitted"}')
+    assert d._task_id(str(job), "videoagents") == "already-submitted"
+    with pytest.raises(RuntimeError):
+        d._task_id(str(job), "heygen")

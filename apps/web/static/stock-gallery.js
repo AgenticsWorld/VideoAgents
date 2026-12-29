@@ -85,7 +85,7 @@
       +'<button type="button" class="sg-x" title="'+esc(T('关闭'))+'">✕</button></div>'
       +'<div class="sg-bar"><select class="sg-prov" title="'+esc(T('图源'))+'"></select>'
       +'<input type="text" class="sg-q" placeholder="'+esc(T('搜索关键词,如:青铜鼎、ancient palace'))+'">'
-      +'<button type="button" class="sg-tr" disabled title="'+esc(T('Openverse 的图片标题大多是英文,用中文搜结果少。点此用 Agentics 引擎当前的文本模型把关键词译成英文再搜(每点一次调用一次模型)'))+'">'+esc(T('译成英文'))+'</button>'
+      +'<button type="button" class="sg-tr" disabled title="'+esc(T('Openverse 的图片标题大多是英文,用中文搜结果少。点此用 VideoAgents 引擎当前的文本模型把关键词译成英文再搜(每点一次调用一次模型)'))+'">'+esc(T('译成英文'))+'</button>'
       +'<button type="button" class="sg-go primary">'+esc(T('搜索'))+'</button>'
       +'<select class="sg-ori"><option value="">'+esc(T('全部方向'))+'</option><option value="horizontal">'+esc(T('横图'))+'</option><option value="vertical">'+esc(T('竖图'))+'</option><option value="square">'+esc(T('方图'))+'</option></select>'
       +'<select class="sg-kind"><option value="">'+esc(T('全部类型'))+'</option><option value="photo">'+esc(T('照片'))+'</option><option value="illustration">'+esc(T('插画 / 艺术品'))+'</option></select></div>'

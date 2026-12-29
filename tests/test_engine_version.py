@@ -180,7 +180,7 @@ def test_update_plans_posix(monkeypatch):
         assert (p["display"], p["method"]) == (disp, "self")
         assert p["argv"][0] == exe and p["terminal_line"].startswith(exe)
     assert ev.update_plan("codex", "/x/codex", windows=False)["env"] == {"CODEX_NON_INTERACTIVE": "1"}
-    assert ev.update_plan("deepagents", "/x", windows=False) == {"unsupported": "unknown_engine"}
+    assert ev.update_plan("videoagents", "/x", windows=False) == {"unsupported": "unknown_engine"}
 
 
 def test_update_plans_windows_npm_shim(tmp_path, monkeypatch):
@@ -303,7 +303,7 @@ def test_api_engine_version_and_busy(monkeypatch, tmp_path):
         asyncio.run(core.api_engine_update("kimi", {}))
     assert ei.value.status_code == 409
     with pytest.raises(core.ServiceError) as ei:
-        asyncio.run(core.api_engine_version("deepagents"))
+        asyncio.run(core.api_engine_version("videoagents"))
     assert ei.value.status_code == 404
 
 

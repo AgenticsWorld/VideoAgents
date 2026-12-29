@@ -11,7 +11,7 @@
 - 2026-10-20 实测(用户拍板换掉路由聊天模型 typesafe/jev-router):原工单 4542f699e746 的拒绝判 policy(概率 1),
   缺文件 / 反问 / 已完成三类各判对;单次约 700 输入 token、$0.00002–0.00003、1.4 s。
 - 2026-10-21 按用户要求加入 typesafe/jev-1.14(2026-10-14 发布,快照 jev-1.14-20261014),默认仍是 jev-1.13。
-- 2026-10-22 Agentics 支持了 Decisions API(jev-1.13 / jev-1.14):渠道加回 Agentics 并作默认,地址是桌面端账号的
+- 2026-10-22 VideoAgents 支持了 Decisions API(jev-1.13 / jev-1.14):渠道加回 VideoAgents 并作默认,地址是桌面端账号的
   OpenRouter wrapper + PATH(core.resolve_moderation 拼);OpenRouter 渠道仍是 URL。请求体与返回格式两渠道相同。
 - 2026-10-26 按用户要求默认改为 jev-1.14(DEFAULT;新装与没存过模型的配置、清单外模型回落都用它),已存下 jev-1.13 的配置不改。
 """
@@ -78,7 +78,7 @@ def parse(data: dict) -> dict:
 
 
 def classify(text: str, *, api_key: str, model: str, url: str = URL, timeout: float = TIMEOUT) -> dict:
-    """判一次(url 默认 OpenRouter,Agentics 渠道传 wrapper 地址):返回 parse() 的结果加 {model, ms};
+    """判一次(url 默认 OpenRouter,VideoAgents 渠道传 wrapper 地址):返回 parse() 的结果加 {model, ms};
     网络 / HTTP / 返回格式出错时 JudgeError。"""
     req = urllib.request.Request(
         url, data=json.dumps(request_body(text, model)).encode(),

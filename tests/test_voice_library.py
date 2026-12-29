@@ -17,11 +17,11 @@ def test_voice_mode_inference_and_single_mode_providers():
     assert vl.voice_mode("volcengine", {"model": "seed-tts-2.0", "voice_mode": "design"}) == "design"
     assert vl.voice_mode("comfyui", {"mode": "local", "design_workflow": "comfy/tts-design.json"}) == "design"
     assert vl.voice_mode("comfyui", {"mode": "rh_ai", "design_workflow": "x", "rh_design_workflow_id": ""}) == "library"
-    assert vl.voice_mode("agentics", {}) == "design"
-    assert vl.voice_mode("agentics", {"voice_mode": "library"}) == "library"
+    assert vl.voice_mode("videoagents", {}) == "design"
+    assert vl.voice_mode("videoagents", {"voice_mode": "library"}) == "library"
     # 只有音色库的渠道:存了 design 也不认
     assert vl.voice_mode("elevenlabs", {"voice_mode": "design"}) == "library"
-    assert vl.voice_library_kind("agentics", {"voice_mode": "library"}) == "local"
+    assert vl.voice_library_kind("videoagents", {"voice_mode": "library"}) == "local"
     assert vl.voice_library_kind("minimax", {}) == "provider"
     assert vl.voice_library_kind("volcengine", {"voice_mode": "design"}) == ""
 
@@ -31,7 +31,7 @@ def test_effective_model_follows_mode():
     assert vl.effective_model("volcengine", {"voice_mode": "library", "model": "seed-tts-1.0"}) == "seed-tts-1.0"
     # 存量配置把音频生成 / 声音复刻存在 model 里:音色库模式回落 Seed-TTS 2.0
     assert vl.effective_model("volcengine", {"voice_mode": "library", "model": "seed-icl-2.0"}) == "seed-tts-2.0"
-    assert vl.effective_model("agentics", {"clone": "x"}) == ""
+    assert vl.effective_model("videoagents", {"clone": "x"}) == ""
     assert vl.effective_model("elevenlabs", {"model": "eleven_v3"}) == "eleven_v3"
 
 
@@ -107,14 +107,14 @@ def test_migration_sets_mode_and_moves_volc_keys():
     cfg = {"tts": {"provider": "volcengine",
                    "volcengine": {"api_key": "k", "model": "seed-audio-1.0", "voice": "zh_x"},
                    "comfyui": {"mode": "local", "workflow": "comfy/tts-indextts2-api.json", "design_workflow": ""},
-                   "agentics": {"design": "d", "clone": "c"}},
+                   "videoagents": {"design": "d", "clone": "c"}},
            "storage": {"tos": {"access_key": "AK", "secret_key": "SK"}}}
     core._migrate_genconfig(cfg)
     v = cfg["tts"]["volcengine"]
     assert (v["voice_mode"], v["model"], v["access_key"], v["secret_key"]) == ("design", "seed-tts-2.0", "AK", "SK")
     assert v["voice"] == "zh_x"                                  # 旧默认音色留着作兜底
     assert cfg["tts"]["comfyui"]["voice_mode"] == "library"
-    assert cfg["tts"]["agentics"]["voice_mode"] == "design"
+    assert cfg["tts"]["videoagents"]["voice_mode"] == "design"
     cfg2 = {"tts": {"volcengine": {"model": "seed-icl-2.0"}}}
     core._migrate_genconfig(cfg2)
     assert (cfg2["tts"]["volcengine"]["voice_mode"], cfg2["tts"]["volcengine"]["model"]) == ("library", "seed-tts-2.0")
@@ -137,8 +137,8 @@ def _project(tmp_path: Path, sample: bool) -> Path:
 @pytest.mark.parametrize("mode,sample,status", [("design", False, "unbound"), ("design", True, "missing"),
                                                 ("library", False, "missing")])
 def test_dialogue_library_binding_follows_voice_mode(tmp_path, monkeypatch, mode, sample, status):
-    """Agentics:音色设计模式没样本=未选角(Voice Clone 必须有参考);音色库(本地)模式没登记也能合成(生成层自动选)。"""
-    monkeypatch.setattr(dt, "tts_channel", lambda: ("agentics", ""))
-    monkeypatch.setattr(vl, "load_tts_config", lambda: {"provider": "agentics", "agentics": {"voice_mode": mode}})
+    """VideoAgents:音色设计模式没样本=未选角(Voice Clone 必须有参考);音色库(本地)模式没登记也能合成(生成层自动选)。"""
+    monkeypatch.setattr(dt, "tts_channel", lambda: ("videoagents", ""))
+    monkeypatch.setattr(vl, "load_tts_config", lambda: {"provider": "videoagents", "videoagents": {"voice_mode": mode}})
     line = dt.plan(_project(tmp_path, sample), "ep01")["lines"][0]
     assert line["status"] == status

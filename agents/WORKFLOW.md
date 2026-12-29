@@ -530,7 +530,7 @@ refs/
 >
 > 唯一例外:QA 判定超分不达标的组,按缺陷兜底走成片档重出(video-generation 用同一 prompt+锚点包按成片分辨率重生成,**重出组须 visual-qa 复检**),不需询问用户。
 >
-> **超分渠道(2026-09-23)**:超分**只准** `python3 modules/genmedia.py upscale`,渠道由「🎨 生成模型 → 超分」的生效渠道(`genconfig.upscale.provider`)决定,**不再跟随视频渠道**:`ffmpeg`(内置插值放大,默认)/ `volcengine`(Seedance 2.5 样片模式:激活后方舟 Seedance 2.5 + 草稿档 480p 的组一律 `draft=true` 生成并把 Draft 任务 ID 记进 `grpNNN.meta.json#draft_task`,超分 = 按该 ID 生成 1080p 原片,ID 7 天有效、成片档须 1080p)/ `minimax`(Regenerate-2K,超分段自有接口区域/Key,仅收 H3 768P 直出规格源片,2K 后缩到成片档)/ `comfyui`(SeedVR2 类工作流,超分段自有连接与 `comfy/scale-*` 模板)/ `agentics`(2026-09-25,AgenticsLLM 超分 profile,media_type=Scale,如 `scale-seedvr2`;登录桌面端账号计费,目录与视频段同一份;长任务,中断后 `reclaim --task-id` 续等)。**无降级开关**(用户拍板):所选渠道预检失败/出错即超分工单失败交用户改渠道后重派,不静默换手段;选 ffmpeg 就是明确要插值放大。**Agent 禁止自写 ffmpeg 放大、禁止绕过 CLI 直连各家 API、禁止复用项目 code/ 下旧超分脚本**(与花字「只准宿主 CLI」同款红线)。CLI 成功后把 `upscale{provider, method, params, source, target…}` 合并写进终版 clip 同名 meta.json,成片发布页每组按此显示方法标签;伪影机检只准 `code/check_upscale_artifacts.py`(插值型看往返光晕/涂抹,生成型看时序闪烁 + 下采样回源 SSIM)。MiniMax 超分技能注入已退役(技能文件降为 `agents/08-video-gen/upscale/docs/` 参考文档)。
+> **超分渠道(2026-09-23)**:超分**只准** `python3 modules/genmedia.py upscale`,渠道由「🎨 生成模型 → 超分」的生效渠道(`genconfig.upscale.provider`)决定,**不再跟随视频渠道**:`ffmpeg`(内置插值放大,默认)/ `volcengine`(Seedance 2.5 样片模式:激活后方舟 Seedance 2.5 + 草稿档 480p 的组一律 `draft=true` 生成并把 Draft 任务 ID 记进 `grpNNN.meta.json#draft_task`,超分 = 按该 ID 生成 1080p 原片,ID 7 天有效、成片档须 1080p)/ `minimax`(Regenerate-2K,超分段自有接口区域/Key,仅收 H3 768P 直出规格源片,2K 后缩到成片档)/ `comfyui`(SeedVR2 类工作流,超分段自有连接与 `comfy/scale-*` 模板)/ `videoagents`(2026-09-25,VideoAgents 超分 profile,media_type=Scale,如 `scale-seedvr2`;登录桌面端账号计费,目录与视频段同一份;长任务,中断后 `reclaim --task-id` 续等)。**无降级开关**(用户拍板):所选渠道预检失败/出错即超分工单失败交用户改渠道后重派,不静默换手段;选 ffmpeg 就是明确要插值放大。**Agent 禁止自写 ffmpeg 放大、禁止绕过 CLI 直连各家 API、禁止复用项目 code/ 下旧超分脚本**(与花字「只准宿主 CLI」同款红线)。CLI 成功后把 `upscale{provider, method, params, source, target…}` 合并写进终版 clip 同名 meta.json,成片发布页每组按此显示方法标签;伪影机检只准 `code/check_upscale_artifacts.py`(插值型看往返光晕/涂抹,生成型看时序闪烁 + 下采样回源 SSIM)。MiniMax 超分技能注入已退役(技能文件降为 `agents/08-video-gen/upscale/docs/` 参考文档)。
 
 > **§7C 重 roll 前向接缝规则(2026-07-10)**:尾帧续接链是**单向前向**的——整组重 roll grpN 时,
 > grpN+1 已按 grpN 的**旧尾帧**生成,而新尾帧必然不同(无 seed)——grpN→grpN+1 的前向接缝是盲区。
@@ -668,7 +668,7 @@ faster-whisper 模型自动下载到 `data/models/faster-whisper/` 并复用（�
 cast 人物。严禁逐行交替或从人物图片推断性别；`ready_for_digital_human=false` 时付费生成保持
 阻塞。已有用户稿件则跳过转写且不覆盖。
 
-> **语音识别不是自检手段(2026-09-23)**:除本节 audio-transcription、§9A 花字 `render_captions.py speech-align`、数字人 `dh0-transcribe`、混剪 `mashup_align` 这些**固定工序**外,任何工位(含 08-video-gen 各工位、11-qa、调度层)都**禁止自发**调用 faster-whisper/WhisperModel/`modules/transcription.py`/speechalign 等本地 ASR 去「核查对白音轨」「抽检口型/台词」——每次都要下载整套模型权重并做长时推理(前科 fengshen3 p7-video-ep06-grp020:视频生成成员出片后自发 small→medium 两轮转写,单次工单空耗数十分钟,用户手动停止)。产物验收只按 SOUL/工单 acceptance 列出的机检(ffprobe 音轨存在/时长、`code/voice_f0_check.py` 声学快检等);台词疑点写进回执交用户裁决。只有用户**明确要求**转写/听写核对时,调度层才派 audio-transcription(或按宿主 `VIDEOAGENTS_ALLOW_ASR=1` 放行);claude 引擎下 `.claude/hooks/orchestrator_guard.py` 对非转写工位硬拦截(deny),codex/deepagents 等引擎靠本条纪律。
+> **语音识别不是自检手段(2026-09-23)**:除本节 audio-transcription、§9A 花字 `render_captions.py speech-align`、数字人 `dh0-transcribe`、混剪 `mashup_align` 这些**固定工序**外,任何工位(含 08-video-gen 各工位、11-qa、调度层)都**禁止自发**调用 faster-whisper/WhisperModel/`modules/transcription.py`/speechalign 等本地 ASR 去「核查对白音轨」「抽检口型/台词」——每次都要下载整套模型权重并做长时推理(前科 fengshen3 p7-video-ep06-grp020:视频生成成员出片后自发 small→medium 两轮转写,单次工单空耗数十分钟,用户手动停止)。产物验收只按 SOUL/工单 acceptance 列出的机检(ffprobe 音轨存在/时长、`code/voice_f0_check.py` 声学快检等);台词疑点写进回执交用户裁决。只有用户**明确要求**转写/听写核对时,调度层才派 audio-transcription(或按宿主 `VIDEOAGENTS_ALLOW_ASR=1` 放行);claude 引擎下 `.claude/hooks/orchestrator_guard.py` 对非转写工位硬拦截(deny),codex/videoagents 等引擎靠本条纪律。
 
 > **§7F 视频提示词技能触发契约(prompt_skill,2026-08-28)**:prompt 工位(08-video-gen/prompt)写组级 video_prompt 时套用的提示词技能(`agents/08-video-gen/prompt/skills/` 下 sd25-pe / sd20-pe / h3-pe / wan3-pe / happywan-pe / kling4-pe / kling45-pe（RunningHub 多图参考）及用户自装技能;happywan-pe 按阿里云指南和 RH Standard / Prime 参数表整理;kling4-pe(2026-10-26,Fal 托管 Kling 4.0 自动匹配)是按可灵官方《Kling 4.0 User Guide》与 Fal 参数表整理的,不是可灵发布的 skill 文件;2026-09-17 起四个官方技能目录统一为 `<模型>-pe` 命名,旧 id sd20-prompt-writing / h3-prompt-writing 在存量项目设置与回执里按新 id 解释)**不再靠系统提示词软提醒,而是项目级显式设定 + 工单契约 + 双重机检**——前科:polan2(2026-08-27)运行时按全局渠道判定注入后,prompt 工位仍未读取 sd20-pe,需用户手动补指令,且没有任何环节能发现。
 > ① **设定**:项目 `settings.json#prompt_skill {mode: auto|manual|off, skill_id}`。auto(默认)按「生成模型」页当前生效的视频模型解析;解析不到(ComfyUI 工作流无模型 id、新模型无对应技能)= 无技能并提醒手选。manual = 用户从该工位已安装技能里指定一项(与生效模型不匹配只告警)。off = 本项目不套用。入口:「视频模型设置」弹窗、H3A 签字弹窗、分镜预览页头部,三处同一设定。
@@ -708,17 +708,17 @@ cast 人物。严禁逐行交替或从人物图片推断性别；`ready_for_digi
 > **语音模式(2026-10-02,`modules/voice_library.py`)——②③ 怎么做先看模式**:「🎨 生成模型」页 TTS
 > 每个渠道先选模式,`python3 modules/genmedia.py info` 的 tts 行回显「模式=音色设计 / 音色库 / 音色库(本地)」。
 > **以回显为准,不按渠道名猜;本段与下文各渠道分述冲突处以本段为准。**
-> - **音色设计**(Agentics / ComfyUI / 火山可选):不选音色。Voice Design 模型按 voice.json 声学字段出
+> - **音色设计**(VideoAgents / ComfyUI / 火山可选):不选音色。Voice Design 模型按 voice.json 声学字段出
 >   voiceprint 样本,Voice Clone 模型拿样本当参考出对白/旁白。合成一律
 >   `genmedia tts --character <CHAR> [--variant <形态>]`,禁传 `--voice`;casting 条目 `tts_voice` 留空、
->   登记 `voice_desc`。Agentics / ComfyUI 下人物还没有样本就合成对白会报错(先出样本,不再回退本地音色库);
+>   登记 `voice_desc`。VideoAgents / ComfyUI 下人物还没有样本就合成对白会报错(先出样本,不再回退本地音色库);
 >   火山两格都是 Doubao-音频生成 1.0,没样本也能按描述出声(但逐句会漂,样本先行)。
 > - **音色库**(所有渠道可选;OpenRouter / ElevenLabs / MiniMax 只有这个模式):② 先取候选
 >   `python3 modules/genmedia.py voices --character <CHAR> [--variant <形态>] [--top 8]`——宿主自动拉取
 >   该渠道音色库,按声纹卡做性别硬过滤、年龄 / 语言 / 声线词打分,已分给别的人物的排在最后;旁白不传
 >   `--character`。选定(无特别理由取第一名;理由栏标「性别未知,须听辨」的先试合成一句听辨,条目备注
 >   `gender_verified: true`)后登记 casting `tts_voice`,③ 再
->   `genmedia tts --character <CHAR> --voice <tts_voice>` 出样本。**Agentics / ComfyUI 的音色库是本地音色库**
+>   `genmedia tts --character <CHAR> --voice <tts_voice>` 出样本。**VideoAgents / ComfyUI 的音色库是本地音色库**
 >   (data/TimbreModel 的参考音频,配 Voice Clone 模型):`tts_voice` 登记条目文件名,`--voice` 只可传登记的
 >   文件名,不传时宿主按人物自动选。**ElevenLabs** 只在账号内已有音色里选;公共音色库只搜索推荐
 >   (`voices --scope library --search <关键词>`),把公共音色加入账号
@@ -1347,9 +1347,9 @@ python3 modules/genmedia.py tts \
 # 音色库候选(仅音色库模式;宿主自动拉取音色库并按人物声纹卡打分,输出 JSON;音色设计模式下只返回说明):
 #   python3 modules/genmedia.py voices --character <CHAR-ID> [--variant <形态>] [--search <关键词>] [--top 8] [--refresh]
 #   ElevenLabs 另有 --scope library --search <词>(搜公共音色库,只推荐)与 --add <voice_id> --owner <public_owner_id>(加入账号,占音色位,仅工单明确要求时用)
-# 本地音色库(Agentics / ComfyUI 的音色库模式):读取项目角色设定并按内置音色目录 modules/timbre_catalog.json(索引远端 ComfyUI-Index-TTS/TimbreModel 音频库,首次使用自动下载缓存到 data/TimbreModel/)自动选取、上传参考音频;--voice 只可传 casting 登记的条目文件名；项目目录内没有 WAV/MP3 不构成阻塞。旧云渠道 casting 的 eve/ara 等音色名不能传给 ComfyUI,切换渠道后须自动重选并更新 casting。
-# **仅当** Agentics / ComfyUI TTS 渠道是音色设计模式时(`genmedia.py info` 回显「模式=音色设计」;音色库模式按上一行):输出文件名以 `_voiceprint` 结尾(出角色/旁白嗓音样本)= 宿主自动走 Voice Design,按 voice.json 声学字段(旁白按声线卡/--instructions)拼嗓音文字描述出声,不用参考音频;其余合成(对白/旁白)= 自动走 Voice Clone,参考音频取项目冻结样本 `assets/audio/voice/refs/<CHAR>[_<variant>]_voiceprint.mp3`(旁白 NARRATOR_voiceprint.mp3);人物样本缺失直接报错(先出样本),旁白样本缺失则按声线描述直接出声并在 stderr 提醒。调用方式不变(照传 --character/--variant,禁手填 --voice);casting 的 tts_voice 此时留空，登记 voice_desc，冻结样本按角色和形态自动定位。
-# **仅当** TTS 生效渠道为 Agentics 时(「生成模型」页 TTS › Agentics 分 Voice Design 模型 / Voice Clone 模型两个下拉,默认 qwen3tts-voicedesign / qwen3tts-clone):同上一条口径——输出文件名以 `_voiceprint` 结尾 = 宿主自动用 Voice Design 模型按嗓音文字描述出样本(描述来源同上);其余合成 = 自动用 Voice Clone 模型,参考音频优先取项目冻结样本,样本缺失才回退 TimbreModel 选型。Voice Design 模型在服务端未声明嗓音描述参数(`instruction`,后端 TTS 契约正式名;兼容 `instruct` 等旧名)时,宿主在 stderr 提醒并改按 Voice Clone 处理。调用方式不变。
+# 本地音色库(VideoAgents / ComfyUI 的音色库模式):读取项目角色设定并按内置音色目录 modules/timbre_catalog.json(索引远端 ComfyUI-Index-TTS/TimbreModel 音频库,首次使用自动下载缓存到 data/TimbreModel/)自动选取、上传参考音频;--voice 只可传 casting 登记的条目文件名；项目目录内没有 WAV/MP3 不构成阻塞。旧云渠道 casting 的 eve/ara 等音色名不能传给 ComfyUI,切换渠道后须自动重选并更新 casting。
+# **仅当** VideoAgents / ComfyUI TTS 渠道是音色设计模式时(`genmedia.py info` 回显「模式=音色设计」;音色库模式按上一行):输出文件名以 `_voiceprint` 结尾(出角色/旁白嗓音样本)= 宿主自动走 Voice Design,按 voice.json 声学字段(旁白按声线卡/--instructions)拼嗓音文字描述出声,不用参考音频;其余合成(对白/旁白)= 自动走 Voice Clone,参考音频取项目冻结样本 `assets/audio/voice/refs/<CHAR>[_<variant>]_voiceprint.mp3`(旁白 NARRATOR_voiceprint.mp3);人物样本缺失直接报错(先出样本),旁白样本缺失则按声线描述直接出声并在 stderr 提醒。调用方式不变(照传 --character/--variant,禁手填 --voice);casting 的 tts_voice 此时留空，登记 voice_desc，冻结样本按角色和形态自动定位。
+# **仅当** TTS 生效渠道为 VideoAgents 时(「生成模型」页 TTS › VideoAgents 分 Voice Design 模型 / Voice Clone 模型两个下拉,默认 qwen3tts-voicedesign / qwen3tts-clone):同上一条口径——输出文件名以 `_voiceprint` 结尾 = 宿主自动用 Voice Design 模型按嗓音文字描述出样本(描述来源同上);其余合成 = 自动用 Voice Clone 模型,参考音频优先取项目冻结样本,样本缺失才回退 TimbreModel 选型。Voice Design 模型在服务端未声明嗓音描述参数(`instruction`,后端 TTS 契约正式名;兼容 `instruct` 等旧名)时,宿主在 stderr 提醒并改按 Voice Clone 处理。调用方式不变。
 # 火山渠道模型为 seed-audio-1.0(Doubao-音频生成 1.0,描述定制嗓音)时同 ComfyUI 纪律:角色传 --character、旁白靠 --instructions 描述声线,禁传 --voice;声线描述由 voice.json 声学字段自动拼装,项目已有冻结 voiceprint 样本时自动作 @音频1 参考锚(逐句/逐段合成不漂音色,§8A)。
 ```
 
@@ -1496,7 +1496,7 @@ plugins/<plugin-name>/
    `mashup/audio_map.json`、`footage_source.json` 或 `beat_track.json` → 混剪;`digital-human/input_manifest.json` → 数字人),
    都没有 = 影视剧;下次保存项目设置时推断结果写回。
 7. **控制台**:左侧 Agent 列表只列共用成员与当前项目类型的专属团队;「参考文件」页在非影视剧项目里把「讲述音频」分类排第一,数字人项目另有「克隆声音」分类。
-8. **数字人克隆声音**:按任意样本零样本克隆只有 Agentics(Voice Clone 模型须收参考音频)、ComfyUI(Voice Clone 工作流)、火山 Doubao-音频生成 1.0 能做(`modules/genmedia.py tts --clone-from`),其余渠道直接报错,不退回音色库或声纹卡描述。
+8. **数字人克隆声音**:按任意样本零样本克隆只有 VideoAgents(Voice Clone 模型须收参考音频)、ComfyUI(Voice Clone 工作流)、火山 Doubao-音频生成 1.0 能做(`modules/genmedia.py tts --clone-from`),其余渠道直接报错,不退回音色库或声纹卡描述。
 9. **动效短片(2026-10-20,新增类型,不是由插件并入)**:不用任何视频 / 图像生成模型——画面是 `18-code-video/scene-coder` 写的网页
    (`codevideo/index.html` 的 `window.render(t)`),宿主 CLI `python3 code/codevideo.py` 用无头浏览器逐帧截图、ffmpeg 出片;旁白走 TTS
    (旁白声线卡),配乐默认代码作曲(`genmedia.py music --provider code --script`),拟音由混音脚本按页面事件程序化合成。导演方法与 59 个风格

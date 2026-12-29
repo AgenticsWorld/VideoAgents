@@ -1125,9 +1125,10 @@ async def openrouter_models(modality: str = "image", refresh: bool = False) -> d
     return await core.api_openrouter_models(modality, refresh)
 
 
-@api.get("/providers/agentics/models", tags=["providers"])
-async def agentics_models(modality: str = "image", refresh: bool = False) -> dict[str, Any]:
-    return await core.api_agentics_models(modality, refresh)
+@api.get("/providers/agentics/models", include_in_schema=False)
+@api.get("/providers/videoagents/models", tags=["providers"])
+async def videoagents_models(modality: str = "image", refresh: bool = False) -> dict[str, Any]:
+    return await core.api_videoagents_models(modality, refresh)
 
 
 @api.post("/providers/openrouter/test", tags=["providers"])
@@ -1188,14 +1189,16 @@ async def comfy_workflow_doc(name: str) -> dict[str, Any]:
     return await core.api_comfy_workflow_doc(name)
 
 
-@api.get("/providers/deepagents/models", tags=["providers"])
-async def deepagents_models(provider: str = "") -> dict[str, Any]:
-    return await core.api_deepagents_models(provider)
+@api.get("/providers/deepagents/models", include_in_schema=False)
+@api.get("/providers/videoagents/endpoint-models", tags=["providers"])
+async def videoagents_endpoint_models(provider: str = "") -> dict[str, Any]:
+    return await core.api_videoagents_endpoint_models(provider)
 
 
-@api.post("/providers/deepagents/test", tags=["providers"])
-async def test_deepagents(body: ProviderProbe) -> dict[str, Any]:
-    return await core.api_test_deepagents(body.model_dump())
+@api.post("/providers/deepagents/test", include_in_schema=False)
+@api.post("/providers/videoagents/test", tags=["providers"])
+async def test_videoagents(body: ProviderProbe) -> dict[str, Any]:
+    return await core.api_test_videoagents(body.model_dump())
 
 
 @api.post("/providers/moderation/test", tags=["providers"])
@@ -1286,7 +1289,7 @@ async def stock_search(body: dict[str, Any]) -> dict[str, Any]:
 
 @api.post("/stock/translate", tags=["providers"])
 async def stock_translate(body: dict[str, Any]) -> dict[str, Any]:
-    """{text} → 英文检索关键词(Agentics 引擎当前文本模型,每次调用计费按该渠道)。"""
+    """{text} → 英文检索关键词(VideoAgents 引擎当前文本模型,每次调用计费按该渠道)。"""
     return await core.api_stock_translate(body)
 
 

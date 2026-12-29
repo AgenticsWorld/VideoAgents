@@ -1,4 +1,4 @@
-"""Completed Agentics clips must pass the same ledger checks as other channels."""
+"""Completed VideoAgents clips must pass the same ledger checks as other channels."""
 import json
 import sys
 from pathlib import Path
@@ -29,7 +29,7 @@ def clip_project(tmp_path, monkeypatch):
     monkeypatch.setattr(checker, "probe_duration", lambda path: 2.0)
 
     def check(**overrides):
-        job = {"utterance_id": "utt0001", "provider": "agentics",
+        job = {"utterance_id": "utt0001", "provider": "videoagents",
                "status": "completed", "task_id": "existing-task", **overrides}
         (jobs / "utt0001.json").write_text(json.dumps(job), encoding="utf-8")
         return checker.check(str(track), str(tmp_path), None, "clips")
@@ -37,7 +37,7 @@ def clip_project(tmp_path, monkeypatch):
     return check
 
 
-@pytest.mark.parametrize("provider", ["agentics", "heygen", "klingai", "runninghub", "comfyui"])
+@pytest.mark.parametrize("provider", ["agentics", "videoagents", "heygen", "klingai", "runninghub", "comfyui"])
 def test_completed_avatar_channels_pass(clip_project, provider):
     result = clip_project(provider=provider)
     assert result["ok"], result["errors"]
@@ -57,7 +57,7 @@ def test_invalid_ledgers_still_block(clip_project, overrides, error):
     assert any(error in message for message in result["errors"])
 
 
-def test_agentics_short_clip_still_blocks(clip_project, monkeypatch):
+def test_videoagents_short_clip_still_blocks(clip_project, monkeypatch):
     monkeypatch.setattr(checker, "probe_duration",
                         lambda path: 1.0 if path.endswith(".mp4") else 2.0)
     result = clip_project()

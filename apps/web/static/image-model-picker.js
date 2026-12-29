@@ -11,11 +11,11 @@
  * 模型清单 IMAGE_MODEL_LISTS 来自 image-models.js(与「生成模型」页共用)。
  * ComfyUI(2026-09-13):二级下拉不是模型而是运行方式(本地/云端/RunningHub 国内/国际),清单与已配置标记由
  *      接口 channels[].modes 给出,值仍走 model 槽(local|cloud|rh_cn|rh_ai),未配置的方式置灰。
- * Agentics(2026-09-18):图像分文生图/图生图两个 profile,均在「生成模型」页设置,出图时按有无参考图自动选;
+ * VideoAgents(2026-09-18):图像分文生图/图生图两个 profile,均在「生成模型」页设置,出图时按有无参考图自动选;
  *      二级下拉只有「跟随全局」一项(model 存空),title 列出两个 profile(channels[].t2i / i2i)。 */
 (function(){
   'use strict';
-  const PROV_NAMES={agentics:'Agentics',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
+  const PROV_NAMES={videoagents:'VideoAgents',openrouter:'OpenRouter',volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',comfyui:'ComfyUI'};
   // 界面隐藏的渠道(2026-09-30,同「生成模型」页):已选中的仍显示,免得当前值看不见
   const HIDDEN_PROVS=['minimax'];
   // 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03,区域在「生成模型」页火山引擎标签里切):接口给的 hidden =
@@ -59,7 +59,7 @@
       const p=effProv();sm.innerHTML='';
       const ch=(D.channels||[]).find(c=>c.id===p)||{};
       if(!p){sm.hidden=true;ci.hidden=true;return}
-      if(p==='agentics'||p==='rhapi'){  // 二级只有「跟随全局」(RH 同理:文生图/图生图模型在「生成模型」页定):文生图/图生图 profile 按「生成模型」页设置,出图时按有无参考图自动选
+      if(p==='videoagents'||p==='rhapi'){  // 二级只有「跟随全局」(RH 同理:文生图/图生图模型在「生成模型」页定):文生图/图生图 profile 按「生成模型」页设置,出图时按有无参考图自动选
         ci.hidden=true;sm.hidden=false;
         const o=document.createElement('option');o.value='';o.textContent=tt('跟随全局');
         o.title=ff('文生图 {t} · 图生图 {i}',{t:ch.t2i||'—',i:ch.i2i||'—'});sm.appendChild(o);sm.value='';sm.title=o.title;

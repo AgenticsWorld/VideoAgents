@@ -709,7 +709,7 @@ def test_api_agent_edit_dispatches_work_order(runtime):
     assert st['job'] is None and st['last_job']['status'] == 'cancelled'
 
 
-def nsfw_cfg(enabled=True, text=('deepagents', ''), image=('fal', 'nsfw-m')):
+def nsfw_cfg(enabled=True, text=('videoagents', ''), image=('fal', 'nsfw-m')):
     return {'enabled': enabled, 'failover': True, 'text': {'engine': text[0], 'model': text[1]},
             'image': {'provider': image[0], 'model': image[1]}, 'video': {'provider': '', 'model': ''}}
 
@@ -791,7 +791,7 @@ def test_canvas_agent_refusal_marks_job_and_prompts_nsfw_toggle(runtime, monkeyp
     assert calls == [reply] and run['nsfw_suspect'] == {'task_id': '', 'at': run['nsfw_suspect']['at'], 'by': 'judge'}
     assert seen == ['drafting'] and '_refusal_checking' not in run
     assert job['status'] == 'failed' and job['refused'] == 'judge' and '打开工具栏的 🔞 再发送' in job['error']
-    assert 'agentics' in job['error'] and 'turn on 🔞' in job['error_en'] and not spawned          # 只提示,不重发(引擎显示名)
+    assert 'videoagents' in job['error'] and 'turn on 🔞' in job['error_en'] and not spawned          # 只提示,不重发(引擎显示名)
     assert events[-1] == {'type': 'canvas', 'project': 'p', 'file': SHEET, 'job': job['id'], 'status': 'failed'}
     assert asyncio.run(core.api_canvas_get('p', SHEET))['last_job']['refused'] == 'judge'
     cfg['text'] = {'engine': '', 'model': ''}                                        # 没配备用语言模型:提示先去配置
@@ -1106,7 +1106,7 @@ SQUARE = 'assets/concepts/props/P1/main_01.png'
 
 def test_motion_orbit_job_square_channel_and_run(base, monkeypatch):
     """360° 环绕:图须是正方形(1% 容差)、渠道只认两个、不收「🎲 写一段」;时长 / 分辨率 / 声音 / 提示词按 LoRA 写死,直接发送、不带 🔞;
-    出视频时本地 ComfyUI 只传首帧并指定模板,Agentics 按 profile 的附件字段给首帧 / 尾帧 / 参考图,两个渠道都钉死不让 NSFW 换。"""
+    出视频时本地 ComfyUI 只传首帧并指定模板,VideoAgents 按 profile 的附件字段给首帧 / 尾帧 / 参考图,两个渠道都钉死不让 NSFW 换。"""
     assert ic.is_square(300, 300) and ic.is_square(303, 300) and not ic.is_square(310, 300) and not ic.is_square(0, 0)
     doc, _ = ic.open_doc(base, SHEET)                                                    # 320×180
     orbit = dict(image_mode='orbit', provider='comfyui', model='local')
@@ -1132,26 +1132,26 @@ def test_motion_orbit_job_square_channel_and_run(base, monkeypatch):
     assert kw == {'workflow': ic.ORBIT_COMFY_WORKFLOW, 'pin': True}
     assert (m['image_mode'], m['prompt'], m['audio']) == ('orbit', ic.ORBIT_PROMPT, False) and 'last' not in m and 'ref2' not in m
     files = {}
-    monkeypatch.setattr(genmedia, '_agentics_profile', lambda kind, code: {'profile_code': code, 'token_schema': {'files': dict(files)}})
+    monkeypatch.setattr(genmedia, '_videoagents_profile', lambda kind, code: {'profile_code': code, 'token_schema': {'files': dict(files)}})
     img = str(base / job['images'][0]['file'])
     for declared, want in ((('first_frame', 'last_frame'), ([], img, img)), (('first_frame',), ([], img, '')),
                            (('reference_images',), ([img], '', '')), (('first_frame', 'reference_images'), ([], img, ''))):
         files.clear()
         files.update({k: {} for k in declared})
-        assert ic.orbit_inputs('agentics', ic.ORBIT_AGENTICS_PROFILE, img) == want, declared
+        assert ic.orbit_inputs('videoagents', ic.ORBIT_VIDEOAGENTS_PROFILE, img) == want, declared
     assert ic.orbit_inputs('comfyui', 'local', img) == ([], img, '')
     files.clear()
     with pytest.raises(ic.CanvasError) as e:
-        ic.orbit_inputs('agentics', ic.ORBIT_AGENTICS_PROFILE, img)
+        ic.orbit_inputs('videoagents', ic.ORBIT_VIDEOAGENTS_PROFILE, img)
     assert 'takes no image' in e.value.text(zh=False)
     files.update({'first_frame': {}, 'last_frame': {}})
-    job = ic.create_motion_job(base, doc, motion_payload(image_mode='orbit', provider='agentics', model=ic.ORBIT_AGENTICS_PROFILE))
+    job = ic.create_motion_job(base, doc, motion_payload(image_mode='orbit', provider='videoagents', model=ic.ORBIT_VIDEOAGENTS_PROFILE))
     ic.run_motion(base, doc, job['id'], job['template_prompt'], generate=gen, probe=lambda p: {}, log=QUIET)
     (_, _, refs, first, last, *_rest), kw = seen[-1]
     assert refs == [] and first.endswith('first.jpg') and last == first and kw == {'workflow': '', 'pin': True}
-    assert _rest[-2:] == ['agentics', ic.ORBIT_AGENTICS_PROFILE]
+    assert _rest[-2:] == ['videoagents', ic.ORBIT_VIDEOAGENTS_PROFILE]
     files.clear()                                                                       # profile 不收图:任务记失败,不出视频
-    job = ic.create_motion_job(base, doc, motion_payload(image_mode='orbit', provider='agentics', model=ic.ORBIT_AGENTICS_PROFILE))
+    job = ic.create_motion_job(base, doc, motion_payload(image_mode='orbit', provider='videoagents', model=ic.ORBIT_VIDEOAGENTS_PROFILE))
     n = len(seen)
     with pytest.raises(ic.CanvasError):
         ic.run_motion(base, doc, job['id'], job['template_prompt'], generate=gen, probe=lambda p: {}, log=QUIET)
@@ -1212,7 +1212,7 @@ def test_api_motion_orbit_options_and_validation(runtime, monkeypatch):
     monkeypatch.setattr(ic, 'motion_channel_problem', lambda provider, model, mode: asked.append(mode))
     st = asyncio.run(core.api_canvas_get('p', SHEET))
     assert st['video_models']['orbit'] == [
-        {'provider': 'agentics', 'model': 'minimax-h3-int8-360orbit', 'label': 'minimax-h3-int8-360orbit', 'available': False, 'why': 'login'},
+        {'provider': 'videoagents', 'model': 'minimax-h3-int8-360orbit', 'label': 'minimax-h3-int8-360orbit', 'available': False, 'why': 'login'},
         {'provider': 'comfyui', 'model': 'local', 'label': 'video-minimax-h3-fl2va-360orbit-api.json', 'available': True, 'why': ''}]
     assert st['motion_limits']['orbit'] == {'square_tol': 0.01, 'duration': 3}
     local = {'file': SHEET, 'image_mode': 'orbit', 'provider': 'comfyui', 'model': 'local'}
@@ -1228,7 +1228,7 @@ def test_api_motion_orbit_options_and_validation(runtime, monkeypatch):
     assert (job['provider'], job['model'], job['image_mode'], job['mode']) == ('comfyui', 'local', 'orbit', 'direct') and 'nsfw' not in job
     assert spawned[-1][1:] == ('motion', ('--template',)) and not chats and asked == []
     ic.set_job(ic.doc_dir_of(base, SHEET), job['id'], status='done')
-    for bad, needle in (({'provider': 'agentics', 'model': 'minimax-h3-int8-360orbit'}, '没有登录 Agentics'),
+    for bad, needle in (({'provider': 'videoagents', 'model': 'minimax-h3-int8-360orbit'}, '没有登录 VideoAgents'),
                         ({'provider': 'volcengine', 'model': 'doubao-seedance-2-0-260128'}, '只能用'),
                         ({'provider': 'comfyui', 'model': 'rh_ai'}, '只能用')):
         with pytest.raises(core.ServiceError) as e:
@@ -1236,15 +1236,15 @@ def test_api_motion_orbit_options_and_validation(runtime, monkeypatch):
         assert e.value.status_code == 400 and needle in str(e.value.detail), bad
     monkeypatch.setenv('VIDEOAGENTS_USER_JWT', 'jwt')
     profiles = [{'id': 'other', 'label': 'other'}]
-    monkeypatch.setattr(core, 'agentics_video_profiles', lambda: list(profiles))
-    agentics = {**local, 'parent': sq['id'], 'provider': 'agentics', 'model': 'minimax-h3-int8-360orbit'}
+    monkeypatch.setattr(core, 'videoagents_video_profiles', lambda: list(profiles))
+    videoagents = {**local, 'parent': sq['id'], 'provider': 'videoagents', 'model': 'minimax-h3-int8-360orbit'}
     assert asyncio.run(core.api_canvas_get('p', SHEET))['video_models']['orbit'][0]['why'] == 'profile'
     with pytest.raises(core.ServiceError) as e:
-        asyncio.run(core.api_canvas_motion('p', agentics))
+        asyncio.run(core.api_canvas_motion('p', videoagents))
     assert '没有 minimax-h3-int8-360orbit' in str(e.value.detail)
     profiles.append({'id': 'minimax-h3-int8-360orbit', 'label': 'H3 360 orbit'})
-    st = asyncio.run(core.api_canvas_motion('p', agentics))
-    assert (st['motion_job']['provider'], st['motion_job']['model']) == ('agentics', 'minimax-h3-int8-360orbit')
+    st = asyncio.run(core.api_canvas_motion('p', videoagents))
+    assert (st['motion_job']['provider'], st['motion_job']['model']) == ('videoagents', 'minimax-h3-int8-360orbit')
     ic.set_job(ic.doc_dir_of(base, SHEET), st['motion_job']['id'], status='done')
     gc['video']['comfyui'] = {'mode': 'local', 'url': ''}
     opts = asyncio.run(core.api_canvas_get('p', SHEET))['video_models']['orbit']
@@ -1555,7 +1555,7 @@ def test_canvas_strings_are_translated_in_every_dictionary():
     ('fal', 'openai/gpt-image-2.6/flare', 'markup'), ('fal', 'openai/gpt-image-2.6/sunburst/edit', 'markup'),
     ('fal', 'ideogram/v4.5', 'mask'), ('fal', 'ideogram/v4.6', 'mask'), ('fal', 'blackforestlabs/flux-3', 'boxes'),
     ('fal', 'blackforestlabs/flux-3/klein', 'boxes'), ('fal', 'google/nano-banana-2.1', ''), ('fal', 'bytedance/seedream/v5/pro', ''),
-    ('fal', 'fal-ai/ideogram/v3', ''), ('openrouter', 'openai/gpt-image-2.5-sunburst', ''), ('comfyui', 'local', ''), ('agentics', '', ''),
+    ('fal', 'fal-ai/ideogram/v3', ''), ('openrouter', 'openai/gpt-image-2.5-sunburst', ''), ('comfyui', 'local', ''), ('videoagents', '', ''),
 ])
 def test_region_mode_by_channel(provider, model, mode):
     sup = genmedia.image_region_support({'provider': provider, 'model': model})

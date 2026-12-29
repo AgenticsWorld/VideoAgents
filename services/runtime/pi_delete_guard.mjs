@@ -1,4 +1,4 @@
-// VideoAgents 删除守卫的 pi 扩展:core 启动 pi / Agentics(内置 pi)时以 `-e` 加载(`--no-extensions`
+// VideoAgents 删除守卫的 pi 扩展:core 启动 pi / VideoAgents(内置 pi)时以 `-e` 加载(`--no-extensions`
 // 下显式 -e 仍会加载)。判定逻辑全在 delete_guard.py,这里只把每次工具调用转过去:
 // - bash / powershell:字面写出的删除命中受保护目录(数据 / 项目目录本身或其上级)即拦下,说明作为
 //   工具结果回给模型(`2>/dev/null || true` 也吞不掉);

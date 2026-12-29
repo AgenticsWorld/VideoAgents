@@ -59,7 +59,7 @@ Python 运行时与 Electron 应用完全分开版本化。运行时写入用户
 
 ### CLI 发现与模型下拉
 
-macOS 桌面端从 Finder 启动时会读取用户登录 Shell 的 `PATH`，并补充 Homebrew、`~/.local/bin`、Kimi、OpenCode、Grok、Volta、pnpm 等常见 CLI 目录。因此终端中已安装的 `claude`、`codex`、`kimi`、`pi`、`opencode`、`grok`、`agy`（Antigravity CLI）会被本地 Python 服务及其 Agent 子进程继承，无需把第三方 CLI 打入客户端安装包。切换到 `pi` 引擎后，语言模型下拉会通过 `pi --list-models` 动态读取当前 Pi 登录凭证实际可用的渠道与模型。`opencode` 引擎同样通过 `opencode models` 动态读取；`grok` 引擎（Grok Build CLI，安装见 https://grok.com/build，`grok login` 登录）通过 `grok models` 动态读取；`antigravity` 引擎（Antigravity CLI，命令 `agy`，安装见 https://antigravity.google/docs/getting-started?tab=cli，在终端运行一次 `agy` 完成登录）通过 `agy models` 动态读取。各引擎（agentics 除外）的语言模型下拉均默认「智能分配」：按 Agent 任务复杂度自动选模型（如 opencode 引擎把创作核心 Agent 派给 DeepSeek V4 Pro、其余派给 DeepSeek V4 Flash），切换引擎或语言模型会自动同步全部 Agent 的模型设置。
+macOS 桌面端从 Finder 启动时会读取用户登录 Shell 的 `PATH`，并补充 Homebrew、`~/.local/bin`、Kimi、OpenCode、Grok、Volta、pnpm 等常见 CLI 目录。因此终端中已安装的 `claude`、`codex`、`kimi`、`pi`、`opencode`、`grok`、`agy`（Antigravity CLI）会被本地 Python 服务及其 Agent 子进程继承，无需把第三方 CLI 打入客户端安装包。切换到 `pi` 引擎后，语言模型下拉会通过 `pi --list-models` 动态读取当前 Pi 登录凭证实际可用的渠道与模型。`opencode` 引擎同样通过 `opencode models` 动态读取；`grok` 引擎（Grok Build CLI，安装见 https://grok.com/build，`grok login` 登录）通过 `grok models` 动态读取；`antigravity` 引擎（Antigravity CLI，命令 `agy`，安装见 https://antigravity.google/docs/getting-started?tab=cli，在终端运行一次 `agy` 完成登录）通过 `agy models` 动态读取。各引擎（videoagents 除外）的语言模型下拉均默认「智能分配」：按 Agent 任务复杂度自动选模型（如 opencode 引擎把创作核心 Agent 派给 DeepSeek V4 Pro、其余派给 DeepSeek V4 Flash），切换引擎或语言模型会自动同步全部 Agent 的模型设置。
 
 ### 安装与登录引导
 
@@ -75,7 +75,7 @@ macOS 桌面端从 Finder 启动时会读取用户登录 Shell 的 `PATH`，并�
 
 - `claude`:派单改用 `-p --input-format stream-json --replay-user-messages`,提示词与插话都作为 stdin 的
   user 消息写入,出 `result` 后由宿主关 stdin;插话撞上本轮最后一次模型输出时 CLI 会接着再跑一轮。
-- `pi` 与 `agentics`:派单改用 `--mode rpc`,提示词走 `prompt` 命令,插话走 `prompt` + `streamingBehavior: "steer"`,
+- `pi` 与 `videoagents`:派单改用 `--mode rpc`,提示词走 `prompt` 命令,插话走 `prompt` + `streamingBehavior: "steer"`,
   `agent_settled` 后关 stdin;会话 id 取 `get_state` 的回执。
 - `opencode` 2.x:另起 `opencode api --standalone` 往会话 inbox 写 `delivery: "steer"`、`resume: false` 的输入,
   运行中的 `--standalone` 进程在下一步边界取走;收尾时仍在 inbox 里的撤回。
@@ -87,7 +87,7 @@ macOS 桌面端从 Finder 启动时会读取用户登录 Shell 的 `PATH`，并�
 ### 全自动模式
 
 如需无人值守的全自动流水线，用全自动模式启动，`claude` 引擎的 Agent 执行
-命令时不再弹审批（`codex`、`pi` 与 `agentics` 引擎本就免审批）：
+命令时不再弹审批（`codex`、`pi` 与 `videoagents` 引擎本就免审批）：
 
 ```bash
 make run-auto
@@ -106,9 +106,10 @@ python -m pip install -e ".[storage]"
 python -m pip install -e ".[dev]"
 ```
 
-## Agentics 引擎（内置 pi）
+## VideoAgents 引擎（内置 pi）
 
-`agentics` 引擎（设置、接口与 `dispatch.py` 里的引擎 id 仍是 `deepagents`）就是随程序打包的
+顶栏和 API 的引擎 ID 统一为 `videoagents`，命令行使用 `dispatch.py --engine videoagents`。
+内置引擎是随程序打包的
 [Pi Coding Agent](https://github.com/earendil-works/pi)，版本钉在 `vendor/pi/package.json` 与
 `vendor/pi/package-lock.json`；它与用户自己安装、自己登录的 `pi` 互不相干，后者仍作为 `pi` 引擎可选。
 
@@ -118,12 +119,13 @@ python -m pip install -e ".[dev]"
 - **源码运行**：先执行一次 `make install-pi`（需要 PATH 上有 Node.js 22.19 或更新版本；也可用
   `VIDEOAGENTS_NODE` 指定 Node）。`make desktop-dev` 会自动执行这一步。
 
-语言模型取自 🎨 生成模型 →「语言模型/Agentics」：Agentics（已登录的桌面端账号）、本地 OpenAI 兼容端点、
+在 🎨 生成模型 →「语言模型/VideoAgents」选择渠道，对应 `genconfig.json` 的 `videoagents.provider`。
+升级后会读取旧配置并沿用已有会话目录。可选渠道包括 VideoAgents（已登录的桌面端账号）、本地 OpenAI 兼容端点、
 云端模型（任意 OpenAI 兼容服务商，Base URL、API Key、模型都没有默认值，须用户自填），以及默认隐藏
 （已是生效渠道时才显示）的 OpenRouter。每次运行在
-`<数据目录>/.videoagents/agentics-pi/runs/` 下建一个独立的 pi 配置目录，按生效渠道写 `models.json`
-（API Key 只写成 `$VIDEOAGENTS_LLM_API_KEY`，真值经环境变量传入），运行结束即删除；会话存在
-`agentics-pi/sessions/`，用 `--session` 续接。pi 带 `--no-extensions --no-skills --no-prompt-templates
+`<数据目录>/.videoagents/videoagents-pi/runs/` 下建一个独立的 pi 配置目录，按生效渠道写 `models.json`
+（API Key 只写成 `$VIDEOAGENTS_LLM_API_KEY`，真值经环境变量传入），运行结束即删除。新安装的会话保存在
+`videoagents-pi/sessions/`，用 `--session` 续接。pi 带 `--no-extensions --no-skills --no-prompt-templates
 --no-context-files` 启动，用户自己的 `~/.pi/agent` 配置不会生效。
 
 模型按 128000 token 上下文、单次输出上限 65536 token（本地模型渠道 8192）声明，上下文将满前由 pi
@@ -131,10 +133,10 @@ python -m pip install -e ".[dev]"
 （`stopReason=length`）时，运行判为失败。只有当模型服务确实支持更大的值时才覆盖：
 
 ```bash
-AGENTICS_CONTEXT_WINDOW=262144 AGENTICS_MAX_OUTPUT_TOKENS=131072 ./run.sh
+VIDEOAGENTS_CONTEXT_WINDOW=262144 VIDEOAGENTS_MAX_OUTPUT_TOKENS=131072 ./run.sh
 ```
 
-模型能看图时按图片输入声明（`"input": ["text", "image"]`）：Agentics 与 OpenRouter 渠道按 OpenRouter 模型目录的
+模型能看图时按图片输入声明（`"input": ["text", "image"]`）：VideoAgents 与 OpenRouter 渠道按 OpenRouter 模型目录的
 `architecture.input_modalities` 判断，本地与云端渠道按该页的「图片输入」勾选（默认勾）。不这样声明，成员读到的图片会被
 pi 整张丢掉。
 

@@ -1,18 +1,18 @@
 ---
-name: agentics-media-generation
-description: Use when the video-generation agent submits or recovers video through AgenticsLLM; explains fixed profile fields, indexed attachments, long-running task recovery, and safe error handling without exposing backend workflow nodes.
+name: videoagents-media-generation
+description: Use when the video-generation agent submits or recovers video through VideoAgents; explains fixed profile fields, indexed attachments, long-running task recovery, and safe error handling without exposing backend workflow nodes.
 metadata:
   skill_version: 0.3.0
   owner: video-generation
   tags:
-    - agentics
+    - videoagents
     - video-generation
     - media-generation
 ---
 
-# AgenticsLLM 视频生成
+# VideoAgents 视频生成
 
-AgenticsLLM 使用登录桌面端账号调用后端媒体生成 profile。Profile 详情明确声明其支持的固定参数、默认值、枚举转换及附件数量；详情缓存、约束校验、上传、幂等键、轮询与取消都由 `modules/genmedia.py` 负责。
+VideoAgents 使用登录桌面端账号调用后端媒体生成 profile。Profile 详情明确声明其支持的固定参数、默认值、枚举转换及附件数量；详情缓存、约束校验、上传、幂等键、轮询与取消都由 `modules/genmedia.py` 负责。
 
 ## Profile 契约
 
@@ -26,7 +26,7 @@ AgenticsLLM 使用登录桌面端账号调用后端媒体生成 profile。Profil
 - 只通过 `python3 modules/genmedia.py video ...` 提交；先运行 `info` 或工单要求的 `info --group epNN/grpNNN` 核对实际 profile。
 - 视频任务可能长时间排队或生成。提交命令应允许至少 2 小时运行，并根据每分钟心跳继续等待；单次 TLS、DNS、连接或服务端可重试错误不是生成失败，也不占用“重新生成”次数。
 - 按 `grpNNN.json` 原顺序传 `--ref`、`--audio-ref`、`--ref-video`；首尾帧只用 `--first-frame/--last-frame`，不同附件语义不要互换。
-- 不手工请求 Agentics REST 接口，不读取或猜测 RunningHub 节点名，不拼 `parameters`、`files[].token` 或 `files[].index`。
+- 不手工请求 VideoAgents REST 接口，不读取或猜测 RunningHub 节点名，不拼 `parameters`、`files[].token` 或 `files[].index`。
 - 不因生成失败修改 `modules/genmedia.py`、后端 profile 或工作流。工具契约问题原样上报维护者。
 
 ## 失败处理
@@ -36,6 +36,6 @@ AgenticsLLM 使用登录桌面端账号调用后端媒体生成 profile。Profil
 - HTTP 402：停止并报告余额不足。
 - HTTP 503、TLS/DNS/连接中断：让当前 `genmedia.py` 进程继续轮询同一 task ID；不要另开一条相同任务。
 - 已创建任务必须记录 task ID。如果外层工具或 Agent 进程在创建后中断，先运行 `python3 modules/genmedia.py reclaim --task-id <UUID> --output <原输出路径>` 恢复等待和下载；只有服务端明确返回失败/取消后才允许按工单策略重新生成。
-- AgenticsLLM 视频等待达到客户端上限时不会自动取消服务端任务；继续使用 `reclaim`，不得把“尚未确认终态”写成“生成失败”。用户明确中止时客户端才请求取消。
+- VideoAgents 视频等待达到客户端上限时不会自动取消服务端任务；继续使用 `reclaim`，不得把“尚未确认终态”写成“生成失败”。用户明确中止时客户端才请求取消。
 
 MiniMax H3 等模型的提示词写法仍由 prompt 工位按实际 profile code 选择对应模型 skill；本 skill 不改变 prompt，也不复制模型写作规则。

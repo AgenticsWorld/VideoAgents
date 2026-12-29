@@ -131,7 +131,7 @@ assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN �
 | Fal Ideogram V4.5 | 32 的倍数、总像素 ≤ 2048² | 参数表 |
 | Fal Nano Banana | 1K / 2K / 4K 档(按请求长边取档) | 参数表 |
 | Fal FLUX.3、OpenRouter 目录给了分辨率档的模型 | 分辨率档(按请求面积取档) | 参数表 / 在线目录 |
-| 其余(MiniMax、ComfyUI、Agentics、RH、目录没给档的 OpenRouter 模型、方舟自定义模型) | 未知 | — |
+| 其余(MiniMax、ComfyUI、VideoAgents、RH、目录没给档的 OpenRouter 模型、方舟自定义模型) | 未知 | — |
 
 分档的模型实际像素由模型定,页面给的是「为落进该档而请求的尺寸」;上限未知的模型可以试,没按请求尺寸出图即失败。
 
@@ -154,12 +154,12 @@ assets/canvas/index.json    aliases:分镜背景图登记出去的 <key>_revN �
   - **360° 环绕**(`orbit`,2026-10-27):正在查看的版本同时作首帧与尾帧,配 [360 Orbit LoRA](https://huggingface.co/pablodawson/MiniMax-H3-360-Orbit-LoRA)
     的 MiniMax-H3 FL2VA 出一段时间定格、镜头绕主体一圈回到原画面的视频。LoRA 只用正方形、73 帧、一句固定提示词训练过,所以:
     - 图须是正方形(宽高差在长边 1% 以内,`is_square`):不是就提示先裁,提示下方有「✂ 居中裁成正方形」(从中间裁出最大正方形,存为新版本,走 `transform crop`);服务端同样拒收。
-    - 视频模型只有两个(`ORBIT_CHANNELS`),页面换成单独的下拉:**Agentics - `minimax-h3-int8-360orbit`**(要桌面端已登录,账号视频 profile 目录里有它;
+    - 视频模型只有两个(`ORBIT_CHANNELS`),页面换成单独的下拉:**VideoAgents - `minimax-h3-int8-360orbit`**(要桌面端已登录,账号视频 profile 目录里有它;
       目录拉不到时不拦)、**本地模型 - `video-minimax-h3-fl2va-360orbit-api.json`**(ComfyUI 本地运行方式配了地址即可,工作流模板由宿主指定,
       不改「生成模型」页的配置)。能不能用、为什么不能用由 `video_models.orbit` 给出(`_canvas_orbit_options`,原因代号 login / profile / comfy / workflow),选择记在本机浏览器。
     - 时长 / 分辨率 / 声音 / 提示词 / 直接发送 / 先看提示词这些选项都收起:固定 3 秒、768×768(两条工作流写死)、无声,提示词固定用 LoRA 训练原句(`ORBIT_PROMPT`),
       直接发送、不经 Agent、不收「🎲 写一段」;🔞 不换渠道(genmedia `pin_channel=True`:NSFW 路由与审核拒收兜底都不动渠道)。
-    - 出视频时同一张图怎么给模型(`orbit_inputs`):本地 ComfyUI 模板自己把 `{{FIRST_FRAME}}` 同时接首尾帧,只传首帧;Agentics 按 profile 声明的附件字段传——
+    - 出视频时同一张图怎么给模型(`orbit_inputs`):本地 ComfyUI 模板自己把 `{{FIRST_FRAME}}` 同时接首尾帧,只传首帧;VideoAgents 按 profile 声明的附件字段传——
       收首帧 / 尾帧的都给这张图,两个都不收才作参考图,一个都不收就报错。
 
 - **视频模型**:渠道 / 模型两级下拉,清单同分镜预览顶部的集级渠道下拉(`video_provider_options`,未配 Key 的置灰,MiniMax 隐藏);默认「跟随全局」=「🎨 生成模型」页的视频设置。

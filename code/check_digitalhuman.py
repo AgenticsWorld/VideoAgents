@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from modules.engine_compat import provider_id  # noqa: E402
 from modules.avsync import (compare_audio_frames, file_sha256, probe_audio_info,
                             probe_duration)  # noqa: E402
 
@@ -70,8 +71,8 @@ def check(track_path: str, clips_dir: str | None, final: str | None,
                 if job.get("status") != "completed":
                     errors.append(
                         f"{item.get('id')} 渠道任务尚未完成：{job.get('status') or 'pending'}")
-                provider = job.get("provider")
-                if provider not in {"static", "agentics", "heygen", "klingai", "runninghub", "comfyui"}:
+                provider = provider_id(job.get("provider"))
+                if provider not in {"static", "videoagents", "heygen", "klingai", "runninghub", "comfyui"}:
                     errors.append(f"{item.get('id')} 任务台账渠道非法：{provider or 'missing'}")
                 if item.get("render_mode") == "avatar" and provider == "static":
                     errors.append(f"{item.get('id')} 口型片段不能用静帧台账冒充")

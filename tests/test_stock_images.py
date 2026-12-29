@@ -335,7 +335,7 @@ def test_search_and_translate_api_errors(runtime, monkeypatch):
     with pytest.raises(core.ServiceError) as e:
         asyncio.run(core.api_stock_search({"provider": "pexels", "q": "x"}))
     assert e.value.status_code == 400
-    monkeypatch.setattr(core, "resolve_deepagents", lambda cfg=None: {"provider": "local", "base_url": "http://127.0.0.1:9/v1",
+    monkeypatch.setattr(core, "resolve_videoagents", lambda cfg=None: {"provider": "local", "base_url": "http://127.0.0.1:9/v1",
                                                                      "api_key": "", "model": "m"})
 
     def down(text, conn):

@@ -52,7 +52,7 @@ from services.runtime import dagcheck
 from services.runtime import delete_guard
 from services.runtime import project_snapshot
 from services.runtime import commit_gate, harness, studio
-from modules import agent_tools
+from modules import agent_tools, engine_compat
 
 # ---------------- 配置 ----------------
 ROOT = Path(__file__).resolve().parents[2]             # 工作区根目录
@@ -154,40 +154,41 @@ def cli_not_found_error(engine: str) -> str:
             f"请确认已安装 {label} 并将其加入 PATH，"
             f"或通过 {env_var} 配置可执行文件的完整路径。")
 
-# Agentics 引擎(engine id 沿用 deepagents,界面名「Agentics」;2026-10-22 起替代原 deepagents
-# runner):随安装包打包的 pi(vendor/pi,版本钉在 vendor/pi/package.json + package-lock.json,
-# 源码版 make install-pi 安装),LLM 端点取「🎨 生成模型 → 语言模型/Agentics」的生效渠道。
+# VideoAgents 引擎使用随安装包打包的 pi(vendor/pi,版本钉在 vendor/pi/package.json + package-lock.json,
+# 源码版 make install-pi 安装),LLM 端点取「🎨 生成模型 → 语言模型/VideoAgents」的生效渠道。
 # 与用户自装、自己 /login 的 pi 引擎互不干扰:每次运行用独立的 pi 配置目录(models.json 按
-# 生效渠道生成,API Key 只经环境变量传入不落盘,运行结束即删);会话统一存 AGENTICS_PI_SESSIONS,
+# 生效渠道生成,API Key 只经环境变量传入不落盘,运行结束即删);会话统一存 VIDEOAGENTS_PI_SESSIONS,
 # --session 续接(与 claude --resume 同语义走 STATE["sessions"] 回存/恢复)
-AGENTICS_PI_DIR = ROOT / "vendor" / "pi"
-AGENTICS_PI_HOME = RUNTIME_DIR / "agentics-pi"
-AGENTICS_PI_SESSIONS = AGENTICS_PI_HOME / "sessions"
-AGENTICS_PI_KEY_ENV = "VIDEOAGENTS_LLM_API_KEY"
+VIDEOAGENTS_PI_DIR = ROOT / "vendor" / "pi"
+VIDEOAGENTS_PI_HOME = RUNTIME_DIR / "videoagents-pi"
+# Reuse the existing session tree on upgrades, without moving files during startup.
+_legacy_sessions = RUNTIME_DIR / "agentics-pi" / "sessions"
+VIDEOAGENTS_PI_SESSIONS = _legacy_sessions if _legacy_sessions.is_dir() else VIDEOAGENTS_PI_HOME / "sessions"
+VIDEOAGENTS_PI_KEY_ENV = "VIDEOAGENTS_LLM_API_KEY"
 
 
-def agentics_pi_command() -> list[str] | None:
+def videoagents_pi_command() -> list[str] | None:
     """内置 pi 的启动命令前缀 [node, launch.mjs];未安装或找不到 Node 时返回 None。
     桌面端 VIDEOAGENTS_NODE=Electron 主程序,macOS 为 Electron Helper(免得 pi 进程进 Dock)
-    (子进程环境加 ELECTRON_RUN_AS_NODE=1 当 Node 用,见 agentics_pi_launch);
+    (子进程环境加 ELECTRON_RUN_AS_NODE=1 当 Node 用,见 videoagents_pi_launch);
     源码版用 PATH 上的 node(pi 要求 22.19+)。"""
-    launcher = AGENTICS_PI_DIR / "launch.mjs"
-    cli = (AGENTICS_PI_DIR / "node_modules" / "@earendil-works" / "pi-coding-agent"
+    launcher = VIDEOAGENTS_PI_DIR / "launch.mjs"
+    cli = (VIDEOAGENTS_PI_DIR / "node_modules" / "@earendil-works" / "pi-coding-agent"
            / "dist" / "bundle" / "cli.js")
     if not (launcher.is_file() and cli.is_file()):
         return None
     node = os.environ.get("VIDEOAGENTS_NODE") or shutil.which("node")
     return [node, str(launcher)] if node else None
 ENGINES = ("claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
-           "deepagents")   # 执行引擎:CLI 或内置 pi(deepagents = 界面上的 Agentics)
+           "videoagents")   # 执行引擎:CLI 或内置 pi(videoagents = 界面上的 VideoAgents)
 # 面向用户的引擎名(与控制台顶栏下拉一致;其余引擎显示 id 本身)
-ENGINE_DISPLAY = {"claude": "claudecode", "kimi": "kimicode", "deepagents": "agentics"}
+ENGINE_DISPLAY = {"claude": "claudecode", "kimi": "kimicode"}
 PERMISSION_MODE = os.environ.get("VIDEOAGENTS_PERMISSION_MODE", "acceptEdits")
 CLAUDE_USAGE_PROBE_ENABLED = os.environ.get(
     "VIDEOAGENTS_ENABLE_CLAUDE_USAGE_PROBE", ""
 ).lower() in {"1", "true", "yes"}
 # 单次运行引擎轮次上限(设置菜单「高级→Agent 高级设置」可调,存 state.json):
-# 仅 claude/grok 引擎有此参数(--max-turns);codex/pi/opencode/antigravity/agentics 不传轮次上限。
+# 仅 claude/grok 引擎有此参数(--max-turns);codex/pi/opencode/antigravity/videoagents 不传轮次上限。
 # 撞上限时引擎直接退出且无续跑机制
 # (回执只见退出码 1),大批量工位(curate/cut)实测 100 轮不够,缺省放宽到 250
 MAX_TURNS_DEFAULT = 250
@@ -259,16 +260,16 @@ CONFIRM_TIMEOUT_MIN, CONFIRM_TIMEOUT_MAX = 5, 3600
 #            -m <model>#<level>                  (2.x;只拼模型支持的档位,见 opencode_cli.model_ref)
 #   grok     --reasoning-effort <level>          (low/medium/high/xhigh,无 max,max→xhigh)
 #   antigravity --effort <level>                 (low/medium/high/xhigh/max 原样,实测 1.4.3 帮助)
-#   deepagents(Agentics,内置 pi)--thinking <level>(本地模型渠道不传)
+#   videoagents(VideoAgents,内置 pi)--thinking <level>(本地模型渠道不传)
 #   kimi     CLI 无推理强度参数,不传(沿用其自身默认)
 # 空串=引擎默认(不传任何参数,沿用各引擎 CLI 自身配置),亦为缺省值
 THINKING_EFFORT_DEFAULT = ""
 THINKING_EFFORT_LEVELS = ("", "low", "medium", "high", "xhigh", "max")
-# Agentics 引擎单独封顶(实际生效额度取 min(记忆额度滑块值, 此上限)):
+# VideoAgents 引擎单独封顶(实际生效额度取 min(记忆额度滑块值, 此上限)):
 # 记忆额度量的是 chats/*.jsonl(只有用户/助手文本),而 pi 会话含全部工具消息
 # (DAG 查询输出、read 全文),真实会话体量被严重低估;且 OpenAI 兼容端点 resume=每轮
-# 重发全史,本地模型上下文窗口小,须更早换新会话(沿用原 deepagents 的口径)
-AGENTICS_RESUME_LIMIT = 32 * 1024
+# 重发全史,本地模型上下文窗口小,须更早换新会话
+VIDEOAGENTS_RESUME_LIMIT = 32 * 1024
 # 运行面板手动停止的统一错误文案:core/dispatch.py/前端/agent 提示词都按这句字面识别
 STOPPED_BY_USER_MSG = "已被用户手动停止"
 # stopped 字段取值 → 收尾错误文案(user=运行面板 ⏹;shutdown=服务关闭/重启连带停止)
@@ -638,14 +639,14 @@ def engine_effort_args(engine: str, level: str, *, local_endpoint: bool = False)
         return ["--reasoning-effort", "xhigh" if level == "max" else level]
     if engine == "antigravity":
         return ["--effort", level]
-    if engine == "deepagents":   # Agentics(内置 pi);本地模型渠道不传(models.json 里也标为不推理)
+    if engine == "videoagents":   # VideoAgents(内置 pi);本地模型渠道不传(models.json 里也标为不推理)
         return [] if local_endpoint else ["--thinking", level]
     return []   # kimi 等无对应参数
 
 
 def load_state() -> dict:
     try:
-        return json.loads(STATE_PATH.read_text())
+        return engine_compat.migrate_state(json.loads(STATE_PATH.read_text()))
     except Exception:
         return {"sessions": {}}
 
@@ -837,21 +838,21 @@ def is_dispatcher_agent(agent_id: str) -> bool:
 # ---------------- 生成模型配置(图像/视频) ----------------
 GENCONFIG_PATH = RUNTIME_DIR / "genconfig.json"
 
-# 语言模型 Agentics 渠道的默认模型。换默认时改这一个值:没改过模型的存量配置经 _migrate_genconfig 跟着换(见 default_seen)
-AGENTICS_TEXT_MODEL = "deepseek/deepseek-v4.1-flash-1214"
-AGENTICS_TEXT_LEGACY_DEFAULT = "deepseek/deepseek-v4.1-flash-1017"   # 2026-10-20–12-17 的默认,那时存盘不记 default_seen
+# 语言模型 VideoAgents 渠道的默认模型。换默认时改这一个值:没改过模型的存量配置经 _migrate_genconfig 跟着换(见 default_seen)
+VIDEOAGENTS_TEXT_MODEL = "deepseek/deepseek-v4.1-flash-1214"
+VIDEOAGENTS_TEXT_LEGACY_DEFAULT = "deepseek/deepseek-v4.1-flash-1017"   # 2026-10-20–12-17 的默认,那时存盘不记 default_seen
 
 DEFAULT_GENCONFIG = {
     "image": {
-        # 首次安装默认渠道一律 Agentics(2026-09-18):桌面端登录账号即开箱可用,
+        # 首次安装默认渠道一律 VideoAgents(2026-09-18):桌面端登录账号即开箱可用,
         # 不必先去各家平台申请 Key。已保存过配置的安装不受影响(saved 里的 provider 优先)
-        "provider": "agentics",   # agentics | openrouter | volcengine | byteplus | fal | minimax | comfyui
-        # Agentics 图像分文生图/图生图两个 profile(2026-09-18,同 ComfyUI 的 workflow/ref_workflow 两套):
+        "provider": "videoagents",   # videoagents | openrouter | volcengine | byteplus | fal | minimax | comfyui
+        # VideoAgents 图像分文生图/图生图两个 profile(2026-09-18,同 ComfyUI 的 workflow/ref_workflow 两套):
         # genmedia 无参考图用 t2i、带参考图用 i2i,agent 无需也不能按镜手选;
-        # 预览页顶部图像下拉选 Agentics 时二级只有「跟随全局」。旧字段 profile_code 由 _migrate_genconfig 迁入两侧。
+        # 预览页顶部图像下拉选 VideoAgents 时二级只有「跟随全局」。旧字段 profile_code 由 _migrate_genconfig 迁入两侧。
         # 默认 2026-09-20 整体换为 FLUX.2 dev(flux2-dev-t2i / flux2-dev-i2i-10ref);
         # 2026-11-16 再换为 MiniMax-H3-Image:t2i minimax-h3-image-t2i、i2i minimax-h3-image-i2i
-        "agentics": {"t2i": "minimax-h3-image-t2i", "i2i": "minimax-h3-image-i2i"},
+        "videoagents": {"t2i": "minimax-h3-image-t2i", "i2i": "minimax-h3-image-i2i"},
         "openrouter": {"api_key": "", "model": "bytedance-seed/seedream-4.5",
                        "custom_model": ""},
         # Fal(queue.fal.run 托管图像端点):model 存家族前缀(fal-ai/bytedance/seedream/v5/lite、
@@ -873,7 +874,7 @@ DEFAULT_GENCONFIG = {
                     "model": "image-01", "custom_model": ""},
         # RH = RunningHub 标准模型 API(modules/rh_models.py;与 ComfyUI 渠道的 RunningHub 工作流运行方式无关):
         # site ai|cn 两站账号与 Key 不互通,api_key_ai/api_key_cn 按站点分存、与视频段同站 Key 互相兜底;
-        # 模型 id = 端点路径(目录从官方文档站自动拉取),同 Agentics 分文生图 t2i / 图生图 i2i,按有无参考图自动选
+        # 模型 id = 端点路径(目录从官方文档站自动拉取),同 VideoAgents 分文生图 t2i / 图生图 i2i,按有无参考图自动选
         "rhapi": {"site": "ai", "api_key_ai": "", "api_key_cn": "",
                   "t2i": "seedream-v5-lite/text-to-image", "i2i": "seedream-v5-lite/image-to-image"},
         # mode: local | cloud(Comfy Cloud)| rh_cn / rh_ai(RunningHub 国内/国际站,
@@ -889,8 +890,8 @@ DEFAULT_GENCONFIG = {
                     "rh_workflows": [], "rh_instance_type": "standard"},
     },
     "video": {
-        "provider": "agentics",   # agentics | openrouter | volcengine | byteplus | fal | minimax | comfyui
-        "agentics": {"profile_code": ""},
+        "provider": "videoagents",   # videoagents | openrouter | volcengine | byteplus | fal | minimax | comfyui
+        "videoagents": {"profile_code": ""},
         "openrouter": {"api_key": "", "model": "bytedance/seedance-2.0",
                        "custom_model": ""},
         "volcengine": {"api_key": "", "model": "doubao-seedance-2-5-260628",
@@ -917,14 +918,14 @@ DEFAULT_GENCONFIG = {
     "music": {
         # code(代码作曲,2026-10-20 起网页版新装默认)= 不调音乐模型:Agent 写作曲脚本,genmedia music --script 在宿主采样乐器 /
         # 合成器环境下渲染(modules/codevideo/audio.py);auto_fetch = 缺采样库时自动下载(lemo-opuscar release 包)。
-        # 桌面端新装默认 Agentics(2026-10-22 用户拍板;桌面端拉起服务时才设 VIDEOAGENTS_CLIENT_VERSION,
+        # 桌面端新装默认 VideoAgents(2026-10-22 用户拍板;桌面端拉起服务时才设 VIDEOAGENTS_CLIENT_VERSION,
         # 与 genmedia.MUSIC_DEFAULT_PROVIDER 同口径)。已保存过配置的沿用保存值(不迁移)
-        "provider": "agentics" if os.environ.get("VIDEOAGENTS_CLIENT_VERSION", "").strip() else "code",
-        # code | agentics | openrouter(Lyria 3 系列)| elevenlabs(Eleven Music)| minimax | comfyui
+        "provider": "videoagents" if os.environ.get("VIDEOAGENTS_CLIENT_VERSION", "").strip() else "code",
+        # code | videoagents | openrouter(Lyria 3 系列)| elevenlabs(Eleven Music)| minimax | comfyui
         "code": {"auto_fetch": True},
         # 默认 profile 2026-09-20 定为 minimax-music-3(此前为空 = 取服务目录首个);存量空值由
         # _migrate_genconfig 视为未选、回落到此默认
-        "agentics": {"profile_code": "minimax-music-3"},
+        "videoagents": {"profile_code": "minimax-music-3"},
         "openrouter": {"api_key": "", "model": "google/lyria-3-clip-preview",
                        "custom_model": ""},
         # Eleven Music:POST /v1/music;force_instrumental 默认 true(BGM 场景纯音乐)
@@ -944,15 +945,15 @@ DEFAULT_GENCONFIG = {
                     "rh_instance_type": "standard"},
     },
     "tts": {
-        "provider": "agentics",   # agentics | openrouter | volcengine(豆包语音) | minimax | elevenlabs
+        "provider": "videoagents",   # videoagents | openrouter | volcengine(豆包语音) | minimax | elevenlabs
         # 语音模式(2026-10-02,modules/voice_library.py):每个渠道的 voice_mode = design(音色设计:Voice Design
         # 模型按声纹卡描述出嗓音样本,Voice Clone 模型拿样本当参考出对白/旁白)| library(音色库:从音色库给每个人物
-        # 选一个音色登记 casting.json 再合成)。agentics / comfyui / volcengine 两种都支持,其余渠道只有音色库。
+        # 选一个音色登记 casting.json 再合成)。videoagents / comfyui / volcengine 两种都支持,其余渠道只有音色库。
         # 音色库不在界面设置,由宿主自动拉取并按人物选型(genmedia.py voices);各渠道的 voice 键是旧版「默认音色」,
         # 界面不再显示,只作不带人物调用的兜底。
-        # Agentics:design / clone 两个 profile;音色库模式=clone profile + 本地音色库(data/TimbreModel)参考音频。
+        # VideoAgents:design / clone 两个 profile;音色库模式=clone profile + 本地音色库(data/TimbreModel)参考音频。
         # 旧字段 profile_code 由 _migrate_genconfig 迁入两侧
-        "agentics": {"voice_mode": "design", "design": "qwen3tts-voicedesign", "clone": "qwen3tts-clone"},
+        "videoagents": {"voice_mode": "design", "design": "qwen3tts-voicedesign", "clone": "qwen3tts-clone"},
         "openrouter": {"api_key": "", "model": "x-ai/grok-voice-tts-1.0",
                        "custom_model": "", "voice": ""},
         # 豆包语音:凭证=新版语音技术控制台「API Key 管理」的 API Key(X-Api-Key 单头鉴权,非方舟 ARK Key)。
@@ -1001,10 +1002,10 @@ DEFAULT_GENCONFIG = {
     # ComfyUI 渠道与图像/视频等段同口径:运行方式 mode=local(本地 InfiniteTalk)/
     # cloud(Comfy Cloud)/rh_cn/rh_ai(RunningHub 云端工作区工作流,rh_* 字段)
     "digital_human": {
-        "provider": "agentics",  # agentics | heygen | klingai | comfyui
-        # Agentics(2026-09-18):登录桌面端账号调用数字人 profile(media_type=DigitalHuman,
+        "provider": "videoagents",  # videoagents | heygen | klingai | comfyui
+        # VideoAgents(2026-09-18):登录桌面端账号调用数字人 profile(media_type=DigitalHuman,
         # 现有 infiniteTalk-1char / infiniteTalk-2char),profile_code 与视频等段同口径
-        "agentics": {"profile_code": ""},
+        "videoagents": {"profile_code": ""},
         "heygen": {"api_key": "", "resolution": "720p", "aspect_ratio": "16:9"},
         "klingai": {"api_key": "", "mode": "std"},
         "comfyui": {"mode": "local", "url": "http://127.0.0.1:8188", "cloud_api_key": "",
@@ -1021,12 +1022,12 @@ DEFAULT_GENCONFIG = {
     #                (docs.volcengine.com/docs/ark/seedance-2-5 样片模式;无独立凭证/模型设置)
     #   minimax    = Regenerate-2K(自有凭证:接口区域 + 两区域 Key,model 固定 MiniMax-H3;仅收 H3 768P 直出规格源片)
     #   comfyui    = SeedVR2 类工作流,自有连接/工作流(comfy/scale-* 模板;RunningHub 用自有 rh_workflow_id)
-    #   agentics   = AgenticsLLM 超分 profile(2026-09-25;media_type=Scale,如 scale-seedvr2),登录桌面端账号计费,
-    #                目录与视频段同一份 Agentics 媒体目录
+    #   videoagents   = VideoAgents 超分 profile(2026-09-25;media_type=Scale,如 scale-seedvr2),登录桌面端账号计费,
+    #                目录与视频段同一份 VideoAgents 媒体目录
     # 无降级开关(用户拍板 2026-09-23):所选渠道预检失败/出错即工单报错交用户,不静默换手段;选 ffmpeg 就是插值放大
     "upscale": {
-        "provider": "ffmpeg",   # ffmpeg | volcengine | minimax | comfyui | agentics
-        "agentics": {"profile_code": "scale-seedvr2"},
+        "provider": "ffmpeg",   # ffmpeg | volcengine | minimax | comfyui | videoagents
+        "videoagents": {"profile_code": "scale-seedvr2"},
         "ffmpeg": {"filter": "lanczos", "crf": 18, "preset": "slow"},
         "volcengine": {},
         "minimax": {"api_key_io": "", "api_key_cn": "",
@@ -1066,15 +1067,15 @@ DEFAULT_GENCONFIG = {
         "hunyuan3d": {"base_url": "http://127.0.0.1:8080", "model": "hunyuan3d-dit-v2-mini-turbo", "custom_model": "",
                       "texture": False},
     },
-    # 语言模型(生成模型页「语言模型/Agentics」,agentics 引擎 = 内置 pi 的 LLM 端点;键名沿用 deepagents):
-    # agentics=已登录桌面端账号的 AgenticsLLM;local=OpenAI 兼容本地端点(LM Studio/Ollama/vLLM…);
+    # 语言模型(生成模型页「语言模型/VideoAgents」,videoagents 引擎 = 内置 pi 的 LLM 端点):
+    # videoagents=已登录桌面端账号的 VideoAgents;local=OpenAI 兼容本地端点(LM Studio/Ollama/vLLM…);
     # cloud=OpenAI 兼容云端端点(任意兼容服务商;2026-10-26 起没有默认端点 / 模型,由用户自填);
     # openrouter=OpenRouter 云端(base_url 固定 https://openrouter.ai/api/v1)。openrouter 界面上默认隐藏。
-    # vision:本地 / 云端模型能否看图(页面「图片输入」勾选,默认勾);agentics / openrouter 按 OpenRouter 目录判(agentics_vision)
-    "deepagents": {
-        "provider": "agentics",   # agentics | local | cloud | openrouter
+    # vision:本地 / 云端模型能否看图(页面「图片输入」勾选,默认勾);videoagents / openrouter 按 OpenRouter 目录判(videoagents_vision)
+    "videoagents": {
+        "provider": "videoagents",   # videoagents | local | cloud | openrouter
         # default_seen = 存盘时的默认模型(迁移判「没改过模型」用,界面不显示)
-        "agentics": {"model": AGENTICS_TEXT_MODEL, "custom_model": "", "default_seen": AGENTICS_TEXT_MODEL},
+        "videoagents": {"model": VIDEOAGENTS_TEXT_MODEL, "custom_model": "", "default_seen": VIDEOAGENTS_TEXT_MODEL},
         "local": {"base_url": "http://127.0.0.1:1234/v1",
                   "api_key": "lm-studio", "model": "", "vision": True},
         "cloud": {"base_url": "",
@@ -1084,11 +1085,11 @@ DEFAULT_GENCONFIG = {
                        "custom_model": ""},
     },
     # 审核模型(2026-10-20,NSFW 模式「拒绝判定用审核模型」打开时用):Agent 没交产物就结束时判断回复是不是
-    # 内容拒绝。决策模型 Jev 走 Decisions API:Agentics(桌面端账号,默认,2026-10-22 起支持该接口)/ OpenRouter;
+    # 内容拒绝。决策模型 Jev 走 Decisions API:VideoAgents(桌面端账号,默认,2026-10-22 起支持该接口)/ OpenRouter;
     # 模型清单见 modules/refusal_judge.MODELS
     "moderation": {
-        "provider": "agentics",   # agentics | openrouter
-        "agentics": {"model": "typesafe/jev-1.14"},   # 2026-10-26 默认 1.13 → 1.14(_refusal_judge.DEFAULT)
+        "provider": "videoagents",   # videoagents | openrouter
+        "videoagents": {"model": "typesafe/jev-1.14"},   # 2026-10-26 默认 1.13 → 1.14(_refusal_judge.DEFAULT)
         "openrouter": {"api_key": "", "model": "typesafe/jev-1.14"},
     },
     # 文件管理(设置页「文件管理」):对象存储托管,V2V 参考视频经预签名 URL 传给
@@ -1380,7 +1381,7 @@ OUTPUT_LANGS = ("English", "中文", "日本語", "한국어", "Tiếng Việt",
 # MiniMax Regenerate-2K 原生出 2K,SeedVR2/ffmpeg 按短边 1440 放大
 VIDEO_RESOLUTIONS = ("360p", "480p", "720p", "1080p", "2k", "4k")
 # 超分设置枚举(genconfig.upscale,2026-09-23;与 modules/genmedia.py 同步)
-UPSCALE_PROVIDERS = ("ffmpeg", "volcengine", "minimax", "comfyui", "agentics")
+UPSCALE_PROVIDERS = ("ffmpeg", "volcengine", "minimax", "comfyui", "videoagents")
 UPSCALE_FFMPEG_FILTERS = ("lanczos", "bicubic", "spline", "bilinear")
 UPSCALE_FFMPEG_PRESETS = ("ultrafast", "fast", "medium", "slow", "veryslow")
 # 对白配音方式:native=视频原声(默认)/dubbing=后期配音(TTS 按画面开口时段贴合,workflow p7-dub)
@@ -1432,15 +1433,15 @@ def _migrate_genconfig(config: dict) -> None:
     mod = config.get("moderation")
     if isinstance(mod, dict):
         # 审核模型首版(2ec795b)的路由模型 jev-router 已不在清单,回落默认模型(2026-10-26 起 jev-1.14)。7e53ca2–2026-10-22 只有 OpenRouter
-        # 渠道,那时存下的配置没有 agentics 段:没填过 OpenRouter Key(环境变量也没有)的跟新默认改走 Agentics
-        # (沿用选过的模型),填了 Key 的留在 OpenRouter。新版保存时总带 agentics 段,此后按用户所选,不再改
+        # 渠道,那时存下的配置没有 videoagents 段:没填过 OpenRouter Key(环境变量也没有)的跟新默认改走 VideoAgents
+        # (沿用选过的模型),填了 Key 的留在 OpenRouter。新版保存时总带 videoagents 段,此后按用户所选,不再改
         orc = mod.get("openrouter") if isinstance(mod.get("openrouter"), dict) else {}
-        if "agentics" not in mod and mod.get("provider") in (None, "openrouter") and not str(
+        if "videoagents" not in mod and mod.get("provider") in (None, "openrouter") and not str(
                 orc.get("api_key") or os.environ.get("OPENROUTER_API_KEY") or "").strip():
-            mod["provider"] = "agentics"
+            mod["provider"] = "videoagents"
             if orc.get("model"):
-                mod["agentics"] = {"model": orc["model"]}
-        for sub in (mod.get("agentics"), mod.get("openrouter")):
+                mod["videoagents"] = {"model": orc["model"]}
+        for sub in (mod.get("videoagents"), mod.get("openrouter")):
             if isinstance(sub, dict) and sub.get("model") not in _refusal_judge.MODELS:
                 sub["model"] = _refusal_judge.DEFAULT
     for kind in ("image", "video", "music", "tts", "digital_human", "upscale"):
@@ -1455,13 +1456,13 @@ def _migrate_genconfig(config: dict) -> None:
             if section.get("provider") == "ideogram":
                 section["provider"] = DEFAULT_GENCONFIG["image"]["provider"]
         # Older desktop defaults selected OpenRouter with an empty user key and
-        # silently routed that tab through the Agentics account wrapper. Keep
+        # silently routed that tab through the VideoAgents account wrapper. Keep
         # those installs working while making the two providers explicit.
         if (kind != "digital_human" and os.environ.get("VIDEOAGENTS_USER_JWT")
                 and section.get("provider") == "openrouter"
                 and not str((section.get("openrouter") or {}).get("api_key")
                             or os.environ.get("OPENROUTER_API_KEY") or "").strip()):
-            section["provider"] = "agentics"
+            section["provider"] = "videoagents"
         mm = section.get("minimax")
         if isinstance(mm, dict):
             _split_legacy_key(mm, "api_key", ("api_key_io", "api_key_cn"))
@@ -1495,7 +1496,7 @@ def _migrate_genconfig(config: dict) -> None:
         if dh.get("provider") == "runninghub":
             dh["provider"] = "comfyui"
             comfy["mode"] = rh.get("site") if rh.get("site") in RH_BASES else "rh_cn"
-    ia = (config.get("image") or {}).get("agentics") if isinstance(config.get("image"), dict) else None
+    ia = (config.get("image") or {}).get("videoagents") if isinstance(config.get("image"), dict) else None
     if isinstance(ia, dict):
         # 旧版单一 profile_code → 文生图/图生图两侧(保留原选择);空值视为未选,回落 DEFAULT_GENCONFIG 默认
         legacy = str(ia.pop("profile_code", "") or "").strip()
@@ -1523,7 +1524,7 @@ def _migrate_genconfig(config: dict) -> None:
             if isinstance(tos, dict) and not (tv.get("access_key") or tv.get("secret_key")):
                 if tos.get("access_key") and tos.get("secret_key"):
                     tv["access_key"], tv["secret_key"] = tos["access_key"], tos["secret_key"]
-    ta = (config.get("tts") or {}).get("agentics") if isinstance(config.get("tts"), dict) else None
+    ta = (config.get("tts") or {}).get("videoagents") if isinstance(config.get("tts"), dict) else None
     if isinstance(ta, dict):
         # 旧版单一 profile_code → Voice Design / Voice Clone 两侧(保留原选择);空值视为未选,回落默认
         legacy = str(ta.pop("profile_code", "") or "").strip()
@@ -1532,22 +1533,22 @@ def _migrate_genconfig(config: dict) -> None:
                 ta.pop(side, None)
                 if legacy:
                     ta[side] = legacy
-    ma = (config.get("music") or {}).get("agentics") if isinstance(config.get("music"), dict) else None
+    ma = (config.get("music") or {}).get("videoagents") if isinstance(config.get("music"), dict) else None
     if isinstance(ma, dict) and not str(ma.get("profile_code") or "").strip():
-        # 音乐 Agentics profile 为空 = 从未选过 → 去掉空值让 DEFAULT_GENCONFIG 的默认 profile 生效
+        # 音乐 VideoAgents profile 为空 = 从未选过 → 去掉空值让 DEFAULT_GENCONFIG 的默认 profile 生效
         ma.pop("profile_code", None)
-    da = config.get("deepagents")
-    if isinstance(da, dict) and isinstance(da.get("agentics"), dict):
-        # Agentics 渠道模型为空 = 从未选过 → 去掉空值让 DEFAULT_GENCONFIG 的默认模型生效。页面保存时整份落盘,
+    da = config.get("videoagents")
+    if isinstance(da, dict) and isinstance(da.get("videoagents"), dict):
+        # VideoAgents 渠道模型为空 = 从未选过 → 去掉空值让 DEFAULT_GENCONFIG 的默认模型生效。页面保存时整份落盘,
         # 没改过模型的也存下了当时的默认:模型仍等于存盘时的默认(default_seen;没有这个键的是 12-17 前存的,
         # 那时默认 deepseek-v4.1-flash-1017)且没手填自定义 = 没改过,同样跟新默认走。迁移后 default_seen 记新默认
         # (随下次保存落盘),此后用户手动选回旧模型就按所选,不再改
-        aa = da["agentics"]
+        aa = da["videoagents"]
         model = str(aa.get("model") or "").strip()
         if not str(aa.get("custom_model") or "").strip() and (
-                not model or model == (aa.get("default_seen") or AGENTICS_TEXT_LEGACY_DEFAULT)):
+                not model or model == (aa.get("default_seen") or VIDEOAGENTS_TEXT_LEGACY_DEFAULT)):
             aa.pop("model", None)
-        aa["default_seen"] = AGENTICS_TEXT_MODEL
+        aa["default_seen"] = VIDEOAGENTS_TEXT_MODEL
     dc = da.get("cloud") if isinstance(da, dict) else None
     if isinstance(dc, dict) and not str(dc.get("api_key") or "").strip():
         # 云端渠道 2026-10-26 前默认 DeepSeek 官方端点 + deepseek-v4-flash,页面保存时整份落盘;没填过 Key 的
@@ -1561,7 +1562,7 @@ def _migrate_genconfig(config: dict) -> None:
             and da.get("provider") == "openrouter"
             and not str((da.get("openrouter") or {}).get("api_key")
                         or os.environ.get("OPENROUTER_API_KEY") or "").strip()):
-        da["provider"] = "agentics"
+        da["provider"] = "videoagents"
 
 
 def load_genconfig() -> dict:
@@ -1569,10 +1570,11 @@ def load_genconfig() -> dict:
         saved = json.loads(GENCONFIG_PATH.read_text())
     except Exception:
         saved = {}
-    da = saved.get("deepagents")
+    engine_compat.migrate_generation(saved)
+    da = saved.get("videoagents")
     if isinstance(da, dict) and "provider" not in da and "local" not in da:
-        # 旧版扁平格式(base_url/api_key/model 直挂 deepagents)→ 迁移为 local 渠道
-        saved["deepagents"] = {"provider": "local", "local": da}
+        # 旧版扁平格式(base_url/api_key/model 直挂 videoagents)→ 迁移为 local 渠道
+        saved["videoagents"] = {"provider": "local", "local": da}
     _migrate_genconfig(saved)
     return _merge(DEFAULT_GENCONFIG, saved)
 
@@ -1772,9 +1774,9 @@ def upscale_settings(cfg: dict | None = None) -> dict:
         mode = str(pc.get("mode") or "local")
         detail = (f"运行方式 {mode} · " + (f"云端工作流 {pc.get('rh_workflow_id') or '(未选)'}"
                   if mode in RH_BASES else f"工作流 {pc.get('workflow') or 'comfy/scale-seedvr2-api.json'}"))
-    elif provider == "agentics":
-        ac = up.get("agentics") or {}
-        detail = (f"AgenticsLLM 超分 profile {ac.get('profile_code') or 'scale-seedvr2'}"
+    elif provider == "videoagents":
+        ac = up.get("videoagents") or {}
+        detail = (f"VideoAgents 超分 profile {ac.get('profile_code') or 'scale-seedvr2'}"
                   "(登录桌面端账号计费;输出尺寸≠成片档时由 CLI 缩到成片档)")
     return {"provider": provider, "detail": detail}
 
@@ -1783,8 +1785,8 @@ def upscale_settings(cfg: dict | None = None) -> dict:
 # 注入加载指令给 video-generation agent
 RUNNINGHUB_VIDEO_SKILL = ("agents/08-video-gen/video-generation/skills/"
                           "runninghub-cloud-workflow/SKILL.md")
-AGENTICS_VIDEO_SKILL = ("agents/08-video-gen/video-generation/skills/"
-                        "agentics-media-generation/SKILL.md")
+VIDEOAGENTS_VIDEO_SKILL = ("agents/08-video-gen/video-generation/skills/"
+                        "videoagents-media-generation/SKILL.md")
 
 # 本地音频转写 skill:音频转文字 Agent 每单开工前必须读取；模型由宿主缓存到 data/models/
 AUDIO_TRANSCRIPTION_SKILL = (
@@ -1817,8 +1819,8 @@ SKILL_ACTIVATIONS: dict[str, dict] = {
         "kind": "soul", "condition": "组内含交手/武打动作镜(引擎无关,按项目技能契约触发)"},
     "08-video-gen/video-generation/runninghub-cloud-workflow": {
         "kind": "conditional", "condition": "视频渠道为 ComfyUI RunningHub 运行方式"},
-    "08-video-gen/video-generation/agentics-media-generation": {
-        "kind": "conditional", "condition": "视频渠道为 AgenticsLLM"},
+    "08-video-gen/video-generation/videoagents-media-generation": {
+        "kind": "conditional", "condition": "视频渠道为 VideoAgents"},
     "09-audio/audio-transcription/audio-transcription": {"kind": "always"},
     "10-editing/caption/caption-styling": {"kind": "soul"},
     "12-publishing/publisher/skill-youtube-cdp-draft": {"kind": "soul", "condition": "发布到 YouTube 或 YouTube Shorts"},
@@ -1953,8 +1955,7 @@ def project_skill_enabled(skill_id: str, project: str, *, default: bool | None =
     """
     if not skill_enabled(skill_id):
         return False
-    overrides = {canon_skill_id(k): v for k, v in
-                 ((load_project_settings(project).get("project_skills") or {}).get("overrides") or {}).items()}
+    overrides = (load_project_settings(project).get("project_skills") or {}).get("overrides") or {}
     if skill_id in overrides:
         return overrides[skill_id] is True
     if default is not None:
@@ -1968,8 +1969,7 @@ def list_project_skills(project: str, refresh: bool = False) -> list[dict]:
     派单绑定、提示词勾选清单与技能登记只认已安装的。"""
     skills = list_agent_skills(refresh)
     default_id = resolve_prompt_skill(project, apply_project=False)["skill_id"]
-    overrides = {canon_skill_id(k): v for k, v in
-                 ((load_project_settings(project).get("project_skills") or {}).get("overrides") or {}).items()}
+    overrides = (load_project_settings(project).get("project_skills") or {}).get("overrides") or {}
     out = [dict(s, installed=True, selected=s["enabled"] and overrides.get(s["id"], s["id"] == default_id),
                 default_selected=s["id"] == default_id) for s in skills]
     installed = {s["id"] for s in out}
@@ -2068,7 +2068,7 @@ def _studio_skill_scope(run, roles):
                 s["selected"] = False
             if s["id"] == VIDEO_AGENT_ID + "/runninghub-cloud-workflow" and not runninghub:
                 s["selected"] = False
-            if s["id"] == VIDEO_AGENT_ID + "/agentics-media-generation" and provider != "agentics":
+            if s["id"] == VIDEO_AGENT_ID + "/videoagents-media-generation" and provider != "videoagents":
                 s["selected"] = False
     # A dependency can supply scripts, but never owns a separate activation or receipt.
     skills = [s for s in skills if s.get("kind") != "library"]
@@ -2334,7 +2334,8 @@ PROMPT_SKILL_KLING4 = f"{PROMPT_AGENT_ID}/kling4-pe"
 PROMPT_SKILL_KLING45 = f"{PROMPT_AGENT_ID}/kling45-pe"
 # 2026-09-17 改名:sd20-prompt-writing→sd20-pe、h3-prompt-writing→h3-pe(与 sd25-pe/wan3-pe 同一命名口径)。
 # 存量项目 settings.json / episode.json 里手选或快照的旧 id 一律按新 id 解释,不要求用户重选
-LEGACY_PROMPT_SKILL_IDS = {
+LEGACY_SKILL_IDS = {
+    f"{VIDEO_AGENT_ID}/agentics-media-generation": f"{VIDEO_AGENT_ID}/videoagents-media-generation",
     f"{PROMPT_AGENT_ID}/sd20-prompt-writing": PROMPT_SKILL_SD20,
     f"{PROMPT_AGENT_ID}/h3-prompt-writing": PROMPT_SKILL_H3,
 }
@@ -2343,7 +2344,7 @@ LEGACY_PROMPT_SKILL_IDS = {
 def canon_skill_id(skill_id) -> str:
     """技能 id 归一:旧目录名(改名前)映射到现名,其余原样返回(空值返 "")。"""
     sid = str(skill_id or "")
-    return LEGACY_PROMPT_SKILL_IDS.get(sid, sid)
+    return LEGACY_SKILL_IDS.get(sid, sid)
 PROMPT_SKILL_REASONS = ("", "user_skipped", "no_match", "disabled", "missing")
 
 
@@ -2498,13 +2499,13 @@ def is_runninghub_video_active(cfg: dict | None = None) -> bool:
     return (v.get("provider") or DEFAULT_GENCONFIG["video"]["provider"]) == "comfyui" and rh_mode
 
 
-DEEPAGENTS_OPENROUTER_URL = "https://openrouter.ai/api/v1"
+VIDEOAGENTS_OPENROUTER_URL = "https://openrouter.ai/api/v1"
 DESKTOP_OPENROUTER_WRAPPERS = {
     "https://api.agentics.world/wrapper/openrouter",
     "https://devapi.agentics.world/wrapper/openrouter",
     "https://wrapper.shumati.cn/wrapper/openrouter",
 }
-AGENTICS_SERVICE_ORIGINS = {
+VIDEOAGENTS_SERVICE_ORIGINS = {
     "https://api.agentics.world",
     "https://devapi.agentics.world",
     "https://api.shumati.cn",
@@ -2515,15 +2516,15 @@ OPENROUTER_WRAPPER_API_SUFFIX = "/api/v1"
 def resolve_openrouter_connection(api_key: str = "") -> dict:
     """Resolve the explicit user-owned OpenRouter connection."""
     configured = str(api_key or os.environ.get("OPENROUTER_API_KEY") or "").strip()
-    return {"base_url": DEEPAGENTS_OPENROUTER_URL,
+    return {"base_url": VIDEOAGENTS_OPENROUTER_URL,
             "api_key": configured, "uses_wrapper": False}
 
 
-def resolve_agentics_connection() -> dict:
-    """Resolve the signed-in desktop account's Agentics service endpoints.
+def resolve_videoagents_connection() -> dict:
+    """Resolve the signed-in desktop account's VideoAgents service endpoints.
 
     These variables are injected only by the desktop shell. Browser deployments
-    therefore cannot accidentally opt into account-billed Agentics requests.
+    therefore cannot accidentally opt into account-billed VideoAgents requests.
     """
     jwt = str(os.environ.get("VIDEOAGENTS_USER_JWT") or "").strip()
     origin = str(os.environ.get("VIDEOAGENTS_SERVICE_API_ORIGIN") or "").strip().rstrip("/")
@@ -2534,11 +2535,11 @@ def resolve_agentics_connection() -> dict:
     else:
         wrapper = str(os.environ.get("VIDEOAGENTS_OPENROUTER_WRAPPER_URL") or "").strip().rstrip("/")
     if not jwt:
-        raise ServiceError(401, "AgenticsLLM requires a signed-in desktop account")
-    if origin not in AGENTICS_SERVICE_ORIGINS:
-        raise ServiceError(400, "Agentics service origin is unavailable")
+        raise ServiceError(401, "VideoAgents requires a signed-in desktop account")
+    if origin not in VIDEOAGENTS_SERVICE_ORIGINS:
+        raise ServiceError(400, "VideoAgents service origin is unavailable")
     if wrapper not in DESKTOP_OPENROUTER_WRAPPERS:
-        raise ServiceError(400, "AgenticsLLM wrapper endpoint is unavailable")
+        raise ServiceError(400, "VideoAgents wrapper endpoint is unavailable")
     return {
         "api_origin": origin,
         "base_url": wrapper + OPENROUTER_WRAPPER_API_SUFFIX,
@@ -2546,13 +2547,13 @@ def resolve_agentics_connection() -> dict:
     }
 
 
-def resolve_deepagents(cfg: dict | None = None) -> dict:
-    """deepagents 配置 -> 生效渠道的 {provider, base_url, api_key, model};本地 / 云端另带 vision(页面勾选)。"""
-    da = (cfg or load_genconfig()).get("deepagents") or {}
-    if (da.get("provider") or "local") == "agentics":
-        a = da.get("agentics") or {}
-        connection = resolve_agentics_connection()
-        return {"provider": "agentics", **connection,
+def resolve_videoagents(cfg: dict | None = None) -> dict:
+    """videoagents 配置 -> 生效渠道的 {provider, base_url, api_key, model};本地 / 云端另带 vision(页面勾选)。"""
+    da = (cfg or load_genconfig()).get("videoagents") or {}
+    if (da.get("provider") or "local") == "videoagents":
+        a = da.get("videoagents") or {}
+        connection = resolve_videoagents_connection()
+        return {"provider": "videoagents", **connection,
                 "model": a.get("custom_model") or a.get("model") or ""}
     if (da.get("provider") or "local") == "openrouter":
         o = da.get("openrouter") or {}
@@ -2574,61 +2575,61 @@ def resolve_deepagents(cfg: dict | None = None) -> dict:
             "vision": lo.get("vision") is not False}
 
 
-AGENTICS_CHANNEL_LABELS = {"agentics": ("Agentics", "Agentics"), "local": ("本地模型", "Local model"),
+VIDEOAGENTS_CHANNEL_LABELS = {"videoagents": ("VideoAgents", "VideoAgents"), "local": ("本地模型", "Local model"),
                            "cloud": ("云端模型", "Cloud model"), "openrouter": ("OpenRouter", "OpenRouter")}
 
 
-def agentics_error_text(reason: str, provider: str = "", detail: str = "") -> str:
-    """Agentics 引擎不能启动的原因 → 用户可见文案(界面语言中文出中文,其余出英文)。"""
+def videoagents_error_text(reason: str, provider: str = "", detail: str = "") -> str:
+    """VideoAgents 引擎不能启动的原因 → 用户可见文案(界面语言中文出中文,其余出英文)。"""
     zh = (ui_lang_code() or "zh") == "zh"
-    label = AGENTICS_CHANNEL_LABELS.get(provider, (provider, provider))[0 if zh else 1]
+    label = VIDEOAGENTS_CHANNEL_LABELS.get(provider, (provider, provider))[0 if zh else 1]
     if reason == "missing":
-        return ("未找到内置的 Agentics 引擎(pi):桌面版请重新安装 VideoAgents;源码版请在项目根目录运行 "
+        return ("未找到内置的 VideoAgents 引擎(pi):桌面版请重新安装 VideoAgents;源码版请在项目根目录运行 "
                 "make install-pi(需要 Node.js 22.19 或更新版本)" if zh else
-                "The built-in Agentics engine (pi) is missing: reinstall VideoAgents desktop; from source, "
+                "The built-in VideoAgents engine (pi) is missing: reinstall VideoAgents desktop; from source, "
                 "run make install-pi in the project root (requires Node.js 22.19 or newer).")
     if reason == "login":
-        return ("Agentics 引擎需要先登录 VideoAgents 账号:在桌面版右上角设置菜单「账号」中登录后即可开始使用;"
-                "也可在 🎨 生成模型 页「语言模型/Agentics」改用本地模型" if zh else
-                "The Agentics engine needs a signed-in VideoAgents account: sign in from Settings → Account "
+        return ("VideoAgents 引擎需要先登录 VideoAgents 账号:在桌面版右上角设置菜单「账号」中登录后即可开始使用;"
+                "也可在 🎨 生成模型 页「语言模型/VideoAgents」改用本地模型" if zh else
+                "The VideoAgents engine needs a signed-in VideoAgents account: sign in from Settings → Account "
                 "in the desktop app and you can start right away, or switch 🎨 Generation Models → "
-                "Language Model/Agentics to a local model.")
+                "Language Model/VideoAgents to a local model.")
     if reason == "url":
-        return (f"Agentics 引擎当前生效渠道为{label},但未配置 Base URL:请在 🎨 生成模型 页"
-                f"「语言模型/Agentics → {label}」填写" if zh else
-                f"The Agentics engine uses the {label} channel but no Base URL is set: fill it in under "
-                f"🎨 Generation Models → Language Model/Agentics → {label}.")
+        return (f"VideoAgents 引擎当前生效渠道为{label},但未配置 Base URL:请在 🎨 生成模型 页"
+                f"「语言模型/VideoAgents → {label}」填写" if zh else
+                f"The VideoAgents engine uses the {label} channel but no Base URL is set: fill it in under "
+                f"🎨 Generation Models → Language Model/VideoAgents → {label}.")
     if reason == "key":
-        return (f"Agentics 引擎当前生效渠道为{label},但未配置 API Key:请在 🎨 生成模型 页"
-                f"「语言模型/Agentics → {label}」填写" if zh else
-                f"The Agentics engine uses the {label} channel but no API key is set: fill it in under "
-                f"🎨 Generation Models → Language Model/Agentics → {label}.")
+        return (f"VideoAgents 引擎当前生效渠道为{label},但未配置 API Key:请在 🎨 生成模型 页"
+                f"「语言模型/VideoAgents → {label}」填写" if zh else
+                f"The VideoAgents engine uses the {label} channel but no API key is set: fill it in under "
+                f"🎨 Generation Models → Language Model/VideoAgents → {label}.")
     if reason == "model":
-        return ("Agentics 引擎未配置模型:请在 🎨 生成模型 页「语言模型/Agentics」为生效渠道选择模型" if zh else
-                "The Agentics engine has no model: choose one for the active channel under "
-                "🎨 Generation Models → Language Model/Agentics.")
+        return ("VideoAgents 引擎未配置模型:请在 🎨 生成模型 页「语言模型/VideoAgents」为生效渠道选择模型" if zh else
+                "The VideoAgents engine has no model: choose one for the active channel under "
+                "🎨 Generation Models → Language Model/VideoAgents.")
     return detail or reason
 
 
-def agentics_preflight(requested_model: str = "") -> dict:
-    """Agentics 引擎启动前检查:{da(生效渠道连接), model(实际模型 ID), reason, error}。
-    reason 为空即可启动;否则 missing(内置 pi 不在)/ login(Agentics 渠道未登录)/
+def videoagents_preflight(requested_model: str = "") -> dict:
+    """VideoAgents 引擎启动前检查:{da(生效渠道连接), model(实际模型 ID), reason, error}。
+    reason 为空即可启动;否则 missing(内置 pi 不在)/ login(VideoAgents 渠道未登录)/
     url(云端渠道没填 Base URL)/ key(OpenRouter、云端渠道缺 Key)/ model(没选模型)/
-    service(Agentics 服务地址不可用)。"""
+    service(VideoAgents 服务地址不可用)。"""
     reason, detail = "", ""
     try:
-        da = resolve_deepagents()
+        da = resolve_videoagents()
     except ServiceError as exc:
-        da = {"provider": "agentics", "base_url": "", "api_key": "", "model": ""}
+        da = {"provider": "videoagents", "base_url": "", "api_key": "", "model": ""}
         reason = "login" if exc.status_code == 401 else "service"
         detail = exc.detail
     requested = str(requested_model or "").strip()
     # 兼容旧 UI 落盘/传入的渠道占位值(顶栏第一层存的是渠道名),绝不把它当模型发给端点
-    model = da["model"] if not requested or requested in AGENTICS_CHANNEL_LABELS else requested
-    if agentics_pi_command() is None:
+    model = da["model"] if not requested or engine_compat.provider_id(requested) in VIDEOAGENTS_CHANNEL_LABELS else requested
+    if videoagents_pi_command() is None:
         reason = "missing"
     elif not reason:
-        if da["provider"] == "agentics" and not da["api_key"]:
+        if da["provider"] == "videoagents" and not da["api_key"]:
             reason = "login"
         elif da["provider"] == "cloud" and not da["base_url"]:
             reason = "url"
@@ -2637,7 +2638,7 @@ def agentics_preflight(requested_model: str = "") -> dict:
         elif not model:
             reason = "model"
     return {"da": da, "model": model, "reason": reason,
-            "error": agentics_error_text(reason, da["provider"], detail) if reason else ""}
+            "error": videoagents_error_text(reason, da["provider"], detail) if reason else ""}
 
 
 def _env_int(name: str, default: int) -> int:
@@ -2661,7 +2662,7 @@ _OPENROUTER_INPUTS: dict = {}   # "table" -> (ts, {模型 ID: input_modalities})
 
 def openrouter_input_modalities(model: str, da: dict | None = None) -> list | None:
     """OpenRouter 模型目录里该模型的输入模态(architecture.input_modalities)。先经渠道端点 da 的
-    <base_url>/models(Agentics 包装端点 / OpenRouter,与模型请求同一条网络路径),取不到再查公开的
+    <base_url>/models(VideoAgents 包装端点 / OpenRouter,与模型请求同一条网络路径),取不到再查公开的
     openrouter.ai 目录;10 分钟内复用,两处都失败时沿用上次成功的目录。ID 带 :batch 这类变体后缀而目录
     只有基础 ID 时按基础 ID 查;目录没拉到过或没有该模型返回 None。"""
     cached = _OPENROUTER_INPUTS.get("table")
@@ -2677,7 +2678,7 @@ def openrouter_input_modalities(model: str, da: dict | None = None) -> list | No
             try:
                 data = _http_get_json(url, headers, 8)
             except Exception as e:  # noqa: BLE001
-                print(f"[agentics] 模型目录 {url} 拉取失败:{str(e)[:200]}", file=sys.stderr)
+                print(f"[videoagents] 模型目录 {url} 拉取失败:{str(e)[:200]}", file=sys.stderr)
                 continue
             table = {m["id"]: list((m.get("architecture") or {}).get("input_modalities") or [])
                      for m in (data.get("data") if isinstance(data, dict) else None) or []
@@ -2695,22 +2696,22 @@ def openrouter_input_modalities(model: str, da: dict | None = None) -> list | No
     return found
 
 
-def agentics_vision(da: dict, model: str) -> bool:
-    """Agentics 引擎本次运行是否把模型声明为可看图(pi models.json 的 input 带 image;不带时 pi 读图只回
-    「Current model does not support images」、图片不发给模型)。Agentics / OpenRouter 渠道按 OpenRouter
-    目录的 input_modalities 判,目录取不到或查无此模型按纯文本;本地 / 云端渠道按「语言模型/Agentics」页
+def videoagents_vision(da: dict, model: str) -> bool:
+    """VideoAgents 引擎本次运行是否把模型声明为可看图(pi models.json 的 input 带 image;不带时 pi 读图只回
+    「Current model does not support images」、图片不发给模型)。VideoAgents / OpenRouter 渠道按 OpenRouter
+    目录的 input_modalities 判,目录取不到或查无此模型按纯文本;本地 / 云端渠道按「语言模型/VideoAgents」页
     该渠道的「图片输入」勾选(默认勾)。阻塞(可能联网),在线程里调。"""
-    if da.get("provider") in ("agentics", "openrouter"):
+    if da.get("provider") in ("videoagents", "openrouter"):
         return "image" in (openrouter_input_modalities(model, da) or [])
     return da.get("vision", True) is not False
 
 
-def agentics_pi_launch(model: str, da: dict, home: Path, *, thinking: bool,
+def videoagents_pi_launch(model: str, da: dict, home: Path, *, thinking: bool,
                        vision: bool = False) -> tuple[list[str], dict]:
-    """按语言模型生效渠道 da(resolve_deepagents 结果)把 pi 配置目录 home 写好,
-    返回 (启动参数,接在 agentics_pi_command() 之后;子进程追加的环境变量)。
+    """按语言模型生效渠道 da(resolve_videoagents 结果)把 pi 配置目录 home 写好,
+    返回 (启动参数,接在 videoagents_pi_command() 之后;子进程追加的环境变量)。
 
-    渠道 = pi 里的自定义 provider(OpenAI 兼容接口):agentics 是 OpenRouter 包装端点,按 pi 对
+    渠道 = pi 里的自定义 provider(OpenAI 兼容接口):videoagents 是 OpenRouter 包装端点,按 pi 对
     OpenRouter 的处理显式写 compat(provider 名不叫 openrouter,pi 认不出来);openrouter / 云端
     (DeepSeek 等)由 pi 按 provider 名或 baseUrl 自动识别。不能复用 pi 内置的 openrouter 目录:
     它把 anthropic/* 走 Anthropic Messages 接口,换成包装端点后路径不对(2026-10-22 实测)。
@@ -2722,11 +2723,12 @@ def agentics_pi_launch(model: str, da: dict, home: Path, *, thinking: bool,
     # deepseek-v4.1-flash 实测思考 1.6 万 token 仍未写完);65536 = 推荐文本模型里最小的输出上限
     # (Gemini 3.1 Pro / 3.5 Flash),只按实际生成计费。pi 另按 contextWindow 减去输入量收窄
     entry = {"id": model, "name": model,
-             "contextWindow": _env_int("AGENTICS_CONTEXT_WINDOW", 128_000),
-             "maxTokens": _env_int("AGENTICS_MAX_OUTPUT_TOKENS", 8_192 if local else 65_536),
+             "contextWindow": _env_int("VIDEOAGENTS_CONTEXT_WINDOW", _env_int("AGENTICS_CONTEXT_WINDOW", 128_000)),
+             "maxTokens": _env_int("VIDEOAGENTS_MAX_OUTPUT_TOKENS",
+                                   _env_int("AGENTICS_MAX_OUTPUT_TOKENS", 8_192 if local else 65_536)),
              "reasoning": bool(thinking and not local),
              "input": ["text", "image"] if vision else ["text"]}
-    if provider == "agentics":
+    if provider == "videoagents":
         compat = {"thinkingFormat": "openrouter", "sendSessionAffinityHeaders": True,
                   "sessionAffinityFormat": "openrouter",
                   "supportsDeveloperRole": model.startswith(("anthropic/", "openai/"))}
@@ -2736,18 +2738,18 @@ def agentics_pi_launch(model: str, da: dict, home: Path, *, thinking: bool,
     home.mkdir(parents=True, exist_ok=True)
     atomic_write_json(home / "models.json", {"providers": {provider: {
         "baseUrl": da["base_url"], "api": "openai-completions",
-        "apiKey": "$" + AGENTICS_PI_KEY_ENV, "models": [entry]}}})
+        "apiKey": "$" + VIDEOAGENTS_PI_KEY_ENV, "models": [entry]}}})
     settings = {"enableInstallTelemetry": False}
     if os.name == "nt" and not _windows_git_bash():
         settings["defaultTools"] = ["read", "powershell", "edit", "write"]
     atomic_write_json(home / "settings.json", settings)
-    AGENTICS_PI_SESSIONS.mkdir(parents=True, exist_ok=True)
+    VIDEOAGENTS_PI_SESSIONS.mkdir(parents=True, exist_ok=True)
     env = {"PI_CODING_AGENT_DIR": str(home),
-           "PI_CODING_AGENT_SESSION_DIR": str(AGENTICS_PI_SESSIONS),
+           "PI_CODING_AGENT_SESSION_DIR": str(VIDEOAGENTS_PI_SESSIONS),
            "PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0",
            # 桌面端 node 是 Electron 主程序;真 Node 忽略该变量。launch.mjs 进入后即删掉
            "ELECTRON_RUN_AS_NODE": "1",
-           AGENTICS_PI_KEY_ENV: da["api_key"] or "none"}
+           VIDEOAGENTS_PI_KEY_ENV: da["api_key"] or "none"}
     if local:
         # 本地端点强制直连:pi 认 HTTP(S)_PROXY,系统代理会把 localhost 请求也转走
         host = urllib.parse.urlsplit(da["base_url"]).hostname or ""
@@ -2769,12 +2771,12 @@ def _pi_rpc_args(cmd: list[str]) -> list[str]:
 
 
 def _moderation_provider(m: dict) -> str:
-    return m.get("provider") if m.get("provider") in ("agentics", "openrouter") else "agentics"
+    return m.get("provider") if m.get("provider") in ("videoagents", "openrouter") else "videoagents"
 
 
 def resolve_moderation(cfg: dict | None = None) -> dict:
-    """审核模型配置 -> 生效渠道的 {provider, url, api_key, model}(Jev 决策模型走 Decisions API:Agentics 为桌面端账号的
-    OpenRouter wrapper + /api/alpha/decisions,OpenRouter 为 openrouter.ai);Agentics 未登录 / OpenRouter 没填 Key
+    """审核模型配置 -> 生效渠道的 {provider, url, api_key, model}(Jev 决策模型走 Decisions API:VideoAgents 为桌面端账号的
+    OpenRouter wrapper + /api/alpha/decisions,OpenRouter 为 openrouter.ai);VideoAgents 未登录 / OpenRouter 没填 Key
     (也没有 OPENROUTER_API_KEY)/ 模型不在清单里时 ServiceError(400),文案随界面语言。"""
     m = (cfg or load_genconfig()).get("moderation") or {}
     provider = _moderation_provider(m)
@@ -2783,14 +2785,14 @@ def resolve_moderation(cfg: dict | None = None) -> dict:
     zh = (ui_lang_code() or "zh") == "zh"
     if model not in _refusal_judge.MODELS:
         raise ServiceError(400, f"审核模型不支持 {model}" if zh else f"Unsupported moderation model: {model}")
-    if provider == "agentics":
+    if provider == "videoagents":
         try:
-            conn = resolve_agentics_connection()
+            conn = resolve_videoagents_connection()
         except ServiceError:
-            raise ServiceError(400, "审核模型选的是 Agentics,但桌面端账号没有登录" if zh
-                               else "The moderation model uses Agentics, but no desktop account is signed in") from None
+            raise ServiceError(400, "审核模型选的是 VideoAgents,但桌面端账号没有登录" if zh
+                               else "The moderation model uses VideoAgents, but no desktop account is signed in") from None
         wrapper = conn["base_url"][:-len(OPENROUTER_WRAPPER_API_SUFFIX)]
-        return {"provider": "agentics", "url": wrapper + _refusal_judge.PATH,
+        return {"provider": "videoagents", "url": wrapper + _refusal_judge.PATH,
                 "api_key": conn["api_key"], "model": model}
     key = resolve_openrouter_connection(sub.get("api_key") or "")["api_key"]
     if not key:
@@ -2833,6 +2835,10 @@ def load_project_settings(project: str) -> dict:
         saved = {}
     cfg = _merge(base, {k: v for k, v in saved.items()
                         if k in PROJECT_SETTINGS_KEYS})
+    skills = cfg.get("project_skills")
+    if isinstance(skills, dict) and isinstance(skills.get("overrides"), dict):
+        overrides = skills["overrides"]
+        cfg["project_skills"] = {**skills, "overrides": {canon_skill_id(k): v for k, v in overrides.items()}}
     cfg["numbering"] = id_scheme.normalize(saved.get("numbering"))
     cfg["project"] = project_types.resolve(saved.get("project"), PROJECTS_DIR / safe_slug(project))
     return cfg
@@ -3008,7 +3014,7 @@ def _validate_review(r: dict):
 AGENTMODELS_PATH = RUNTIME_DIR / "agentmodels.json"
 
 # 「模型策略」(genconfig.agentmodel_mode,由顶栏「语言模型」下拉驱动:选「智能分配」
-# → smart_<引擎>,选具体模型→ global;deepagents 无智能分配,始终 global):
+# → smart_<引擎>,选具体模型→ global;videoagents 无智能分配,始终 global):
 # 每次切换引擎/语言模型都会同时清空 agentmodels.json 里全部 Agent 级单独配置,
 # 避免「跟随全局」与「智能分配」/旧手动配置并存冲突。
 #   global       全部 Agent 跟随顶栏全局设置
@@ -3076,7 +3082,7 @@ AM_MODE_MODELS = {
 }
 
 AM_ENGINES = ("", "claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
-              "deepagents")      # "" = 跟随全局
+              "videoagents")      # "" = 跟随全局
 # Agent 级配置只含执行引擎/语言模型;图像/视频渠道曾可按 Agent 覆盖,因易被遗忘导致实际生成
 # 渠道与「🎨 生成模型」页显示不符,已整体移除(存量 agentmodels.json 里的旧字段读入时剔除)
 AM_FIELDS = ("engine", "model")
@@ -3113,7 +3119,10 @@ def default_agent_model(agent_id: str, mode: str | None = None, cfg: dict | None
 
 def load_agentmodels() -> dict:
     try:
-        return json.loads(AGENTMODELS_PATH.read_text())
+        overrides = json.loads(AGENTMODELS_PATH.read_text())
+        for selection in overrides.values():
+            engine_compat.migrate_selection(selection)
+        return overrides
     except Exception:
         return {}
 
@@ -3134,11 +3143,11 @@ def global_model_pref() -> dict:
     p = STATE.get("global_model") or {}
     eng = str(p.get("engine") or "").lower()
     model = str(p.get("model") or "").strip()
-    # DeepAgents 顶栏的 model 选择器实际存的是渠道(agentics/local/cloud/openrouter)。旧 UI 会把
+    # VideoAgents 顶栏的 model 选择器实际存的是渠道(videoagents/local/cloud/openrouter)。旧 UI 会把
     # 渠道名写入 global_model，导致它覆盖 genconfig 中的真实模型 ID。
-    if eng == "deepagents" and (not model or model in ("agentics", "local", "cloud", "openrouter")):
+    if eng == "videoagents" and (not model or engine_compat.provider_id(model) in VIDEOAGENTS_CHANNEL_LABELS):
         try:
-            model = resolve_deepagents()["model"]
+            model = resolve_videoagents()["model"]
         except ServiceError:
             model = ""
     return {"engine": eng if eng in ENGINES else "",
@@ -3157,7 +3166,7 @@ def agent_effective_model(agent_id: str) -> dict:
     return {"engine": gp["engine"] or "claude", "model": gp["model"]}
 
 
-# 各引擎对应的智能分配策略(deepagents 无智能分配,不在表内→global)
+# 各引擎对应的智能分配策略(videoagents 无智能分配,不在表内→global)
 SMART_MODE_BY_ENGINE = {"claude": "smart_claude", "codex": "smart_codex",
                         "kimi": "smart_kimi", "pi": "smart_pi",
                         "opencode": "smart_deepseek", "grok": "smart_grok",
@@ -3179,7 +3188,7 @@ def migrate_agent_memory_default():
 def migrate_agentmodel_smart_default():
     """顶栏「语言模型」默认智能分配的一次性迁移(启动时调用):
     旧版(≤v1.0.21,「模型策略」还是设置菜单子菜单)升级上来的存量安装,
-    按当前全局引擎自动切到对应智能分配(deepagents→跟随全局),并清空全部
+    按当前全局引擎自动切到对应智能分配(videoagents→跟随全局),并清空全部
     Agent 级单独配置,让各 Agent 立即按新策略生效;此后策略只随顶栏切换变化。"""
     if STATE.get("am_smart_migrated"):
         return
@@ -3230,7 +3239,7 @@ _OPENROUTER_TTL = 600
 
 # ---------------- 引擎会话用量探测(watchdog 阈值门控 + 资源消耗面板,参考 CodexBar) ----------------
 # 显示规则:设置里手动开启的引擎始终显示;未手动开启的随顶栏当前引擎自动显示
-# (USAGE_AUTO_BY_ENGINE:pi 计入 codex,deepagents 无)。
+# (USAGE_AUTO_BY_ENGINE:pi 计入 codex,videoagents 无)。
 # codex:本地 ~/.codex/sessions/**/*.jsonl 会记录 rate_limits(primary=5h 窗口,secondary=周窗口)。
 # claude:本地无用量文件,走 OAuth 探针 GET /api/oauth/usage 取 five_hour/seven_day.utilization;
 #   token 读取顺序 env CLAUDE_CODE_OAUTH_TOKEN → macOS Keychain → ~/.claude/.credentials.json,
@@ -3391,7 +3400,7 @@ def _claude_version() -> str:
 
 
 # 顶栏当前引擎自动开启的用量检查(手动开关之外的自动显示):pi→codex,因 pi 通常
-# 配 ChatGPT(openai-codex)订阅渠道,消耗的正是 Codex 配额;deepagents 无用量口径。
+# 配 ChatGPT(openai-codex)订阅渠道,消耗的正是 Codex 配额;videoagents 无用量口径。
 USAGE_AUTO_BY_ENGINE = {"claude": "claude", "codex": "codex", "kimi": "kimi",
                         "opencode": "opencode", "pi": "codex"}
 
@@ -3525,7 +3534,7 @@ def with_host_python_path(env: dict[str, str]) -> dict[str, str]:
 
 # Agent 删除守卫(2026-10-23,起因见 delete_guard.py 文首:pi 把 @videoagents 手误写成 @videoAgents 后
 # 「清理重复目录」,rm -rf 掉整个桌面端数据目录)。派单时三处生效:受保护目录经环境变量交给引擎进程;
-# PATH 最前放 rm 垫片(所有引擎,登录 / 交互 shell 可能把 PATH 排回去,只算尽力而为);pi / Agentics
+# PATH 最前放 rm 垫片(所有引擎,登录 / 交互 shell 可能把 PATH 排回去,只算尽力而为);pi / VideoAgents
 # 另以 -e 加载 pi_delete_guard.mjs,工具调用前拦截字面删除、把路径纠正成真实大小写(pi 的 bash 工具是
 # 非登录 /bin/bash -c,PATH 垫片对它稳定生效)
 DELETE_GUARD_SCRIPT = Path(__file__).with_name("delete_guard.py")
@@ -3607,7 +3616,7 @@ def delete_guard_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def delete_guard_pi_args() -> list[str]:
-    """pi / Agentics 命令行加载删除守卫扩展(文件不在则不加)。"""
+    """pi / VideoAgents 命令行加载删除守卫扩展(文件不在则不加)。"""
     return ["-e", str(DELETE_GUARD_PI_EXTENSION)] if DELETE_GUARD_PI_EXTENSION.is_file() else []
 
 
@@ -4906,15 +4915,15 @@ def build_role_prompt(agent_id: str, project: str,
 - 调用入口不变:统一 CLI `python3 modules/genmedia.py video ...`,先 `--dry-run` 核对生效 provider/mode/参数组合;严禁绕过 genmedia 手工拼 RunningHub API 请求,严禁自行切换渠道/工作流
 - 成功输出的远端 taskId 必须记入产物 meta 与 result.json;--seed 与(无占位符模板下的)--resolution/--aspect 进不了云端模板,实际输出以 ffprobe 实测为准如实写回执,不得因与请求档位不符自行拒交或改档
 - 失败按 skill 排错口径保留 promptTips/failedReason 原文上报;云端按任务计费,严禁同参盲重投"""
-    if VIDEO_AGENT_ID + "/agentics-media-generation" in active_skills:
+    if VIDEO_AGENT_ID + "/videoagents-media-generation" in active_skills:
         p += f"""
 
-## AgenticsLLM 视频生成 Skill(当前渠道已生效)
-当前项目通过登录桌面端账号调用 Agentics 媒体生成 profile。执行视频生成工单前,**先阅读技能文件并遵守其调用与错误处理边界**:
-- Skill 文件:{AGENTICS_VIDEO_SKILL}(直接 Read 全文)
+## VideoAgents 视频生成 Skill(当前渠道已生效)
+当前项目通过登录桌面端账号调用 VideoAgents 媒体生成 profile。执行视频生成工单前,**先阅读技能文件并遵守其调用与错误处理边界**:
+- Skill 文件:{VIDEOAGENTS_VIDEO_SKILL}(直接 Read 全文)
 - 统一调用 `python3 modules/genmedia.py video ...`;profile 固定字段、取值与附件数量约束、上传、幂等重试、轮询和取消由模块处理
-- 禁止手工拼 Agentics REST 请求、猜工作流 node/token/index、为了 `repeat_last` 补槽位而重复附件或在测试中修改核心模块
-- Agentics 视频命令允许至少 2 小时运行并按心跳等待;TLS/网络/503 不得判定生成失败。若外层进程在 task ID 创建后中断,用 `python3 modules/genmedia.py reclaim --task-id <UUID> --output <原路径>` 恢复同一任务,严禁重新提交
+- 禁止手工拼 VideoAgents REST 请求、猜工作流 node/token/index、为了 `repeat_last` 补槽位而重复附件或在测试中修改核心模块
+- VideoAgents 视频命令允许至少 2 小时运行并按心跳等待;TLS/网络/503 不得判定生成失败。若外层进程在 task ID 创建后中断,用 `python3 modules/genmedia.py reclaim --task-id <UUID> --output <原路径>` 恢复同一任务,严禁重新提交
 - 422 只按结构化 field/reason 上报或修正明确的工单输入;401/402/403 停止;只有服务端明确 failed/cancelled 才按生成失败处理"""
     if PROMPT_AGENT_ID in roles:
         p += group_overrides_prompt(project)
@@ -5626,8 +5635,8 @@ async def execute_run(run: dict, message: str, model: str | None):
         # 会话膨胀保险丝:历史超过记忆额度时新开会话,避免 resume 每轮重发全史
         if session_id:
             resume_limit = agent_memory_kb() * 1024
-            if engine == "deepagents":
-                resume_limit = min(resume_limit, AGENTICS_RESUME_LIMIT)
+            if engine == "videoagents":
+                resume_limit = min(resume_limit, VIDEOAGENTS_RESUME_LIMIT)
             try:
                 size = used + input_size if single else chat_path(agent_id, run["project"]).stat().st_size
                 if size > resume_limit:
@@ -5636,9 +5645,9 @@ async def execute_run(run: dict, message: str, model: str | None):
             except OSError:
                 pass
 
-        pi_home = None   # Agentics 引擎本次运行的 pi 配置目录(运行结束即删)
-        if engine == "deepagents":
-            pre = agentics_preflight(model)
+        pi_home = None   # VideoAgents 引擎本次运行的 pi 配置目录(运行结束即删)
+        if engine == "videoagents":
+            pre = videoagents_preflight(model)
             if pre["reason"]:
                 run["status"] = "error"
                 run["error"] = pre["error"][:500]
@@ -5648,12 +5657,12 @@ async def execute_run(run: dict, message: str, model: str | None):
                              "run_id": run["id"], "status": "error"})
                 publish_run(run)
                 return
-            pi_home = AGENTICS_PI_HOME / "runs" / run["id"]
-            vision = await asyncio.to_thread(agentics_vision, pre["da"], pre["model"])
-            pi_args, pi_env = agentics_pi_launch(pre["model"], pre["da"], pi_home,
+            pi_home = VIDEOAGENTS_PI_HOME / "runs" / run["id"]
+            vision = await asyncio.to_thread(videoagents_vision, pre["da"], pre["model"])
+            pi_args, pi_env = videoagents_pi_launch(pre["model"], pre["da"], pi_home,
                                                  thinking=bool(thinking_effort), vision=vision)
-            da_cmd = (agentics_pi_command() + pi_args
-                      + engine_effort_args("deepagents", thinking_effort,
+            da_cmd = (videoagents_pi_command() + pi_args
+                      + engine_effort_args("videoagents", thinking_effort,
                                            local_endpoint=pre["da"]["provider"] == "local"))
 
         oc_v2, oc_model = False, model   # opencode 2.x 口径与 -m 取值,起进程前按实际版本定
@@ -5666,7 +5675,7 @@ async def execute_run(run: dict, message: str, model: str | None):
 
         def make_cmd(sid: str | None) -> list[str]:
             """按会话 id 生成引擎命令;会话失效回退时以 sid=None 重建全新会话命令。"""
-            if engine == "deepagents":
+            if engine == "videoagents":
                 # 内置 pi:与 pi 引擎同样的 RPC 模式,系统提示走文件。无状态 Agent 每单全新会话、
                 # 不 resume,--no-session 免得扇出工位每单留一个会话文件
                 base = (_pi_rpc_args(da_cmd) + delete_guard_pi_args()
@@ -5821,14 +5830,14 @@ async def execute_run(run: dict, message: str, model: str | None):
             if oc_v2:
                 oc_model = await asyncio.to_thread(opencode_cli.model_ref, cli_executable,
                                                    model, thinking_effort, env, ROOT)
-        if engine == "deepagents":   # Agentics(内置 pi):配置目录 / 渠道 Key / 当 Node 跑等
+        if engine == "videoagents":   # VideoAgents(内置 pi):配置目录 / 渠道 Key / 当 Node 跑等
             env.update(pi_env)
         await commit_gate_begin(run)   # 起引擎前给项目拍快照(误删兜底)+ 提交闸建文件索引
 
         # Full SOULs plus selected skills can exceed the single argv limit even
         # on POSIX. Codex uses stdin, Claude/Pi accept a file, others read a file.
         large = len((role + message).encode("utf-8")) > (20000 if os.name == "nt" else 96000)
-        use_file = (engine in ("pi", "deepagents") or (engine == "claude" and os.name == "nt")
+        use_file = (engine in ("pi", "videoagents") or (engine == "claude" and os.name == "nt")
                     or (large and engine != "codex"))
         system_prompt_file = RUNS_DIR / f"{run['id']}.system-prompt.txt" if use_file else None
         claude_prompt_file = system_prompt_file if engine == "claude" else None
@@ -5838,7 +5847,7 @@ async def execute_run(run: dict, message: str, model: str | None):
         try:
             if system_prompt_file:
                 system_prompt_file.write_text(role, encoding="utf-8")
-                if engine not in ("pi", "deepagents", "claude"):
+                if engine not in ("pi", "videoagents", "claude"):
                     role = skill_contract = (f"你是项目唯一主创。执行前分段完整读取本轮系统规范 {system_prompt_file}，"
                                              "不要沿用历史任务的规则，不得启动其他 Agent。")
             deadline = time.time() + run_timeout
@@ -5852,8 +5861,8 @@ async def execute_run(run: dict, message: str, model: str | None):
                 run["session_reset"] = True
                 STATE["sessions"].pop(session_key, None)
                 save_state(STATE)
-            # 运行中插话(api_steer):claude / pi / Agentics 经 stdin,opencode 2.x 经会话 inbox
-            steer_stdin = engine in ("claude", "pi", "deepagents")
+            # 运行中插话(api_steer):claude / pi / VideoAgents 经 stdin,opencode 2.x 经会话 inbox
+            steer_stdin = engine in ("claude", "pi", "videoagents")
             run["_steerable"] = steer_stdin or oc_v2
             while True:
                 # 排队期间 / 进程起来之前 / 上个进程(会话失效重试)没送达的插话:并进本次提示词
@@ -5877,7 +5886,7 @@ async def execute_run(run: dict, message: str, model: str | None):
                     proc._sigint_first = True   # 停止时先 SIGINT 正式中断会话,见 _kill_proc_tree
                 RUN_PROCS[run["id"]] = proc
                 steer_ch = (run_steer.ClaudeSteer(proc) if engine == "claude"
-                            else run_steer.PiSteer(proc) if engine in ("pi", "deepagents")
+                            else run_steer.PiSteer(proc) if engine in ("pi", "videoagents")
                             else run_steer.OpencodeSteer(cli_executable, env, ROOT) if oc_v2
                             else None)
                 if steer_ch:
@@ -5940,7 +5949,7 @@ async def execute_run(run: dict, message: str, model: str | None):
                         handle_codex_event(run, obj)
                     elif engine == "kimi":
                         handle_kimi_event(run, obj)
-                    elif engine in ("pi", "deepagents"):   # deepagents = Agentics(内置 pi)
+                    elif engine in ("pi", "videoagents"):   # videoagents = VideoAgents(内置 pi)
                         handle_pi_event(run, obj)
                     elif engine == "opencode":
                         handle_opencode_event(run, obj)
@@ -5987,7 +5996,7 @@ async def execute_run(run: dict, message: str, model: str | None):
                     # 之前记的请求错误(如 pi 自动重试已恢复的 Connection error.)不是收尾原因,以截断为准
                     run["error"] = pi_truncation_error(engine, truncated)
                 failed = ((proc.returncode != 0 and not run.get("result"))
-                          or (engine in ("pi", "deepagents", "antigravity") and bool(run.get("error")))
+                          or (engine in ("pi", "videoagents", "antigravity") and bool(run.get("error")))
                           or bool(run.get("_session_lost")))
                 if run.get("stopped"):
                     # 用户在运行面板手动停止(或服务关闭):不走会话失效重试,不让引擎的
@@ -6037,7 +6046,7 @@ async def execute_run(run: dict, message: str, model: str | None):
                 run["error"] = (cli_not_found_error(engine)
                                 + f"（系统返回：{error.strerror or error}）")[:500]
             else:
-                run["error"] = agentics_error_text("missing")[:500]
+                run["error"] = videoagents_error_text("missing")[:500]
             if proc:
                 proc.kill()
         except OSError as error:
@@ -6387,9 +6396,9 @@ def pi_truncation_error(engine: str, usage: dict) -> str:
     """末条回复被单次输出上限截断(stopReason=length)时的运行错误文案(界面语言中文出中文,其余出英文)。"""
     zh = (ui_lang_code() or "zh") == "zh"
     out, reasoning = int(usage.get("output") or 0), int(usage.get("reasoning") or 0)
-    if engine == "deepagents":
-        hint = ("可用环境变量 AGENTICS_MAX_OUTPUT_TOKENS 调高上限,或让成员分批写入" if zh else
-                "raise the cap with AGENTICS_MAX_OUTPUT_TOKENS, or have the agent write in smaller pieces")
+    if engine == "videoagents":
+        hint = ("可用环境变量 VIDEOAGENTS_MAX_OUTPUT_TOKENS 调高上限,或让成员分批写入" if zh else
+                "raise the cap with VIDEOAGENTS_MAX_OUTPUT_TOKENS, or have the agent write in smaller pieces")
     else:
         hint = ("上限取自 pi 自身的模型配置(maxTokens),或让成员分批写入" if zh else
                 "the cap comes from pi's own model settings (maxTokens); or have the agent write in smaller pieces")
@@ -7032,8 +7041,8 @@ def video_model_label(model: str, provider: str = "") -> str:
     """模型的短标签:目录里有则取括号前的名字(如 Seedance 2.5),否则原 id;comfyui 的 model 槽是运行方式,给运行方式名。"""
     if provider == "comfyui" and model in COMFY_MODE_LABELS:
         return COMFY_MODE_LABELS[model]
-    if provider == "agentics":
-        return next((r["label"] for r in _AGENTICS_VIDEO_LAST if r["id"] == model), model)
+    if provider == "videoagents":
+        return next((r["label"] for r in _VIDEOAGENTS_VIDEO_LAST if r["id"] == model), model)
     if provider == "rhapi":   # 名字取当前站点目录缓存(国内站是中文名),缓存里没有给端点 id
         from modules import rh_models
         site = ((load_genconfig().get("video") or {}).get("rhapi") or {}).get("site")
@@ -7119,7 +7128,7 @@ def _grpsettings_path(project: str, ep: str, grp: str) -> Path:
 
 
 def _grpsettings_get(project: str, ep: str, grp: str) -> dict:
-    d = _read_json_safe(_grpsettings_path(project, ep, grp))
+    d = engine_compat.migrate_selection(_read_json_safe(_grpsettings_path(project, ep, grp)))
     return d if isinstance(d, dict) else {}
 
 
@@ -7147,7 +7156,7 @@ def _epsettings_path(project: str, ep: str) -> Path:
 
 
 def _epsettings_get(project: str, ep: str) -> dict:
-    d = _read_json_safe(_epsettings_path(project, ep))
+    d = engine_compat.migrate_selection(_read_json_safe(_epsettings_path(project, ep)))
     return d if isinstance(d, dict) else {}
 
 
@@ -7158,7 +7167,7 @@ def _epsettings_all(project: str) -> list[tuple[str, dict]]:
         for f in sorted(root.glob("ep*/episode.json")):
             d = _read_json_safe(f)
             if isinstance(d, dict):
-                out.append((f.parent.name, d))
+                out.append((f.parent.name, engine_compat.migrate_selection(d)))
     return out
 
 
@@ -7170,7 +7179,7 @@ def _grpsettings_all(project: str) -> list[tuple[str, str, dict]]:
         for f in sorted(root.glob("ep*/grp*.json")):
             d = _read_json_safe(f)
             if isinstance(d, dict):
-                out.append((f.parent.name, f.stem, d))
+                out.append((f.parent.name, f.stem, engine_compat.migrate_selection(d)))
     return out
 
 
@@ -7192,7 +7201,7 @@ def video_provider_configured(cfg: dict, provider: str) -> bool:
     pc = v.get(provider) or {}
     if provider == "comfyui":
         return any(m["configured"] for m in comfy_mode_options(pc))
-    if provider == "agentics":
+    if provider == "videoagents":
         return bool(os.environ.get("VIDEOAGENTS_USER_JWT"))    # 桌面端已登录即可,无 Key
     if provider == "minimax":
         return bool(pc.get("api_key_io") or pc.get("api_key_cn") or pc.get("api_key")
@@ -7205,34 +7214,34 @@ def video_provider_configured(cfg: dict, provider: str) -> bool:
     return bool(pc.get("api_key") or os.environ.get(VIDEO_PROVIDER_ENV_KEYS.get(provider, ""), ""))
 
 
-# Agentics 视频 profile 目录(2026-09-18):分镜预览顶部渠道下拉可选 Agentics 并按集切 profile。
-# 清单来自登录账号的服务端目录(genmedia._agentics_profiles 自带 60s 缓存);未登录不请求,
+# VideoAgents 视频 profile 目录(2026-09-18):分镜预览顶部渠道下拉可选 VideoAgents 并按集切 profile。
+# 清单来自登录账号的服务端目录(genmedia._videoagents_profiles 自带 60s 缓存);未登录不请求,
 # 拉取失败 60s 内不重试(负缓存),此时只列「生成模型」页已保存的 profile。
-_AGENTICS_VIDEO_FAIL_AT = 0.0
-_AGENTICS_VIDEO_LAST: list[dict] = []
+_VIDEOAGENTS_VIDEO_FAIL_AT = 0.0
+_VIDEOAGENTS_VIDEO_LAST: list[dict] = []
 
 
-def agentics_video_profiles() -> list[dict]:
-    """登录账号可用的 Agentics 视频 profile:[{id, label}](label = profile 名);未登录/拉取失败返上次结果或 []。"""
-    global _AGENTICS_VIDEO_FAIL_AT, _AGENTICS_VIDEO_LAST
+def videoagents_video_profiles() -> list[dict]:
+    """登录账号可用的 VideoAgents 视频 profile:[{id, label}](label = profile 名);未登录/拉取失败返上次结果或 []。"""
+    global _VIDEOAGENTS_VIDEO_FAIL_AT, _VIDEOAGENTS_VIDEO_LAST
     if not os.environ.get("VIDEOAGENTS_USER_JWT"):
         return []
-    if time.time() - _AGENTICS_VIDEO_FAIL_AT < 60:
-        return _AGENTICS_VIDEO_LAST
+    if time.time() - _VIDEOAGENTS_VIDEO_FAIL_AT < 60:
+        return _VIDEOAGENTS_VIDEO_LAST
     try:
-        from modules.genmedia import _agentics_profiles
-        _AGENTICS_VIDEO_LAST = [{"id": str(p["profile_code"]), "label": str(p.get("name") or p["profile_code"])}
-                                for p in _agentics_profiles("video")]
+        from modules.genmedia import _videoagents_profiles
+        _VIDEOAGENTS_VIDEO_LAST = [{"id": str(p["profile_code"]), "label": str(p.get("name") or p["profile_code"])}
+                                for p in _videoagents_profiles("video")]
     except Exception as e:  # noqa: BLE001
-        _AGENTICS_VIDEO_FAIL_AT = time.time()
-        print(f"[core] Agentics video profile list unavailable: {str(e)[:200]}", file=sys.stderr, flush=True)
-    return _AGENTICS_VIDEO_LAST
+        _VIDEOAGENTS_VIDEO_FAIL_AT = time.time()
+        print(f"[core] VideoAgents video profile list unavailable: {str(e)[:200]}", file=sys.stderr, flush=True)
+    return _VIDEOAGENTS_VIDEO_LAST
 
 
-def agentics_video_rows(cfg: dict) -> list[dict]:
-    """集级/组级可选的 Agentics 视频 profile 行:服务端目录 + 「生成模型」页已保存的 profile(不在目录也列出)。"""
-    rows = list(agentics_video_profiles())
-    saved = str(((cfg.get("video") or {}).get("agentics") or {}).get("profile_code") or "")
+def videoagents_video_rows(cfg: dict) -> list[dict]:
+    """集级/组级可选的 VideoAgents 视频 profile 行:服务端目录 + 「生成模型」页已保存的 profile(不在目录也列出)。"""
+    rows = list(videoagents_video_profiles())
+    saved = str(((cfg.get("video") or {}).get("videoagents") or {}).get("profile_code") or "")
     if saved and saved not in {r["id"] for r in rows}:
         rows.insert(0, {"id": saved, "label": saved})
     return rows
@@ -7259,15 +7268,15 @@ def rhapi_video_rows(cfg: dict) -> list[dict]:
 def video_provider_options(cfg: dict) -> list[dict]:
     """集级可切换的视频渠道清单(目录内有模型 id 的渠道):[{id, configured, default_model, models[{id,label}]}];
     default_model = 该渠道在「生成模型」页保存的模型(custom_model 优先),没有则目录首项。
-    Agentics(2026-09-18)列在首位:models = 登录账号的视频 profile,configured = 桌面端已登录。
+    VideoAgents(2026-09-18)列在首位:models = 登录账号的视频 profile,configured = 桌面端已登录。
     RH(rhapi,2026-11-07)列在 ComfyUI 前:models = 当前站点目录缓存(rhapi_video_rows),configured = 有当前站点 Key。
     hidden(2026-12-03)= 不是「火山引擎」当前接口区域的那个方舟渠道(见 ark_region):页面下拉不列,已选中的照常显示;
     仍留在清单里,存量的集级 / 组级 / 画板选择照常校验与生效。"""
     v = cfg.get("video") or {}
     out = []
-    arows = agentics_video_rows(cfg)
-    out.append({"id": "agentics", "configured": bool(os.environ.get("VIDEOAGENTS_USER_JWT")),
-                "default_model": str((v.get("agentics") or {}).get("profile_code") or "") or (arows[0]["id"] if arows else ""),
+    arows = videoagents_video_rows(cfg)
+    out.append({"id": "videoagents", "configured": bool(os.environ.get("VIDEOAGENTS_USER_JWT")),
+                "default_model": str((v.get("videoagents") or {}).get("profile_code") or "") or (arows[0]["id"] if arows else ""),
                 "models": arows})
     for pid, rows in VIDEO_MODEL_CATALOG.items():
         if pid == "comfyui":
@@ -7296,8 +7305,8 @@ def episode_provider_models(cfg: dict, provider: str) -> dict[str, bool]:
     渠道不支持按集切换返回空 dict。"""
     if provider == "comfyui":
         return {m["id"]: m["configured"] for m in comfy_mode_options((cfg.get("video") or {}).get("comfyui"))}
-    if provider == "agentics":
-        return {r["id"]: True for r in agentics_video_rows(cfg)}
+    if provider == "videoagents":
+        return {r["id"]: True for r in videoagents_video_rows(cfg)}
     if provider == "rhapi":
         return {r["id"]: True for r in rhapi_video_rows(cfg)}
     return {m: True for m, _ in VIDEO_MODEL_CATALOG.get(provider, [])}
@@ -7350,7 +7359,7 @@ def group_video_candidates(project: str, cfg: dict | None = None, ep: str = "") 
     if provider == "comfyui":
         rows = comfy_mode_options((cfg.get("video") or {}).get("comfyui"))
     else:
-        rows = (agentics_video_rows(cfg) if provider == "agentics"
+        rows = (videoagents_video_rows(cfg) if provider == "videoagents"
                 else rhapi_video_rows(cfg) if provider == "rhapi"
                 else [{"id": m, "label": lbl} for m, lbl in VIDEO_MODEL_CATALOG.get(provider, [])])
         if provider == gprovider and gmodel and gmodel not in {r["id"] for r in rows}:
@@ -7634,14 +7643,14 @@ def group_overrides_prompt(project: str, for_video_agent: bool = False) -> str:
 
 
 def _check_video_provider_switch(cfg: dict, provider: str, model: str, scope: str) -> str:
-    """集级/组级切换视频渠道的校验(同口径):渠道须有二级目录、已配 Key(Agentics = 已登录),
+    """集级/组级切换视频渠道的校验(同口径):渠道须有二级目录、已配 Key(VideoAgents = 已登录),
     模型属该渠道目录(comfyui:运行方式须已配置);model 空 = 该渠道在「生成模型」页保存的默认模型。返回最终 model。"""
     allowed = episode_provider_models(cfg, provider)
     if not allowed:
-        raise ServiceError(400, f"Agentics 视频 profile 目录不可用(桌面端未登录或目录拉取失败),暂不能按{scope}切换"
-                           if provider == "agentics" else f"视频渠道 {provider} 无模型目录,不支持按{scope}切换")
+        raise ServiceError(400, f"VideoAgents 视频 profile 目录不可用(桌面端未登录或目录拉取失败),暂不能按{scope}切换"
+                           if provider == "videoagents" else f"视频渠道 {provider} 无模型目录,不支持按{scope}切换")
     if not video_provider_configured(cfg, provider):
-        raise ServiceError(400, "视频渠道 agentics 须登录桌面端账号(控制台「生成模型」页登录)" if provider == "agentics"
+        raise ServiceError(400, "视频渠道 videoagents 须登录桌面端账号(控制台「生成模型」页登录)" if provider == "videoagents"
                            else f"视频渠道 {provider} 未配置 API Key,请先在控制台「生成模型」页配置")
     if not model:
         model = next(p["default_model"] for p in video_provider_options(cfg) if p["id"] == provider)
@@ -9712,16 +9721,16 @@ def _canvas_video_models() -> dict:
 
 def _canvas_orbit_options(channels: list[dict]) -> list[dict]:
     """「动图」页 360° 环绕只认的两个视频模型(image_canvas.ORBIT_CHANNELS)及能不能用:[{provider, model, label, available, why}]。
-    Agentics 要桌面端已登录,且账号的视频 profile 目录里有它(目录拉不到 / 为空时不拦,出视频时再报);
+    VideoAgents 要桌面端已登录,且账号的视频 profile 目录里有它(目录拉不到 / 为空时不拦,出视频时再报);
     本地 ComfyUI 要配了服务地址、模板文件在。why = 不能用的原因代号(login / profile / comfy / workflow),页面按代号出文案。"""
     from modules import image_canvas as ic
     by = {c["id"]: c for c in channels}
-    ag = by.get("agentics") or {}
+    ag = by.get("videoagents") or {}
     ids = [m["id"] for m in ag.get("models") or []]
     local = next((m for m in (by.get("comfyui") or {}).get("models") or [] if m["id"] == "local"), {})
     out = []
     for provider, model in ic.ORBIT_CHANNELS:
-        if provider == "agentics":
+        if provider == "videoagents":
             why = "login" if not ag.get("configured") else "profile" if ids and model not in ids else ""
             label = model
         else:
@@ -9733,8 +9742,8 @@ def _canvas_orbit_options(channels: list[dict]) -> list[dict]:
 
 
 _CANVAS_ORBIT_WHY = {
-    "login": ("没有登录 Agentics 账号(桌面端登录后才能用)", "Not signed in to Agentics (sign in from the desktop app first)"),
-    "profile": ("Agentics 账号的视频模型里没有 {model}", "The Agentics account has no video model {model}"),
+    "login": ("没有登录 VideoAgents 账号(桌面端登录后才能用)", "Not signed in to VideoAgents (sign in from the desktop app first)"),
+    "profile": ("VideoAgents 账号的视频模型里没有 {model}", "The VideoAgents account has no video model {model}"),
     "comfy": ("本地 ComfyUI 没有配置服务地址(「🎨 生成模型」页 ComfyUI 渠道)",
               "Local ComfyUI has no server address (ComfyUI on the 🎨 Generation Models page)"),
     "workflow": ("缺少工作流模板 {wf}", "The workflow template {wf} is missing"),
@@ -9751,8 +9760,8 @@ def _canvas_orbit_channel(body: dict) -> tuple[str, str]:
                 if (o["provider"], o["model"]) == (provider, model)), None)
     if not opt:
         wf = Path(ic.ORBIT_COMFY_WORKFLOW).name
-        raise ServiceError(400, f"360° 环绕只能用 Agentics 的 {ic.ORBIT_AGENTICS_PROFILE},或本地 ComfyUI 的 {wf}" if zh
-                           else f"360° orbit only runs on Agentics {ic.ORBIT_AGENTICS_PROFILE} or local ComfyUI {wf}")
+        raise ServiceError(400, f"360° 环绕只能用 VideoAgents 的 {ic.ORBIT_VIDEOAGENTS_PROFILE},或本地 ComfyUI 的 {wf}" if zh
+                           else f"360° orbit only runs on VideoAgents {ic.ORBIT_VIDEOAGENTS_PROFILE} or local ComfyUI {wf}")
     if not opt["available"]:
         msg = _CANVAS_ORBIT_WHY[opt["why"]][0 if zh else 1].format(model=model, wf=ic.ORBIT_COMFY_WORKFLOW)
         raise ServiceError(400, msg)
@@ -9806,7 +9815,7 @@ def _canvas_channel(body: dict) -> tuple[str, str]:
         return "", ""
     if provider not in IMAGE_PROVIDERS:
         raise ServiceError(400, f"provider must be one of {IMAGE_PROVIDERS}")
-    if provider in ("agentics", "rhapi"):
+    if provider in ("videoagents", "rhapi"):
         model = ""                       # 文生图 / 图生图两个模型在「生成模型」页定,出图时按有无参考图自动选
     if provider == "comfyui":
         model = model or comfy_global_mode((load_genconfig().get("image") or {}).get("comfyui"))
@@ -11658,7 +11667,7 @@ async def api_script_notes_submit(project: str, ep: str, body: dict | None = Non
 BOARD_SKETCH_JOBS: dict[str, dict] = {}      # "<project>/<ep>/<scene>" -> {status, keys, done, failed, error, started_at};整集九宫格批量的 scene 段为 "*"
 BOARD_GRID_BATCH = 4                         # 整集批量:每 4 镜出一张 2×2 宫格图再切分(code/storyboard_sketch.py --grid --keys;2026-09-12 由 9/3×3 降下来)
 BOARD_SKETCH_PER = (BOARD_GRID_BATCH, 1)     # 整集批量「一次几张」(2026-11-01,标题行「出草图」右侧切换):4 = 2×2 宫格(默认),1 = 逐镜单张
-IMAGE_PROVIDERS = ("agentics", "openrouter", "volcengine", "byteplus", "fal", "minimax", "rhapi", "comfyui")
+IMAGE_PROVIDERS = ("videoagents", "openrouter", "volcengine", "byteplus", "fal", "minimax", "rhapi", "comfyui")
 _BOARD_REDRAW_RE = re.compile(r"\[草图\s+(ep[\w\-]*)/([\w\-]+)\]")
 
 
@@ -11669,11 +11678,11 @@ def _image_channels() -> list[dict]:
     rows = []
     for pid in IMAGE_PROVIDERS:
         pc = img.get(pid) if isinstance(img.get(pid), dict) else {}
-        if pid == "agentics":
+        if pid == "videoagents":
             configured = bool(os.environ.get("VIDEOAGENTS_USER_JWT"))
             # 文生图/图生图两个 profile 由「生成模型」页定,预览页二级只有「跟随全局」;model 槽仅作展示
             t2i, i2i = str(pc.get("t2i") or ""), str(pc.get("i2i") or "")
-            rows.append({"id": pid, "configured": configured, "model": agentics_image_model_label(pc),
+            rows.append({"id": pid, "configured": configured, "model": videoagents_image_model_label(pc),
                          "active": pid == img.get("provider"), "t2i": t2i, "i2i": i2i})
             continue
         elif pid == "comfyui":
@@ -11688,9 +11697,9 @@ def _image_channels() -> list[dict]:
             configured = bool(pc.get("api_key_io") or pc.get("api_key_cn") or pc.get("api_key"))
             model = str(pc.get("custom_model") or pc.get("model") or "")
         elif pid == "rhapi":
-            # 同 Agentics:文生图/图生图两个模型由「生成模型」页定,出图时按有无参考图自动选
+            # 同 VideoAgents:文生图/图生图两个模型由「生成模型」页定,出图时按有无参考图自动选
             configured = rhapi_configured(load_genconfig(), "image")
-            model = agentics_image_model_label(pc)
+            model = videoagents_image_model_label(pc)
         elif pid == "fal":
             vf = ((load_genconfig().get("video") or {}).get("fal") or {})
             configured = bool(pc.get("api_key") or vf.get("api_key"))
@@ -11753,8 +11762,8 @@ async def api_image_model_set(kind: str, body: dict):
     model = str(body.get("model") or "").strip()
     if provider and provider not in IMAGE_PROVIDERS:
         raise ServiceError(400, f"provider must be one of {IMAGE_PROVIDERS}")
-    if provider == "agentics":
-        # Agentics 图像无二级模型:文生图/图生图 profile 按「生成模型」页设置,出图时按有无参考图自动选
+    if provider == "videoagents":
+        # VideoAgents 图像无二级模型:文生图/图生图 profile 按「生成模型」页设置,出图时按有无参考图自动选
         model = ""
     if provider == "comfyui":
         # ComfyUI 的二级选项是运行方式;空 = 沿用「生成模型」页保存的运行方式
@@ -11782,8 +11791,8 @@ async def api_sketch_model_set(body: dict):
     return await api_image_model_set("sketch", body)
 
 
-def agentics_image_model_label(pc: dict | None) -> str:
-    """Agentics 图像渠道的展示用模型名:文生图/图生图两个 profile 合写(无单一模型 id)。"""
+def videoagents_image_model_label(pc: dict | None) -> str:
+    """VideoAgents 图像渠道的展示用模型名:文生图/图生图两个 profile 合写(无单一模型 id)。"""
     pc = pc if isinstance(pc, dict) else {}
     t2i, i2i = str(pc.get("t2i") or ""), str(pc.get("i2i") or "")
     return f"{t2i or '—'} / {i2i or '—'}" if (t2i or i2i) else ""
@@ -11792,8 +11801,8 @@ def agentics_image_model_label(pc: dict | None) -> str:
 def active_image_model() -> str:
     img = (load_genconfig().get("image") or {})
     pc = img.get(img.get("provider") or "") or {}
-    if img.get("provider") in ("agentics", "rhapi"):
-        return agentics_image_model_label(pc)
+    if img.get("provider") in ("videoagents", "rhapi"):
+        return videoagents_image_model_label(pc)
     return str(pc.get("custom_model") or pc.get("model") or pc.get("profile_code") or "") if isinstance(pc, dict) else ""
 
 
@@ -13068,7 +13077,7 @@ def _llm_usage_index() -> dict:
 def _project_llm_tokens(project: str):
     """项目级语言模型 token 消耗:runs/<run_id>.jsonl 的 usage 索引 × chats/<project>/
     派单记录的 run_id 归集(含未提集数的全局任务,run_id 去重)。
-    口径 = 输入(含缓存写/读)+ 输出 的总和,含全部引擎(claude/codex/kimi/pi/opencode/grok/antigravity/deepagents)。
+    口径 = 输入(含缓存写/读)+ 输出 的总和,含全部引擎(claude/codex/kimi/pi/opencode/grok/antigravity/videoagents)。
     无任何记录返回 None(会话日志按 TTL 清理后查不到属正常,前端显示 —)。"""
     cdir = CHATS_DIR / safe_slug(project)
     if not cdir.is_dir():
@@ -16096,10 +16105,11 @@ async def api_genconfig_set(body: dict):
     # 2026-09-10 起生成模型保存不再知会总制片(用户拍板:渠道/模型切换由 genmedia 提交时按最新配置生效,
     # 通知只会让总制片凭空派活);项目设置/创作定调的变更通知不受影响
     body.pop("project", None)
+    engine_compat.migrate_generation(body)
     old = load_genconfig()
     cfg = _merge(load_genconfig(), body)
     for kind in ("image", "video", "music", "tts", "sfx", "digital_human", "upscale", "world", "model3d",
-                 "deepagents", "moderation"):
+                 "videoagents", "moderation"):
         allowed = set(DEFAULT_GENCONFIG[kind]) - {"provider"}
         if cfg.get(kind, {}).get("provider") not in allowed:
             raise ServiceError(400, f"{kind}.provider must be one of {sorted(allowed)}")
@@ -16121,7 +16131,7 @@ async def api_genconfig_set(body: dict):
     if isinstance(h3d, dict):
         h3d["texture"] = h3d.get("texture") is True
     for prov in ("local", "cloud"):      # 「图片输入」勾选:只存布尔,缺省 / 非 false 一律算勾上
-        pc = (cfg.get("deepagents") or {}).get(prov)
+        pc = (cfg.get("videoagents") or {}).get(prov)
         if isinstance(pc, dict):
             pc["vision"] = pc.get("vision") is not False
     for prov, pc in (cfg.get("moderation") or {}).items():
@@ -16166,13 +16176,13 @@ async def api_genconfig_set(body: dict):
                                 f"or one of {sorted(RH_BASES)}")
     if up_comfy.get("rh_instance_type") not in {"standard", "plus", "ultra"}:
         raise ServiceError(400, "upscale.comfyui.rh_instance_type must be standard, plus or ultra")
-    # 选中 Agentics 渠道须已登录桌面端账号;只校验本次新切到 agentics 的类别。图像/视频/音乐/语音/
-    # 数字人/deepagents 默认渠道都是 agentics,若按合并后整份配置校验,浏览器版(无桌面登录)
+    # 选中 VideoAgents 渠道须已登录桌面端账号;只校验本次新切到 videoagents 的类别。图像/视频/音乐/语音/
+    # 数字人/videoagents 默认渠道都是 videoagents,若按合并后整份配置校验,浏览器版(无桌面登录)
     # 保存任何无关设置(界面语言、模型分配策略…)都会 401
-    if any((cfg.get(kind) or {}).get("provider") == "agentics"
-           and (old.get(kind) or {}).get("provider") != "agentics"
-           for kind in ("image", "video", "music", "tts", "digital_human", "upscale", "deepagents")):
-        resolve_agentics_connection()
+    if any((cfg.get(kind) or {}).get("provider") == "videoagents"
+           and (old.get(kind) or {}).get("provider") != "videoagents"
+           for kind in ("image", "video", "music", "tts", "digital_human", "upscale", "videoagents")):
+        resolve_videoagents_connection()
     dh_comfy = (cfg.get("digital_human") or {}).get("comfyui") or {}
     if dh_comfy.get("mode") not in ("local", "cloud", *RH_BASES):
         raise ServiceError(400, "digital_human.comfyui.mode must be local, cloud, "
@@ -16675,22 +16685,22 @@ async def api_stock_search(body: dict):
 
 
 async def api_stock_translate(body: dict):
-    """检索词译成英文关键词(Openverse 用中文搜效果差):走 Agentics 引擎当前渠道的文本模型,每点一次调一次。"""
+    """检索词译成英文关键词(Openverse 用中文搜效果差):走 VideoAgents 引擎当前渠道的文本模型,每点一次调一次。"""
     _stock_lang()
     zh = (ui_lang_code() or "zh") == "zh"
     try:
-        conn = resolve_deepagents()
+        conn = resolve_videoagents()
     except ServiceError as e:
-        raise ServiceError(400, (f"Agentics 引擎的文本模型不可用:{e.detail}" if zh
-                                 else f"The Agentics text model is unavailable: {e.detail}")) from e
+        raise ServiceError(400, (f"VideoAgents 引擎的文本模型不可用:{e.detail}" if zh
+                                 else f"The VideoAgents text model is unavailable: {e.detail}")) from e
     try:
         text = await asyncio.to_thread(_stock.translate_query, str((body or {}).get("text") or ""), conn)
     except _stock.StockError as e:
         err = _stock_error(e)
         if err.status_code == 502:     # 连不上 / 模型报错:说清用的是哪个渠道、去哪换
-            ch = AGENTICS_CHANNEL_LABELS.get(conn.get("provider") or "", ("", ""))[0 if zh else 1]
-            err = ServiceError(502, err.detail + (f"(用的是 Agentics 引擎当前渠道「{ch}」,可在控制台顶栏或「🎨 生成模型」页换渠道)"
-                                                  if zh else f" (using the Agentics engine's current channel \"{ch}\"; "
+            ch = VIDEOAGENTS_CHANNEL_LABELS.get(conn.get("provider") or "", ("", ""))[0 if zh else 1]
+            err = ServiceError(502, err.detail + (f"(用的是 VideoAgents 引擎当前渠道「{ch}」,可在控制台顶栏或「🎨 生成模型」页换渠道)"
+                                                  if zh else f" (using the VideoAgents engine's current channel \"{ch}\"; "
                                                   "switch it in the top bar or on the Generation Models page)"))
         raise err from e
     return {"text": text, "provider": conn.get("provider"), "model": conn.get("model")}
@@ -17287,46 +17297,46 @@ OPENROUTER_TTS_MODELS = [
 
 # 与 modules/genmedia.py 同步;digital_human(2026-09-18)=数字人 profile(infiniteTalk-1char 等);
 # upscale(2026-09-25)=超分 profile(media_type=Scale,如 scale-seedvr2;数值按服务端枚举顺序取 6,未实测)
-AGENTICS_MEDIA_TYPES = {"video": 1, "image": 2, "music": 3, "tts": 4, "digital_human": 5,
+VIDEOAGENTS_MEDIA_TYPES = {"video": 1, "image": 2, "music": 3, "tts": 4, "digital_human": 5,
                         "upscale": 6}
 
 
-def _agentics_response_data(payload: dict) -> dict:
-    """Unwrap the Agentics API's ``{code,msg,data}`` response envelope."""
+def _videoagents_response_data(payload: dict) -> dict:
+    """Unwrap the VideoAgents API's ``{code,msg,data}`` response envelope."""
     if not isinstance(payload, dict):
-        raise ServiceError(502, "Agentics service returned an invalid response")
+        raise ServiceError(502, "VideoAgents service returned an invalid response")
     if "code" not in payload:
         return payload
     if payload.get("code") != 0 or not isinstance(payload.get("data"), dict):
-        raise ServiceError(502, str(payload.get("msg") or "Agentics service request failed")[:300])
+        raise ServiceError(502, str(payload.get("msg") or "VideoAgents service request failed")[:300])
     return payload["data"]
 
 
-async def api_agentics_models(modality: str = "image", refresh: bool = False):
-    """List signed-in Agentics media profiles or AgenticsLLM text models."""
+async def api_videoagents_models(modality: str = "image", refresh: bool = False):
+    """List signed-in VideoAgents media profiles or VideoAgents text models."""
     del refresh  # Service-side ordering and freshness are authoritative.
-    if modality not in (*AGENTICS_MEDIA_TYPES, "media", "text"):
+    if modality not in (*VIDEOAGENTS_MEDIA_TYPES, "media", "text"):
         raise ServiceError(400, "modality must be one of image / video / music / tts / digital_human / upscale / media / text")
-    connection = resolve_agentics_connection()
+    connection = resolve_videoagents_connection()
     headers = {"Authorization": f"Bearer {connection['api_key']}"}
     try:
         if modality == "text":
             payload = await asyncio.to_thread(
                 _http_get_json, connection["api_origin"] + "/v1/agent_models", headers, 15)
-            values = _agentics_response_data(payload).get("models") or []
+            values = _videoagents_response_data(payload).get("models") or []
             models = [{"id": m, "name": m} for m in values if isinstance(m, str) and m]
             return {"models": models, "profiles": [], "cached": False}
         query = ("" if modality == "media" else
-                 "?" + urllib.parse.urlencode({"media_type": AGENTICS_MEDIA_TYPES[modality]}))
+                 "?" + urllib.parse.urlencode({"media_type": VIDEOAGENTS_MEDIA_TYPES[modality]}))
         payload = await asyncio.to_thread(
             _http_get_json,
             connection["api_origin"] + "/v1/media_generation/profiles" + query,
             headers, 15)
-        profiles = _agentics_response_data(payload).get("profiles") or []
+        profiles = _videoagents_response_data(payload).get("profiles") or []
         profiles = [p for p in profiles if isinstance(p, dict) and p.get("profile_code")]
         if modality == "media":
-            type_to_modality = {value: key for key, value in AGENTICS_MEDIA_TYPES.items()}
-            media = {kind: {"models": [], "profiles": []} for kind in AGENTICS_MEDIA_TYPES}
+            type_to_modality = {value: key for key, value in VIDEOAGENTS_MEDIA_TYPES.items()}
+            media = {kind: {"models": [], "profiles": []} for kind in VIDEOAGENTS_MEDIA_TYPES}
             for profile in profiles:
                 kind = type_to_modality.get(profile.get("media_type"))
                 if not kind:
@@ -17348,9 +17358,9 @@ async def api_agentics_models(modality: str = "image", refresh: bool = False):
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
         raise ServiceError(e.code if e.code in (401, 403) else 502,
-                           f"Agentics service HTTP {e.code}: {detail}") from e
+                           f"VideoAgents service HTTP {e.code}: {detail}") from e
     except Exception as e:  # noqa: BLE001
-        raise ServiceError(502, f"Failed to fetch Agentics model list: {str(e)[:300]}") from e
+        raise ServiceError(502, f"Failed to fetch VideoAgents model list: {str(e)[:300]}") from e
 
 
 async def api_openrouter_models(modality: str = "image", refresh: bool = False):
@@ -18191,19 +18201,19 @@ async def api_test_openrouter(body: dict):
         return {"ok": False, "error": str(e)[:200]}
 
 
-async def api_deepagents_models(provider: str = ""):
-    """列出 deepagents 渠道端点上的可用模型(OpenAI 兼容 /models):默认为生效渠道;
+async def api_videoagents_endpoint_models(provider: str = ""):
+    """列出 videoagents 渠道端点上的可用模型(OpenAI 兼容 /models):默认为生效渠道;
     provider=local|cloud 时按该渠道已保存的端点/Key 查询(控制台顶栏渠道/模型两层下拉切渠道预览用)。"""
     cfg = load_genconfig()
     provider = (provider or "").strip()
     if provider:
-        if provider not in ("agentics", "local", "cloud", "openrouter"):
-            raise ServiceError(400, "provider must be one of agentics, local, cloud, openrouter")
-        cfg["deepagents"] = {**(cfg.get("deepagents") or {}), "provider": provider}
-    da = resolve_deepagents(cfg)
+        if provider not in ("videoagents", "local", "cloud", "openrouter"):
+            raise ServiceError(400, "provider must be one of videoagents, local, cloud, openrouter")
+        cfg["videoagents"] = {**(cfg.get("videoagents") or {}), "provider": provider}
+    da = resolve_videoagents(cfg)
     base = (da.get("base_url") or "").rstrip("/")
     if not base:
-        raise ServiceError(400, "deepagents base_url is not configured")
+        raise ServiceError(400, "videoagents base_url is not configured")
     headers = {}
     if da.get("api_key"):
         headers["Authorization"] = f"Bearer {da['api_key']}"
@@ -18215,7 +18225,7 @@ async def api_deepagents_models(provider: str = ""):
     return {"models": models, "base_url": base}
 
 
-async def api_test_deepagents(body: dict):
+async def api_test_videoagents(body: dict):
     """测试 OpenAI 兼容端点连通性,返回模型列表。"""
     base = (body.get("base_url") or "").strip().rstrip("/")
     if not re.match(r"^https?://", base):
@@ -18232,11 +18242,11 @@ async def api_test_deepagents(body: dict):
 
 
 async def api_test_moderation(body: dict):
-    """「🎨 生成模型 → 审核模型」测试:按表单里的渠道(Agentics 桌面端账号 / OpenRouter Key)与模型,
+    """「🎨 生成模型 → 审核模型」测试:按表单里的渠道(VideoAgents 桌面端账号 / OpenRouter Key)与模型,
     对一段自然措辞的拒绝样例真实判一次(计费)。返回 {ok, kind, refusal, confidence, probabilities, snapshot, cost, ms};样例应判 policy。"""
     provider = str(body.get("provider") or "openrouter").strip()
-    if provider not in ("agentics", "openrouter"):
-        raise ServiceError(400, "provider must be agentics or openrouter")
+    if provider not in ("videoagents", "openrouter"):
+        raise ServiceError(400, "provider must be videoagents or openrouter")
     cfg = {"moderation": {"provider": provider,
                           provider: {"api_key": str(body.get("api_key") or "").strip(),
                                      "model": str(body.get("model") or "").strip()}}}
@@ -18256,19 +18266,19 @@ COMFY_CLOUD_API = "https://cloud.comfy.org/api"
 
 
 async def api_test_digitalhuman(body: dict):
-    """测试数字人渠道凭证;Agentics 验登录态并列出数字人 profile;Kling 固定北京;
+    """测试数字人渠道凭证;VideoAgents 验登录态并列出数字人 profile;Kling 固定北京;
     ComfyUI 按运行方式测本地/Comfy Cloud/RunningHub。"""
     provider = (body.get("provider") or "").strip()
     key = (body.get("api_key") or "").strip()
-    if provider == "agentics":
+    if provider == "videoagents":
         try:
-            catalog = await api_agentics_models("digital_human")
+            catalog = await api_videoagents_models("digital_human")
         except ServiceError as e:
             return {"ok": False, "error": e.detail}
         models = catalog.get("models") or []
         wanted = str(body.get("profile_code") or "").strip()
         if wanted and not any(m.get("id") == wanted for m in models):
-            return {"ok": False, "error": f"Agentics 数字人 profile 不存在或已下线:{wanted}"}
+            return {"ok": False, "error": f"VideoAgents 数字人 profile 不存在或已下线:{wanted}"}
         return {"ok": True, "provider": provider, "models": models}
     if provider == "heygen":
         if not key:
@@ -18314,7 +18324,7 @@ async def api_test_digitalhuman(body: dict):
         return {**result, "provider": provider, "mode": mode, "infinitetalk_nodes": nodes,
                 "infinitetalk_ready": all(nodes.values()),
                 "workflow_exists": workflow.is_file()}
-    raise ServiceError(400, "provider must be agentics, heygen, klingai or comfyui")
+    raise ServiceError(400, "provider must be videoagents, heygen, klingai or comfyui")
 
 
 async def api_test_comfyui(body: dict, extra_nodes: tuple[str, ...] = ()):
@@ -18691,13 +18701,13 @@ def _comfy_video_family(comfy: dict) -> str:
 
 
 def _effective_video_names(cfg: dict) -> tuple[str, str, str]:
-    """生效视频渠道 → (provider, 模型 id, 名称)。Agentics 未选 profile 时与 genmedia 同口径取目录首项,
+    """生效视频渠道 → (provider, 模型 id, 名称)。VideoAgents 未选 profile 时与 genmedia 同口径取目录首项,
     名称取 profile 名(profile 代号未必含模型名);目录须已登录桌面端账号,拉不到时 id/名称为空。"""
     prov = active_video_provider(cfg)
     model = effective_video_model(cfg)
-    if prov != "agentics":
+    if prov != "videoagents":
         return prov, model, video_model_label(model, prov) if model else _video_model_label(cfg)
-    rows = agentics_video_profiles()
+    rows = videoagents_video_profiles()
     model = model or (rows[0]["id"] if rows else "")
     return prov, model, next((r["label"] for r in rows if r["id"] == model), model)
 
@@ -18725,13 +18735,13 @@ async def api_globalmodel_set(body: dict):
     """顶栏全局引擎/模型的服务端副本:前端每次切换顶栏选择时同步写入 STATE。
     localStorage 只有该浏览器可见,没有这份副本时服务端自发对话只能硬编码回退
     claude(global 模式下不跟随顶栏)。多浏览器场景后写者生效。"""
-    eng = str(body.get("engine") or "").lower()
+    eng = engine_compat.engine_id(str(body.get("engine") or "").lower())
     if eng and eng not in ENGINES:
         raise ServiceError(400, f"engine must be one of {ENGINES}")
     model = str(body.get("model") or "").strip()
-    if eng == "deepagents" and (not model or model in ("agentics", "local", "cloud", "openrouter")):
+    if eng == "videoagents" and (not model or engine_compat.provider_id(model) in VIDEOAGENTS_CHANNEL_LABELS):
         try:
-            model = resolve_deepagents()["model"]
+            model = resolve_videoagents()["model"]
         except ServiceError:
             model = ""
     STATE["global_model"] = {"engine": eng, "model": model}
@@ -18758,7 +18768,7 @@ async def api_uiprefs_get():
 async def api_uiprefs_set(body: dict):
     """浏览器顶栏偏好。桌面端使用随机端口时 localStorage 会换 origin,
     因此项目/引擎/模型需要另存一份到用户数据目录的 STATE。"""
-    eng = str(body.get("engine") or "").lower()
+    eng = engine_compat.engine_id(str(body.get("engine") or "").lower())
     if eng and eng not in ENGINES:
         raise ServiceError(400, f"engine must be one of {ENGINES}")
     project = safe_slug(body.get("project", ""))
@@ -18768,12 +18778,14 @@ async def api_uiprefs_set(body: dict):
         "model_custom": str(body.get("model_custom") or "").strip(),
         "project": project,
     }
+    if eng == "videoagents":
+        prefs["model"] = engine_compat.provider_id(prefs["model"])
     STATE["ui_prefs"] = prefs
     effective_model = str(body.get("effective_model") or "").strip()
-    if eng == "deepagents" and (not effective_model
-                                 or effective_model in ("agentics", "local", "cloud", "openrouter")):
+    if eng == "videoagents" and (not effective_model
+                                 or engine_compat.provider_id(effective_model) in VIDEOAGENTS_CHANNEL_LABELS):
         try:
-            effective_model = resolve_deepagents()["model"]
+            effective_model = resolve_videoagents()["model"]
         except ServiceError:
             effective_model = ""
     elif not effective_model:
@@ -18792,7 +18804,7 @@ async def api_agentmodels_set(body: dict):
         overrides.pop(agent, None)
     else:
         cfg = body.get("config") or {}
-        c = {"engine": str(cfg.get("engine") or "").lower(),
+        c = {"engine": engine_compat.engine_id(str(cfg.get("engine") or "").lower()),
              "model": str(cfg.get("model") or "").strip()}
         if c["engine"] not in AM_ENGINES:
             raise ServiceError(400, f"engine must be one of {AM_ENGINES} (empty = follow global)")
@@ -19231,14 +19243,15 @@ async def api_soul(agent: str):
 async def api_enginecheck(engine: str):
     """检测执行引擎 CLI 是否已安装、是否已登录(顶栏切换 claude/codex/kimi/pi/opencode/grok/
     antigravity 时前端调用;一键安装 / 登录后前端轮询)。logged_in:True/False/None(判断不了,不打扰)。
-    deepagents(界面名 Agentics)是随安装包打包的 pi,不用安装:available=内置 pi 在且找得到 Node;
-    logged_in 只对 Agentics 渠道有意义(其余渠道 None);reason/error 为启动前检查的结论与文案。"""
-    if engine == "deepagents":
-        pre = await asyncio.to_thread(agentics_preflight)
+    videoagents(界面名 VideoAgents)是随安装包打包的 pi,不用安装:available=内置 pi 在且找得到 Node;
+    logged_in 只对 VideoAgents 渠道有意义(其余渠道 None);reason/error 为启动前检查的结论与文案。"""
+    engine = engine_compat.engine_id(engine)
+    if engine == "videoagents":
+        pre = await asyncio.to_thread(videoagents_preflight)
         provider = pre["da"]["provider"]
         return {"engine": engine, "available": pre["reason"] != "missing", "bin": "",
-                "label": "Agentics", "provider": provider,
-                "logged_in": bool(pre["da"]["api_key"]) if provider == "agentics" else None,
+                "label": "VideoAgents", "provider": provider,
+                "logged_in": bool(pre["da"]["api_key"]) if provider == "videoagents" else None,
                 "reason": pre["reason"], "error": pre["error"]}
     if engine not in CLI_BINS:
         return {"engine": engine, "available": True, "bin": ""}
@@ -20773,7 +20786,7 @@ async def api_chat(body: dict):
     message = (body.get("message") or "").strip()
     project = require_project_slug(body.get("project"))
     model = body.get("model") or None
-    engine = (body.get("engine") or "").lower()
+    engine = engine_compat.engine_id((body.get("engine") or "").lower())
     if not engine:      # 调用方未指定引擎:回退顶栏全局的服务端副本,而非硬编码 claude
         gp = global_model_pref()
         engine = gp["engine"] or "claude"
@@ -20914,7 +20927,7 @@ async def api_steer(body: dict):
     """控制台 Ctrl+Enter「插话」:把消息追加进该 Agent 在本项目里正在执行的任务,而不是排队另起一单。
 
     目标与去向(条目记在 run["steers"],见 run_steer):
-    - 恰有一单在运行:进程还没起来 → 挂起,起进程时并进提示词;引擎支持(claude / pi / Agentics /
+    - 恰有一单在运行:进程还没起来 → 挂起,起进程时并进提示词;引擎支持(claude / pi / VideoAgents /
       opencode 2.x)→ 立即送进运行中的进程(mode=steer);引擎不支持 / 正在收尾 → 往下走。
     - 有排队中的单:并进最近一单的提示词(mode=merged)。
     - 都没有:照常新建一单(mode=new;是从上面退下来的则 mode=queued 并带 reason)。
@@ -22740,7 +22753,7 @@ async def api_nsfw_set(body: dict):
                                      else f"The moderation model is not ready: {ms['error']}. "
                                           "Set it up under 🛡 Moderation model on the 🎨 Generation Models page first"))
     if isinstance(body.get("text"), dict):
-        eng = str(body["text"].get("engine") or "").strip().lower()
+        eng = engine_compat.engine_id(str(body["text"].get("engine") or "").strip().lower())
         if eng and eng not in ENGINES:
             raise ServiceError(400, f"text.engine must be one of {ENGINES}")
         cfg["text"] = {"engine": eng, "model": str(body["text"].get("model") or "").strip() if eng else ""}
@@ -22750,7 +22763,7 @@ async def api_nsfw_set(body: dict):
         model = str(body["image"].get("model") or "").strip()
         if provider and provider not in IMAGE_PROVIDERS:
             raise ServiceError(400, f"image.provider must be one of {IMAGE_PROVIDERS}")
-        if provider in ("agentics", "rhapi"):   # 文生图/图生图由「生成模型」页定,按有无参考图自动选
+        if provider in ("videoagents", "rhapi"):   # 文生图/图生图由「生成模型」页定,按有无参考图自动选
             model = ""
         if provider == "comfyui":
             model = model or comfy_global_mode((load_genconfig().get("image") or {}).get("comfyui"))
@@ -23132,7 +23145,7 @@ def _footage_call(fn, *args, **kw):
 
 def footage_engine_spec(prepare: bool = False) -> dict:
     """AI 画面分析用的引擎规格:当前全局默认引擎/模型(未设置回落 claude)。
-    prepare=True(真要分析时)才为 Agentics 引擎写 pi 配置目录;列表 / 详情只取引擎与模型名。"""
+    prepare=True(真要分析时)才为 VideoAgents 引擎写 pi 配置目录;列表 / 详情只取引擎与模型名。"""
     pref = global_model_pref()
     engine = pref["engine"] or "claude"
     model = pref["model"]
@@ -23142,20 +23155,20 @@ def footage_engine_spec(prepare: bool = False) -> dict:
         mode = SMART_MODE_BY_ENGINE.get(engine, "")
         model = (smart_tier_models(mode).get("low") or {}).get("model", "")
     spec = {"engine": engine, "model": model, "permission_mode": PERMISSION_MODE,
-            "executable": resolve_cli_executable(engine) if engine != "deepagents" else None}
+            "executable": resolve_cli_executable(engine) if engine != "videoagents" else None}
     if prepare and engine == "opencode" and opencode_cli.is_v2(spec["executable"]):
         spec["standalone"] = True   # 2.x 私有子服务器,不拉起常驻后台服务(见 opencode_cli)
-    if engine == "deepagents":
-        # Agentics(内置 pi):单轮看图,配置目录固定一个(各次分析写入的内容相同),模型标为可看图
-        pre = agentics_preflight(model)
+    if engine == "videoagents":
+        # VideoAgents(内置 pi):单轮看图,配置目录固定一个(各次分析写入的内容相同),模型标为可看图
+        pre = videoagents_preflight(model)
         spec["model"] = pre["model"]
         if pre["reason"]:
-            spec["agentics"] = {"error": pre["error"]}
+            spec["videoagents"] = {"error": pre["error"]}
         elif prepare:
-            args, env = agentics_pi_launch(pre["model"], pre["da"], AGENTICS_PI_HOME / "footage",
+            args, env = videoagents_pi_launch(pre["model"], pre["da"], VIDEOAGENTS_PI_HOME / "footage",
                                            thinking=False, vision=True)
             # 看图只需 read(pi 的 read 工具可读图片);不给 bash / write / edit,单轮分析动不了任何文件
-            spec["agentics"] = {"cmd": agentics_pi_command() + args + ["--tools", "read"], "env": env}
+            spec["videoagents"] = {"cmd": videoagents_pi_command() + args + ["--tools", "read"], "env": env}
     return spec
 
 

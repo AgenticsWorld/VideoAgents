@@ -79,9 +79,9 @@ MENTION_RE = re.compile(r'@\s*(?:图|ref|img|image)\s*(\d+)', re.I)
 #               不出声音、不经 Agent、不走 🔞 路由(comfy/video-minimax-h3-fl2va-360orbit-api.md)
 # 时长 / 分辨率由用户在页面上选,各渠道就近取或报错
 MOTION_IMAGE_MODES = ('ref', 'frames', 'orbit')
-ORBIT_AGENTICS_PROFILE = 'minimax-h3-int8-360orbit'
+ORBIT_VIDEOAGENTS_PROFILE = 'minimax-h3-int8-360orbit'
 ORBIT_COMFY_WORKFLOW = 'comfy/video-minimax-h3-fl2va-360orbit-api.json'
-ORBIT_CHANNELS = (('agentics', ORBIT_AGENTICS_PROFILE), ('comfyui', 'local'))
+ORBIT_CHANNELS = (('videoagents', ORBIT_VIDEOAGENTS_PROFILE), ('comfyui', 'local'))
 ORBIT_DURATION = 3                # 3 秒 = 73 帧,LoRA 的训练长度
 ORBIT_RESOLUTION = '720p'         # 只是记录用的档位:两条工作流都按 768×768 出
 ORBIT_SQUARE_TOL = 0.01           # 宽高差在长边 1% 以内算正方形(FL2VA 首帧拉伸、尾帧居中裁切,差这么点首尾仍接得上)
@@ -962,7 +962,7 @@ def channel_facts(provider: str, model: str) -> dict:
         cfg = genmedia.get_config('image', provider, model)
     except Exception as e:  # noqa: BLE001
         raise CanvasError(f'图像渠道不可用:{e}', en=f'Image channel unavailable: {e}') from None
-    if cfg.get('provider') in ('agentics', 'rhapi'):
+    if cfg.get('provider') in ('videoagents', 'rhapi'):
         name = str(cfg.get('model') or cfg.get('i2i') or '')
     else:
         name = str(cfg.get('model') or '')
@@ -1300,8 +1300,8 @@ def create_motion_job(base: Path, doc: Path, payload: dict, *, run_ended=None) -
         if draft:
             raise CanvasError('360° 环绕的提示词是固定的,不用让语言模型写', en='The 360° orbit prompt is fixed; there is nothing for the language model to write')
         if (str(payload.get('provider') or ''), str(payload.get('model') or '')) not in ORBIT_CHANNELS:
-            raise CanvasError(f'360° 环绕只能用 Agentics 的 {ORBIT_AGENTICS_PROFILE},或本地 ComfyUI 的 {Path(ORBIT_COMFY_WORKFLOW).name}',
-                              en=f'360° orbit only runs on Agentics {ORBIT_AGENTICS_PROFILE} or local ComfyUI {Path(ORBIT_COMFY_WORKFLOW).name}')
+            raise CanvasError(f'360° 环绕只能用 VideoAgents 的 {ORBIT_VIDEOAGENTS_PROFILE},或本地 ComfyUI 的 {Path(ORBIT_COMFY_WORKFLOW).name}',
+                              en=f'360° orbit only runs on VideoAgents {ORBIT_VIDEOAGENTS_PROFILE} or local ComfyUI {Path(ORBIT_COMFY_WORKFLOW).name}')
     mode = 'direct' if orbit or (payload.get('mode') == 'direct' and not draft) else 'agent'
     if mode == 'direct' and not text and not orbit:
         raise CanvasError('直接发送要先写视频提示词(或取消勾选「直接发送」,交给 Agent 看图写)',
@@ -1410,17 +1410,17 @@ def motion_channel_problem(provider: str, model: str, image_mode: str) -> tuple[
 
 def orbit_inputs(provider: str, model: str, image: str) -> tuple[list[str], str, str]:
     """360° 环绕把同一张图交给视频模型的方式 → (refs, first, last)。ComfyUI 模板自己把 {{FIRST_FRAME}} 同时接首尾帧,只传首帧;
-    Agentics profile 按它声明的附件字段传:收首帧 / 尾帧的都给这张图,两个都不收才作参考图;一个都不收就报错(不偷偷出别的视频)。"""
-    if provider != 'agentics':
+    VideoAgents profile 按它声明的附件字段传:收首帧 / 尾帧的都给这张图,两个都不收才作参考图;一个都不收就报错(不偷偷出别的视频)。"""
+    if provider != 'videoagents':
         return [], image, ''
     from modules import genmedia
-    files = (genmedia._agentics_profile('video', model).get('token_schema') or {}).get('files') or {}
+    files = (genmedia._videoagents_profile('video', model).get('token_schema') or {}).get('files') or {}
     first = image if 'first_frame' in files else ''
     last = image if 'last_frame' in files else ''
     refs = [image] if not (first or last) and 'reference_images' in files else []
     if not (first or last or refs):
-        raise CanvasError(f'Agentics 视频模型 {model} 不收图片(没有首帧 / 尾帧 / 参考图字段),做不了 360° 环绕',
-                          en=f'Agentics video model {model} takes no image (no first-frame / last-frame / reference field), so it cannot do a 360° orbit')
+        raise CanvasError(f'VideoAgents 视频模型 {model} 不收图片(没有首帧 / 尾帧 / 参考图字段),做不了 360° 环绕',
+                          en=f'VideoAgents video model {model} takes no image (no first-frame / last-frame / reference field), so it cannot do a 360° orbit')
     return refs, first, last
 
 

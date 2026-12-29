@@ -106,9 +106,9 @@ SKETCH_STYLE_PROMPT_TEXT_ONLY = (
 # comfyui 的单图原图重绘(img2img)模板,「参考图」是初始画面,传人物 sheet 会把构图
 # 锁死成设定稿——仍不传、纯文生图;选了真正收参考图的图生图工作流(RunningHub 的 Qwen-Image-Edit / FLUX.2,
 # 或本地 / Comfy Cloud 的多 LoadImage 参考链模板 comfy/image-flux2-dev-fp8-i2i-api.json:多个 LoadImage
-# 作条件输入、空 latent)才传人物 sheet,张数以模板 LoadImage 个数封顶。agentics 同理:图生图 profile 收几张传几张,
+# 作条件输入、空 latent)才传人物 sheet,张数以模板 LoadImage 个数封顶。videoagents 同理:图生图 profile 收几张传几张,
 # 没配或取不到详情走文生图 profile。容量判定见 genmedia.image_ref_capacity。
-REF_CONDITIONAL_SKETCH_PROVIDERS = ("comfyui", "agentics")
+REF_CONDITIONAL_SKETCH_PROVIDERS = ("comfyui", "videoagents")
 # 手绘稿 AI 加工(2026-09-19,故事板页「✍️ 手绘」勾选「AI 加工」):手绘稿排在参考图**最后一张**作构图底
 # (人物 sheet 的 Picture N 编号不变),按草图风格重绘;只写正向句,各渠道通用。
 SKETCH_LAYOUT_SENTENCE = (
@@ -129,7 +129,7 @@ SKETCH_WHITEBOX_SENTENCE = (
     "shapes; its flat CG look is not the target."
 )
 HAND_DIR_REL = "assets/storyboard/{ep}/_hand"   # 手绘原稿存档(AI 加工的构图底;加工失败时回落为该镜草图)
-# 宫格批量退化为逐镜单张的渠道:只有 comfyui(本地模型跟不了严格 2×2 排版);agentics 文生图仍出宫格(不带参考图)
+# 宫格批量退化为逐镜单张的渠道:只有 comfyui(本地模型跟不了严格 2×2 排版);videoagents 文生图仍出宫格(不带参考图)
 SINGLE_ONLY_SKETCH_PROVIDERS = ("comfyui",)
 SKETCH_NEGATIVE = ("color, colorful, photo, photorealistic, 3d render, cgi, painting, ink wash, anime cel, "
                    "manga, anime eyes, chibi, finished illustration, highly detailed rendering, dense cross-hatching, "
@@ -160,7 +160,7 @@ GRID_STYLE_PROMPT = (
     "manga, anime or finished illustration. No text, no numbers, no captions, no speech bubbles, no watermark inside "
     "the panels. {refs}{blank}"
 )
-# 宫格风格句结尾按有无参考图二选一(2026-09-18):有参考图 → 附图是人物设定;无参考图(agentics 文生图)→ 人物按文字画
+# 宫格风格句结尾按有无参考图二选一(2026-09-18):有参考图 → 附图是人物设定;无参考图(videoagents 文生图)→ 人物按文字画
 GRID_REFS_SENTENCE = (
     "The attached images are the project's official character designs — take from them only what identifies each "
     "character (hairstyle, costume shape, build, signature props) and keep it consistent in every panel; do not copy "
@@ -1676,7 +1676,7 @@ def _space_hint(scene: dict, max_chars: int = 60) -> str:
 
 def sketch_ref_capacity(provider: str, cfg: dict | None = None) -> int | None:
     """该图像渠道出草图最多传几张人物参考图:None = 不另设限(各直连渠道,沿用 MAX_CAST_REFS / GRID_MAX_CAST_REFS),
-    0 = 纯文生图。只有 REF_CONDITIONAL_SKETCH_PROVIDERS(comfyui / agentics)看图生图配置,见 genmedia.image_ref_capacity;
+    0 = 纯文生图。只有 REF_CONDITIONAL_SKETCH_PROVIDERS(comfyui / videoagents)看图生图配置,见 genmedia.image_ref_capacity;
     cfg 传调用方已取的生效图像渠道配置(省一次读取),缺省现取。"""
     if str(provider or "").strip().lower() not in REF_CONDITIONAL_SKETCH_PROVIDERS:
         return None
@@ -1688,7 +1688,7 @@ def sketch_ref_capacity(provider: str, cfg: dict | None = None) -> int | None:
 
 
 def sketch_text_only(provider: str, cfg: dict | None = None) -> bool:
-    """该图像渠道出草图是否走纯文生图(不传人物参考图):comfyui / agentics 没配置可用的图生图时。"""
+    """该图像渠道出草图是否走纯文生图(不传人物参考图):comfyui / videoagents 没配置可用的图生图时。"""
     return sketch_ref_capacity(provider, cfg) == 0
 
 
@@ -1779,7 +1779,7 @@ def build_prompt(scene: dict, shot: dict, names: dict, note: str = "", with_refs
     with_refs=False(comfyui 纯文生图)时整句风格提示换成 SKETCH_STYLE_PROMPT_TEXT_ONLY(不列举姿态、无否定句、人物按文字画)。
     layout=True:最后一张参考图是构图底——whitebox_legend 不为 None 时是白模机位首帧(彩色假人逐个点名),否则是手绘稿。
     style="project" 时 project_style 为项目画风文字(resolve_style_text 取);为空按 film。"""
-    # plain_style(comfyui / agentics,2026-09-19)带参考图:正向风格句 + 逐张点名的参考图句,不用含否定句/姿态列举的 SKETCH_STYLE_PROMPT
+    # plain_style(comfyui / videoagents,2026-09-19)带参考图:正向风格句 + 逐张点名的参考图句,不用含否定句/姿态列举的 SKETCH_STYLE_PROMPT
     pack = style_pack(style, project_style)      # 画风包(2026-09-30 film / konte / ink / digital;2026-11-01 project)
     if not with_refs:
         parts = [pack["text_only"]]
@@ -1829,7 +1829,7 @@ def _shrink(src: Path, cache: Path) -> Path:
 
 
 def collect_refs(base: Path, ep: str, scene: dict, shot: dict, catalog: dict, limit: int | None = None) -> list[Path]:
-    """只带出场人物 sheet(默认 MAX_CAST_REFS,有 limit 时以渠道容量为准——comfyui / agentics 图生图能收的张数),缩小后返回绝对路径。
+    """只带出场人物 sheet(默认 MAX_CAST_REFS,有 limit 时以渠道容量为准——comfyui / videoagents 图生图能收的张数),缩小后返回绝对路径。
     不带场景图(俯视图会误导模型,场景靠文字)、不带风格参考图。"""
     cache = sketch_dir(base, ep) / "_refcache"
     out = []
@@ -1948,7 +1948,7 @@ def build_grid_prompt(panels: list[tuple[dict, dict]], names: dict, cols: int, r
     """宫格提示词:风格总句 +(白模构图底句)+ 各场地点短提示与轴线一次 + 逐格「Panel k (row r, col c)」逐镜描述(_shot_parts)。
     panels = [(scene, shot)],≤ cols*rows;格数不满时说明剩余格留白(切分时只取前 n 格)。
     总长超 max_chars 时按 _GRID_CLIPS 逐档收紧画面散文。
-    with_refs=False(agentics 文生图宫格)时风格句结尾换成 GRID_TEXT_ONLY_SENTENCE(人物按文字画)。
+    with_refs=False(videoagents 文生图宫格)时风格句结尾换成 GRID_TEXT_ONLY_SENTENCE(人物按文字画)。
     whitebox_legend 不为 None:最后一张参考图是与宫格同排布的白模机位首帧拼图。"""
     n = len(panels)
     cells = cols * rows
@@ -1995,7 +1995,7 @@ def build_grid_prompt(panels: list[tuple[dict, dict]], names: dict, cols: int, r
 def collect_grid_refs(base: Path, ep: str, panels: list[tuple[dict, dict]], catalog: dict,
                       limit: int | None = None) -> list[Path]:
     """宫格模式参考图:各格(≤4)出场人物并集,按出场格数降序取前 GRID_MAX_CAST_REFS 张 sheet(缩小后);
-    limit 再封顶(agentics 图生图 profile 能收的张数)。"""
+    limit 再封顶(videoagents 图生图 profile 能收的张数)。"""
     cap = GRID_MAX_CAST_REFS if limit is None else min(GRID_MAX_CAST_REFS, limit)
     if cap <= 0:
         return []

@@ -105,16 +105,16 @@ def test_api_reports_family_per_provider(cfg_file):
     assert r["family"] == "" and r["model"] == "google/veo-3.1"
 
 
-def test_api_agentics_uses_profile_name_and_catalog_default(cfg_file, monkeypatch):
+def test_api_videoagents_uses_profile_name_and_catalog_default(cfg_file, monkeypatch):
     rows = [{"id": "video-a", "label": "Seedance 2.0 Fast"}, {"id": "video-b", "label": "MiniMax H3"}]
-    monkeypatch.setattr(core, "agentics_video_profiles", lambda: rows)
-    r = _video(cfg_file, "agentics", profile_code="video-b")
+    monkeypatch.setattr(core, "videoagents_video_profiles", lambda: rows)
+    r = _video(cfg_file, "videoagents", profile_code="video-b")
     assert (r["model"], r["label"], r["family"]) == ("video-b", "MiniMax H3", "mmh3")
-    r = _video(cfg_file, "agentics", profile_code="")                    # 未选 = genmedia 取目录首项
+    r = _video(cfg_file, "videoagents", profile_code="")                    # 未选 = genmedia 取目录首项
     assert (r["model"], r["family"]) == ("video-a", "sd20")
-    monkeypatch.setattr(core, "agentics_video_profiles", lambda: [])     # 未登录拉不到目录
-    r = _video(cfg_file, "agentics", profile_code="")
-    assert (r["label"], r["family"]) == ("agentics", "")
+    monkeypatch.setattr(core, "videoagents_video_profiles", lambda: [])     # 未登录拉不到目录
+    r = _video(cfg_file, "videoagents", profile_code="")
+    assert (r["label"], r["family"]) == ("videoagents", "")
 
 
 def test_api_comfyui_matches_workflow_name_then_content(cfg_file, tmp_path, monkeypatch):

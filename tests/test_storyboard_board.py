@@ -251,11 +251,11 @@ def test_sketch_text_only_for_comfyui_drops_ref_sentence(monkeypatch):
     assert "standing, sitting" not in no_refs and "panel" not in no_refs.split("Shot size")[0]
 
 
-def test_sketch_text_only_for_agentics_keeps_grid_but_drops_refs(monkeypatch):
-    """2026-09-18 用户拍板:agentics 没配图生图时出草图走文生图(不传参考图);宫格照出,只有 comfyui 退化为单张。"""
+def test_sketch_text_only_for_videoagents_keeps_grid_but_drops_refs(monkeypatch):
+    """2026-09-18 用户拍板:videoagents 没配图生图时出草图走文生图(不传参考图);宫格照出,只有 comfyui 退化为单张。"""
     import modules.genmedia as gm
     monkeypatch.setattr(gm, "image_ref_capacity", lambda cfg: 0)
-    assert sbb.sketch_text_only("agentics", {}) and not sbb.sketch_single_only("agentics")
+    assert sbb.sketch_text_only("videoagents", {}) and not sbb.sketch_single_only("videoagents")
     assert sbb.sketch_text_only("comfyui", {}) and sbb.sketch_single_only("comfyui")
     assert not sbb.sketch_single_only("volcengine")
     scene = {"scene_no": "S01", "location": "居室", "time": "夜"}
@@ -269,11 +269,11 @@ def test_sketch_text_only_for_agentics_keeps_grid_but_drops_refs(monkeypatch):
 
 
 def test_sketch_refs_follow_i2i_capacity(monkeypatch, tmp_path):
-    """2026-09-19 用户拍板:comfyui / agentics 只有配置了收参考图的图生图才传人物 sheet,张数以其容量封顶;
+    """2026-09-19 用户拍板:comfyui / videoagents 只有配置了收参考图的图生图才传人物 sheet,张数以其容量封顶;
     带参考图时用正向风格句 + 逐张点名 + 单实例句。"""
     import modules.genmedia as gm
     monkeypatch.setattr(gm, "image_ref_capacity", lambda cfg: 2)
-    assert sbb.sketch_ref_capacity("comfyui", {}) == 2 and not sbb.sketch_text_only("agentics", {})
+    assert sbb.sketch_ref_capacity("comfyui", {}) == 2 and not sbb.sketch_text_only("videoagents", {})
     assert sbb.sketch_ref_capacity("volcengine") is None
     for i in (1, 2, 3):
         (tmp_path / f"c{i}.png").write_bytes(b"x")

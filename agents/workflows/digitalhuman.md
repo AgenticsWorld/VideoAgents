@@ -66,7 +66,7 @@ RunningHub 云端数字人工作流须先在网页工作区跑通。普通网页
 
 - **对应关系**：在「人物对应说明」里写清每个说话人用哪张照片、哪段声音，例如「主持人用 host.png 的照片和 host.mp3 的声音」；
   只有一个说话人且只有一段样本，或样本文件名与说话人同名时会自动对上。
-- **TTS 渠道**：按任意样本克隆只有三种渠道能做——「生成模型」页 TTS 选 Agentics（Voice Clone 模型须收参考音频，如
+- **TTS 渠道**：按任意样本克隆只有三种渠道能做——「生成模型」页 TTS 选 VideoAgents（Voice Clone 模型须收参考音频，如
   qwen3tts-clone）、ComfyUI（Voice Clone 工作流，如 IndexTTS2 / Qwen3-TTS Clone）或火山引擎的 Doubao-音频生成 1.0。
   其余渠道会在第一步直接报错，不会拿音色库里的近似音色冒充。
 - **流程**：`dh0-voice`（09-audio/voice-generation）只跑宿主 CLI：

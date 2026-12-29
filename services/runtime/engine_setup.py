@@ -5,7 +5,7 @@
 1. 一键安装:后台子进程跑各家**官方安装脚本**(固定命令,不经语言模型),日志实时回传。
    子进程开新会话(无控制终端,脚本里读 /dev/tty 的提问自动走非交互分支)、stdin 关闭,
    环境变量剔除本程序与各渠道的密钥(VIDEOAGENTS_*、*_API_KEY / *_TOKEN / *_SECRET …),
-   远程脚本拿不到 Agentics 登录令牌。失败可「在终端中安装」:弹出终端跑同一条命令,
+   远程脚本拿不到 VideoAgents 登录令牌。失败可「在终端中安装」:弹出终端跑同一条命令,
    用户能回答脚本的交互提问(如 pi 缺 Node.js 时询问是否代装)。
 2. 登录:弹出终端窗口跑各家 CLI **自己的**登录命令,用户在浏览器里完成授权;
    本程序不经手、不保存任何令牌。
@@ -115,7 +115,7 @@ DOWNLOAD_DIRS = {"claude": ".claude/downloads", "grok": ".grok/downloads",
 STATUS_TIMEOUT_S = 20
 LOG_LINES = 400
 
-# 安装子进程剔除的环境变量:本程序自身(含桌面端 Agentics 登录令牌)与各类密钥
+# 安装子进程剔除的环境变量:本程序自身(含桌面端 VideoAgents 登录令牌)与各类密钥
 _SECRET_ENV = re.compile(r"(API_KEY|_TOKEN|TOKEN_|SECRET|PASSWORD|PASSWD|JWT|ACCESS_KEY|PRIVATE_KEY|"
                          r"CREDENTIAL|AUTH_KEY|DEPLOYMENT_KEY)", re.I)
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")

@@ -100,54 +100,54 @@ def test_core_candidates_and_options(monkeypatch):
     assert c["mode_switchable"] and c["candidates"][0]["id"] == "local"
 
 
-def test_core_agentics_video_provider_and_profiles(monkeypatch):
-    """2026-09-18:分镜预览顶部渠道下拉可选 Agentics,二级 = 登录账号的视频 profile;全局是 Agentics 时可按集/按组换 profile。"""
+def test_core_videoagents_video_provider_and_profiles(monkeypatch):
+    """2026-09-18:分镜预览顶部渠道下拉可选 VideoAgents,二级 = 登录账号的视频 profile;全局是 VideoAgents 时可按集/按组换 profile。"""
     from services.runtime import core
     profiles = [{"id": "seedance-pro", "label": "Seedance Pro"}, {"id": "kling-3", "label": "Kling 3"}]
-    monkeypatch.setattr(core, "agentics_video_profiles", lambda: profiles)
-    monkeypatch.setattr(core, "_AGENTICS_VIDEO_LAST", profiles)
+    monkeypatch.setattr(core, "videoagents_video_profiles", lambda: profiles)
+    monkeypatch.setattr(core, "_VIDEOAGENTS_VIDEO_LAST", profiles)
     cfg = {"video": {"provider": "volcengine", "volcengine": {"api_key": "k", "model": "doubao-seedance-2-5-260628"},
-                     "agentics": {"profile_code": "my-saved"}}}
+                     "videoagents": {"profile_code": "my-saved"}}}
     monkeypatch.delenv("VIDEOAGENTS_USER_JWT", raising=False)
     opts = {p["id"]: p for p in core.video_provider_options(cfg)}
-    assert list(opts)[0] == "agentics" and not opts["agentics"]["configured"]
+    assert list(opts)[0] == "videoagents" and not opts["videoagents"]["configured"]
     monkeypatch.setenv("VIDEOAGENTS_USER_JWT", "jwt")
     opts = {p["id"]: p for p in core.video_provider_options(cfg)}
-    assert opts["agentics"]["configured"] and opts["agentics"]["default_model"] == "my-saved"
-    assert [m["id"] for m in opts["agentics"]["models"]] == ["my-saved", "seedance-pro", "kling-3"]
-    assert core.episode_provider_models(cfg, "agentics") == {"my-saved": True, "seedance-pro": True, "kling-3": True}
-    assert core.video_model_label("kling-3", "agentics") == "Kling 3"
-    assert core.video_provider_configured(cfg, "agentics")
+    assert opts["videoagents"]["configured"] and opts["videoagents"]["default_model"] == "my-saved"
+    assert [m["id"] for m in opts["videoagents"]["models"]] == ["my-saved", "seedance-pro", "kling-3"]
+    assert core.episode_provider_models(cfg, "videoagents") == {"my-saved": True, "seedance-pro": True, "kling-3": True}
+    assert core.video_model_label("kling-3", "videoagents") == "Kling 3"
+    assert core.video_provider_configured(cfg, "videoagents")
     es = {}
     monkeypatch.setattr(core, "_epsettings_get", lambda project, ep: es)
-    # 全局火山、集级切到 Agentics 某 profile
-    es.update({"provider": "agentics", "provider_override": True, "video_model": "kling-3"})
+    # 全局火山、集级切到 VideoAgents 某 profile
+    es.update({"provider": "videoagents", "provider_override": True, "video_model": "kling-3"})
     c = core.group_video_candidates("p", cfg, "ep01")
-    assert (c["provider"], c["base_model"], c["provider_source"]) == ("agentics", "kling-3", "episode")
+    assert (c["provider"], c["base_model"], c["provider_source"]) == ("videoagents", "kling-3", "episode")
     assert c["overridable"] and [r["id"] for r in c["candidates"]] == ["my-saved", "seedance-pro", "kling-3"]
-    # 全局就是 Agentics:候选 = profile 目录,集级只换 profile
-    cfg["video"]["provider"] = "agentics"
-    es.clear(); es.update({"provider": "agentics", "provider_override": False, "video_model": "seedance-pro"})
+    # 全局就是 VideoAgents:候选 = profile 目录,集级只换 profile
+    cfg["video"]["provider"] = "videoagents"
+    es.clear(); es.update({"provider": "videoagents", "provider_override": False, "video_model": "seedance-pro"})
     c = core.group_video_candidates("p", cfg, "ep01")
     assert (c["global_model"], c["base_model"], c["base_source"]) == ("my-saved", "seedance-pro", "episode")
     assert c["overridable"] and not c["episode_warning"]
 
 
-def test_genmedia_episode_override_to_agentics_profile(monkeypatch, tmp_path):
-    """集级切到 Agentics 某 profile:genmedia 按该 profile 取整份视频配置(video_model 槽 = profile_code)。"""
+def test_genmedia_episode_override_to_videoagents_profile(monkeypatch, tmp_path):
+    """集级切到 VideoAgents 某 profile:genmedia 按该 profile 取整份视频配置(video_model 槽 = profile_code)。"""
     from modules import genmedia
     cfg_path = tmp_path / "genconfig.json"
     cfg_path.write_text(json.dumps({"video": {"provider": "volcengine", "volcengine": {"api_key": "k", "model": "m"},
-                                              "agentics": {"profile_code": "saved"}}}))
+                                              "videoagents": {"profile_code": "saved"}}}))
     monkeypatch.setattr(genmedia, "CONFIG_PATH", cfg_path)
-    monkeypatch.setattr(genmedia, "_agentics_connection", lambda: ("https://api.agentics.world", "jwt"))
+    monkeypatch.setattr(genmedia, "_videoagents_connection", lambda: ("https://api.agentics.world", "jwt"))
     sdir = tmp_path / "ep01"; sdir.mkdir()
-    (sdir / "episode.json").write_text(json.dumps({"provider": "agentics", "provider_override": True, "video_model": "kling-3"}))
+    (sdir / "episode.json").write_text(json.dumps({"provider": "videoagents", "provider_override": True, "video_model": "kling-3"}))
     r = genmedia.resolve_video_override(sdir, "grp001", "volcengine", "m")
-    assert (r["provider"], r["video_model"], r["source"]) == ("agentics", "kling-3", "episode") and not r["notes"]
+    assert (r["provider"], r["video_model"], r["source"]) == ("videoagents", "kling-3", "episode") and not r["notes"]
     vc = genmedia.video_cfg_for(genmedia.get_config("video"), r)
-    assert vc["provider"] == "agentics" and vc["profile_code"] == "kling-3" and vc["model"] == "kling-3"
-    # 组级在 Agentics 集渠道下换 profile
-    (sdir / "grp001.json").write_text(json.dumps({"provider": "agentics", "video_model": "seedance-pro"}))
+    assert vc["provider"] == "videoagents" and vc["profile_code"] == "kling-3" and vc["model"] == "kling-3"
+    # 组级在 VideoAgents 集渠道下换 profile
+    (sdir / "grp001.json").write_text(json.dumps({"provider": "videoagents", "video_model": "seedance-pro"}))
     r = genmedia.resolve_video_override(sdir, "grp001", "volcengine", "m")
-    assert (r["provider"], r["video_model"], r["source"]) == ("agentics", "seedance-pro", "group")
+    assert (r["provider"], r["video_model"], r["source"]) == ("videoagents", "seedance-pro", "group")

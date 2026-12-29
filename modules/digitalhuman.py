@@ -2,7 +2,7 @@
 """数字人单人片段生成器。
 
 输入一张人物图和一段该人物的对白音频，按「生成模型 → 数字人」配置自动路由到
-Agentics（登录桌面端账号，数字人 profile 如 infiniteTalk-1char / infiniteTalk-2char）、
+VideoAgents（登录桌面端账号，数字人 profile 如 infiniteTalk-1char / infiniteTalk-2char）、
 HeyGen、Kling AI（北京）或 ComfyUI 渠道；ComfyUI 渠道再按运行方式走本地 InfiniteTalk、
 Comfy Cloud 或 RunningHub 云端工作区工作流（与图像/视频等段的 comfyui 配置同口径）。
 最终母带封装由 ``modules/dialogue_video.py`` 完成；渠道返回的音轨不会进入成片。
@@ -24,7 +24,7 @@ from pathlib import Path
 try:
     from modules.avsync import probe_duration
     from modules.genmedia import (
-        CONFIG_PATH, RH_BASES, _agentics_generate, _agentics_profile, _agentics_wait,
+        CONFIG_PATH, RH_BASES, _videoagents_generate, _videoagents_profile, _videoagents_wait,
         _comfy_endpoint, _comfy_fill_workflow,
         _comfy_run, _comfy_upload, _get_json, _node_link, _post_json, _request,
         _resolve_comfy_workflow_path, _rh_run, _rh_upload, _rh_workflow_text,
@@ -32,11 +32,13 @@ try:
 except ModuleNotFoundError:  # python modules/digitalhuman.py ...
     from avsync import probe_duration
     from genmedia import (
-        CONFIG_PATH, RH_BASES, _agentics_generate, _agentics_profile, _agentics_wait,
+        CONFIG_PATH, RH_BASES, _videoagents_generate, _videoagents_profile, _videoagents_wait,
         _comfy_endpoint, _comfy_fill_workflow,
         _comfy_run, _comfy_upload, _get_json, _node_link, _post_json, _request,
         _resolve_comfy_workflow_path, _rh_run, _rh_upload, _rh_workflow_text,
     )
+
+from modules.engine_compat import migrate_generation, migrate_selection
 
 HEYGEN_BASE = "https://api.heygen.com"
 KLING_BASE = "https://api-beijing.klingai.com"
@@ -53,15 +55,15 @@ def _forbid_dispatch_layer() -> None:
 def get_config() -> dict:
     if not CONFIG_PATH.is_file():
         raise RuntimeError(f"未找到生成模型配置 {CONFIG_PATH}；请先在 Web 控制台保存数字人配置")
-    root = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    root = migrate_generation(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
     section = dict(root.get("digital_human") or {})
     _migrate_legacy_runninghub(section)
     provider = section.get("provider")
-    if provider not in {"agentics", "heygen", "klingai", "comfyui"}:
-        raise RuntimeError("数字人渠道未配置；请选择 Agentics、HeyGen、Kling AI 或 ComfyUI")
+    if provider not in {"videoagents", "heygen", "klingai", "comfyui"}:
+        raise RuntimeError("数字人渠道未配置；请选择 VideoAgents、HeyGen、Kling AI 或 ComfyUI")
     cfg = dict(section.get(provider) or {})
-    if provider == "agentics":
-        # 登录态由 genmedia._agentics_connection 按桌面端注入的环境变量解析;
+    if provider == "videoagents":
+        # 登录态由 genmedia._videoagents_connection 按桌面端注入的环境变量解析;
         # profile_code 为空时用目录里第一个数字人 profile
         cfg["profile_code"] = str(cfg.get("profile_code") or "")
     elif provider == "heygen":
@@ -153,7 +155,7 @@ def _load_job(job_path: str | None) -> dict:
         raise RuntimeError(f"数字人任务台账损坏：{path}") from exc
     if not isinstance(value, dict):
         raise RuntimeError(f"数字人任务台账格式错误：{path}")
-    return value
+    return migrate_selection(value)
 
 
 def _update_job(job_path: str | None, **changes) -> dict:
@@ -346,18 +348,18 @@ def _comfy(image: str, audio: str, output: str, prompt: str,
     )
 
 
-def _agentics(image: str, audio: str, output: str, prompt: str,
+def _videoagents(image: str, audio: str, output: str, prompt: str,
               seed: int | None, cfg: dict, job_path: str | None = None) -> str:
-    """Agentics 数字人 profile:人物图走 avatar_image,对白音频走 driving_audios;
+    """VideoAgents 数字人 profile:人物图走 avatar_image,对白音频走 driving_audios;
     duration 仅在 profile 标记必填时按音频时长传入
     (InfiniteTalk 类模型按音频长度出片,不必填时交给服务端)。台账记录 task_id,
     中断后同一台账恢复即接着轮询同一任务,不会重复提交。"""
-    task_id = _task_id(job_path, "agentics")
+    task_id = _task_id(job_path, "videoagents")
     if task_id:
-        print(f"[digitalhuman] 恢复等待 Agentics 任务 {task_id}", file=sys.stderr, flush=True)
-        data = _agentics_wait("digital_human", task_id)
+        print(f"[digitalhuman] 恢复等待 VideoAgents 任务 {task_id}", file=sys.stderr, flush=True)
+        data = _videoagents_wait("digital_human", task_id)
         return _write_output(data, output)
-    profile = _agentics_profile("digital_human", cfg.get("profile_code") or "")
+    profile = _videoagents_profile("digital_human", cfg.get("profile_code") or "")
     schema = profile.get("token_schema") or {}
     files = {"avatar_image": [image], "driving_audios": [audio]}
     values: dict = {
@@ -368,9 +370,9 @@ def _agentics(image: str, audio: str, output: str, prompt: str,
     duration_mapping = (mappings or {}).get("duration") if isinstance(mappings, dict) else None
     if isinstance(duration_mapping, dict) and duration_mapping.get("required"):
         values["duration"] = probe_duration(audio)
-    data = _agentics_generate(
+    data = _videoagents_generate(
         "digital_human", cfg, values, files, profile=profile,
-        on_submit=lambda tid: _submitted(job_path, "agentics", tid))
+        on_submit=lambda tid: _submitted(job_path, "videoagents", tid))
     return _write_output(data, output)
 
 
@@ -547,8 +549,8 @@ def generate_avatar(image: str, audio: str, output: str, prompt: str = "",
     try:
         if transport == "runninghub":
             result = _runninghub(image, audio, output, prompt, seed, cfg, job_path)
-        elif cfg["provider"] == "agentics":
-            result = _agentics(image, audio, output, prompt, seed, cfg, job_path)
+        elif cfg["provider"] == "videoagents":
+            result = _videoagents(image, audio, output, prompt, seed, cfg, job_path)
         elif cfg["provider"] == "comfyui":
             result = _comfy(image, audio, output, prompt, seed, cfg, job_path)
         else:

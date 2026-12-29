@@ -49,7 +49,7 @@ export interface PkceSession {
   state: string
 }
 
-export class AgenticsApiError extends Error {
+export class VideoAgentsApiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message)
   }
@@ -91,18 +91,18 @@ export function serviceRegion(build: BuildInfo): ServiceRegion {
     ? requested : build.distribution === 'oss' ? 'oss' : 's3'
   const requestedEnvironment = process.env.VIDEOAGENTS_SERVICE_ENV
   if (requestedEnvironment && requestedEnvironment !== 'dev' && requestedEnvironment !== 'production') {
-    throw new Error(`Unknown Agentics service environment: ${requestedEnvironment}`)
+    throw new Error(`Unknown VideoAgents service environment: ${requestedEnvironment}`)
   }
   const configuredApiOrigin = process.env.VIDEOAGENTS_SERVICE_API_ORIGIN?.replace(/\/$/, '')
   if (configuredApiOrigin && !TRUSTED_API_ORIGINS.has(configuredApiOrigin)) {
-    throw new Error(`Untrusted Agentics service origin: ${configuredApiOrigin}`)
+    throw new Error(`Untrusted VideoAgents service origin: ${configuredApiOrigin}`)
   }
   if (distribution === 'oss') {
     if (requestedEnvironment === 'dev') {
-      throw new Error('The OSS distribution has no configured Agentics development environment')
+      throw new Error('The OSS distribution has no configured VideoAgents development environment')
     }
     if (configuredApiOrigin && configuredApiOrigin !== 'https://api.shumati.cn') {
-      throw new Error('Agentics service origin does not match the oss distribution')
+      throw new Error('VideoAgents service origin does not match the oss distribution')
     }
     return {
       environment: 'production',
@@ -115,7 +115,7 @@ export function serviceRegion(build: BuildInfo): ServiceRegion {
     }
   }
   if (configuredApiOrigin === 'https://api.shumati.cn') {
-    throw new Error('Agentics service origin does not match the s3 distribution')
+    throw new Error('VideoAgents service origin does not match the s3 distribution')
   }
   const environment: ServiceEnvironment = requestedEnvironment === 'dev' ? 'dev'
     : requestedEnvironment === 'production' ? 'production'
@@ -124,7 +124,7 @@ export function serviceRegion(build: BuildInfo): ServiceRegion {
       ? 'dev' : 'production')
   const apiOrigin = environment === 'dev' ? 'https://devapi.agentics.world' : 'https://api.agentics.world'
   if (configuredApiOrigin && configuredApiOrigin !== apiOrigin) {
-    throw new Error(`Agentics API origin does not match the ${environment} environment`)
+    throw new Error(`VideoAgents API origin does not match the ${environment} environment`)
   }
   // Production (or an explicit VIDEOAGENTS_LOGIN_ORIGIN) signs in on the videoagents.cc website; the development
   // service keeps the devsso.agentics.world hash route and its original redirect URI.
@@ -240,7 +240,7 @@ async function responseData<T>(response: Response): Promise<T> {
     data?: T
   }
   if (!response.ok || payload.code !== 0 || payload.data === undefined) {
-    throw new AgenticsApiError(payload.msg || `HTTP ${response.status}`, response.status)
+    throw new VideoAgentsApiError(payload.msg || `HTTP ${response.status}`, response.status)
   }
   return payload.data
 }

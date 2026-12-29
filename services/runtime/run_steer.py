@@ -9,7 +9,7 @@
   `--replay-user-messages` 在每条 stdin 消息被取用时回放一条 isReplay 的 user 事件,据此确认送达。
   出 result 后进程不退、等下一条输入:没有未送达的插话就关 stdin 让它收尾;还有未送达的
   (插话撞上本轮最后一次模型输出,没有工具边界可插)CLI 会把它当下一轮接着跑,再出一个 result。
-- pi / Agentics(内置 pi):`--mode rpc`,stdin 发 JSONL 命令。提示词走 prompt 命令;插话走
+- pi / VideoAgents(内置 pi):`--mode rpc`,stdin 发 JSONL 命令。提示词走 prompt 命令;插话走
   prompt + streamingBehavior=steer——运行中排进 steer 队列(本轮工具执行完、下次调用模型前送达),
   已空闲则直接开一轮,兜住收尾竞态。RPC 模式不发 session 事件,会话 id 取 get_state 的回执。
   agent_settled = 不会再自动继续;此时插话命令都已回执才关 stdin(pi 读到 EOF 即收尾退出,

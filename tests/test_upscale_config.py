@@ -172,28 +172,28 @@ def test_minimax_upscale_config_reads_upscale_section(genconfig, monkeypatch):
         g._minimax_upscale_config()
 
 
-# ---------------- AgenticsLLM 超分渠道(2026-09-25,media_type=Scale,profile 如 scale-seedvr2) ----------------
+# ---------------- VideoAgents 超分渠道(2026-09-25,media_type=Scale,profile 如 scale-seedvr2) ----------------
 
-def test_upscale_config_accepts_agentics_and_reads_profile(genconfig):
-    genconfig(upscale={"provider": "agentics", "agentics": {"profile_code": "scale-seedvr2"}})
+def test_upscale_config_accepts_videoagents_and_reads_profile(genconfig):
+    genconfig(upscale={"provider": "videoagents", "videoagents": {"profile_code": "scale-seedvr2"}})
     up = g._upscale_config()
-    assert up["provider"] == "agentics"
-    assert up["agentics"] == {"profile_code": "scale-seedvr2"}
-    cfg = g._agentics_upscale_config()
-    assert cfg == {"provider": "agentics", "profile_code": "scale-seedvr2", "model": "scale-seedvr2"}
+    assert up["provider"] == "videoagents"
+    assert up["videoagents"] == {"profile_code": "scale-seedvr2"}
+    cfg = g._videoagents_upscale_config()
+    assert cfg == {"provider": "videoagents", "profile_code": "scale-seedvr2", "model": "scale-seedvr2"}
 
 
-def test_agentics_upscale_config_defaults_profile(genconfig):
-    genconfig(upscale={"provider": "agentics"})
-    assert g._agentics_upscale_config()["profile_code"] == g.AGENTICS_UPSCALE_DEFAULT_PROFILE
+def test_videoagents_upscale_config_defaults_profile(genconfig):
+    genconfig(upscale={"provider": "videoagents"})
+    assert g._videoagents_upscale_config()["profile_code"] == g.VIDEOAGENTS_UPSCALE_DEFAULT_PROFILE
 
 
-def test_agentics_media_types_include_upscale_and_long_kind():
+def test_videoagents_media_types_include_upscale_and_long_kind():
     from services.runtime import core
-    assert g.AGENTICS_MEDIA_TYPES["upscale"] == core.AGENTICS_MEDIA_TYPES["upscale"]
-    assert "upscale" in g.AGENTICS_LONG_KINDS
-    assert "agentics" in g.UPSCALE_PROVIDERS and "agentics" in core.UPSCALE_PROVIDERS
-    assert core.DEFAULT_GENCONFIG["upscale"]["agentics"] == {"profile_code": "scale-seedvr2"}
+    assert g.VIDEOAGENTS_MEDIA_TYPES["upscale"] == core.VIDEOAGENTS_MEDIA_TYPES["upscale"]
+    assert "upscale" in g.VIDEOAGENTS_LONG_KINDS
+    assert "videoagents" in g.UPSCALE_PROVIDERS and "videoagents" in core.UPSCALE_PROVIDERS
+    assert core.DEFAULT_GENCONFIG["upscale"]["videoagents"] == {"profile_code": "scale-seedvr2"}
 
 
 def _scale_profile(token="input_video", extra_params=None):
@@ -201,20 +201,20 @@ def _scale_profile(token="input_video", extra_params=None):
               "height": {"targets": [{}]}, "seed": {"targets": [{}]}}
     params.update(extra_params or {})
     return {"contract_version": "media-generation/v1", "profile_code": "scale-seedvr2",
-            "media_type": g.AGENTICS_MEDIA_TYPES["upscale"], "updated_at": "2026-09-25T00:00:00Z",
+            "media_type": g.VIDEOAGENTS_MEDIA_TYPES["upscale"], "updated_at": "2026-09-25T00:00:00Z",
             "token_schema": {"version": 1, "media_type": "scale", "parameters": params,
                              "files": {token: {"required": True, "min_items": 1, "max_items": 1,
                                                "targets": [{"index": 0}]}}}}
 
 
-def test_agentics_upscale_payload_uses_declared_video_token_and_fixed_fields(tmp_path, monkeypatch):
+def test_videoagents_upscale_payload_uses_declared_video_token_and_fixed_fields(tmp_path, monkeypatch):
     src = tmp_path / "grp001.mp4"
     src.write_bytes(b"video")
     uploaded = []
-    monkeypatch.setattr(g, "_agentics_upload", lambda token, path: uploaded.append((token, path))
+    monkeypatch.setattr(g, "_videoagents_upload", lambda token, path: uploaded.append((token, path))
                         or {"token": token, "url": "https://files.example/src"})
     profile = _scale_profile("reference_videos")
-    parameters, files = g._agentics_payload(
+    parameters, files = g._videoagents_payload(
         profile, {"resolution": "1080p", "width": 1920, "height": 1080, "seed": 7,
                   "aspect_ratio": "16:9", "scale": 2.0},
         {"reference_videos": [str(src)]})
@@ -223,12 +223,12 @@ def test_agentics_upscale_payload_uses_declared_video_token_and_fixed_fields(tmp
     assert files[0]["token"] == "reference_videos" and files[0]["index"] == 0
 
 
-def test_generate_upscale_agentics_submits_and_records_meta(genconfig, tmp_path, monkeypatch):
-    genconfig(upscale={"provider": "agentics", "agentics": {"profile_code": "scale-seedvr2"}})
+def test_generate_upscale_videoagents_submits_and_records_meta(genconfig, tmp_path, monkeypatch):
+    genconfig(upscale={"provider": "videoagents", "videoagents": {"profile_code": "scale-seedvr2"}})
     src = tmp_path / "grp001.mp4"
     src.write_bytes(b"video")
     out = tmp_path / "grp001.1080p.mp4"
-    monkeypatch.setattr(g, "_agentics_profile", lambda kind, code, refresh=False: _scale_profile())
+    monkeypatch.setattr(g, "_videoagents_profile", lambda kind, code, refresh=False: _scale_profile())
     monkeypatch.setattr(g, "_probe_video_meta", lambda path: {"width": 1920, "height": 1080, "fps": 24, "duration": 5.0})
     submitted = {}
 
@@ -237,7 +237,7 @@ def test_generate_upscale_agentics_submits_and_records_meta(genconfig, tmp_path,
         on_submit("11111111-2222-3333-4444-555555555555")
         return b"upscaled"
 
-    monkeypatch.setattr(g, "_agentics_generate", fake_generate)
+    monkeypatch.setattr(g, "_videoagents_generate", fake_generate)
     monkeypatch.setattr(g, "_rescale_to", lambda path, w, h: False)
     saved = g.generate_upscale(str(src), str(out), resolution="1080p", aspect="16:9", seed=9)
     assert Path(saved).read_bytes() == b"upscaled"
@@ -247,20 +247,20 @@ def test_generate_upscale_agentics_submits_and_records_meta(genconfig, tmp_path,
     assert submitted["values"]["width"] == 1920 and submitted["values"]["seed"] == 9
     meta = json.loads(out.with_suffix(".meta.json").read_text(encoding="utf-8"))
     rec = meta["upscale"]
-    assert rec["provider"] == "agentics" and rec["model"] == "scale-seedvr2"
+    assert rec["provider"] == "videoagents" and rec["model"] == "scale-seedvr2"
     assert rec["params"]["task_id"] == "11111111-2222-3333-4444-555555555555"
     assert rec["params"]["video_token"] == "input_video"
 
 
-def test_agentics_upscale_rejects_profile_without_video_slot(genconfig, tmp_path, monkeypatch):
-    genconfig(upscale={"provider": "agentics"})
+def test_videoagents_upscale_rejects_profile_without_video_slot(genconfig, tmp_path, monkeypatch):
+    genconfig(upscale={"provider": "videoagents"})
     src = tmp_path / "grp001.mp4"
     src.write_bytes(b"video")
     profile = _scale_profile()
     profile["token_schema"]["files"] = {}
-    monkeypatch.setattr(g, "_agentics_profile", lambda kind, code, refresh=False: profile)
+    monkeypatch.setattr(g, "_videoagents_profile", lambda kind, code, refresh=False: profile)
     with pytest.raises(RuntimeError, match="未声明源视频附件位"):
-        g._upscale_agentics(g._agentics_upscale_config(), str(src), str(tmp_path / "o.mp4"),
+        g._upscale_videoagents(g._videoagents_upscale_config(), str(src), str(tmp_path / "o.mp4"),
                             "1080p", "16:9", 1920, 1080, 1)
 
 

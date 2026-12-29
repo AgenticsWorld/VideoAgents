@@ -2,9 +2,9 @@
 
 「生成模型」页 TTS 每个渠道先选**模式**:
   - 音色设计(design):Voice Design 模型按声纹卡文字描述出嗓音样本,Voice Clone 模型拿样本当参考出对白/旁白。
-    支持渠道:agentics(两个 profile)、comfyui(两套工作流)、volcengine(两格各选 Doubao-音频生成 1.0 / 1.5)。
+    支持渠道:videoagents(两个 profile)、comfyui(两套工作流)、volcengine(两格各选 Doubao-音频生成 1.0 / 1.5)。
   - 音色库(library):从音色库里给每个人物选一个音色(登记 casting.json),再用模型合成。
-    agentics / comfyui 的音色库是**本地**音色库(data/TimbreModel 的参考音频,配能收参考音频的 Voice Clone 模型);
+    videoagents / comfyui 的音色库是**本地**音色库(data/TimbreModel 的参考音频,配能收参考音频的 Voice Clone 模型);
     volcengine / openrouter / elevenlabs / minimax 是渠道自带的音色 ID 库。
 配置键:tts.<provider>.voice_mode(design|library)。comfyui 段的 mode 是运行方式(本地/云端/RunningHub),与此无关。
 
@@ -33,6 +33,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+if __package__:
+    from .engine_compat import migrate_generation
+else:  # direct genmedia.py invocation
+    from engine_compat import migrate_generation
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("VIDEOAGENTS_DATA_DIR") or ROOT / "data").expanduser().resolve()
 RUNTIME_DIR = Path(os.environ.get("VIDEOAGENTS_RUNTIME_DIR", DATA_DIR / ".videoagents")).expanduser().resolve()
@@ -42,8 +47,8 @@ CACHE_TTL = 24 * 3600
 HTTP_TIMEOUT = 30
 
 MODES = ("design", "library")
-DESIGN_PROVIDERS = ("agentics", "comfyui", "volcengine")    # 支持音色设计模式的渠道
-LOCAL_LIBRARY_PROVIDERS = ("agentics", "comfyui")           # 音色库模式用本地音色库的渠道
+DESIGN_PROVIDERS = ("videoagents", "comfyui", "volcengine")    # 支持音色设计模式的渠道
+LOCAL_LIBRARY_PROVIDERS = ("videoagents", "comfyui")           # 音色库模式用本地音色库的渠道
 SEEDAUDIO_MODEL = "seed-audio-1.0"
 # Seed Audio 1.5(2026-12-03):走火山方舟 contents/generations,鉴权是方舟 API Key(与语音的 X-Api-Key 不同体系);
 # 模型别名 seed-audio-1.5 要云身份才能解析,只有 ARK Key 时必须用完整版本 ID
@@ -102,9 +107,9 @@ def volc_tts_needs_speech_key(pc: dict | None) -> bool:
 def effective_model(provider: str, pc: dict | None) -> str:
     """按模式生效的模型:火山音色设计=Voice Clone 格选的音频生成 1.0 / 1.5(对白 / 旁白都走它;出嗓音样本用
     Voice Design 格,见 seedaudio_model),火山音色库=Seed-TTS 档(存量的音频生成/声音复刻值回落 2.0);
-    agentics 与 comfyui 按 profile / 工作流运行,无单一模型,返回 ''。"""
+    videoagents 与 comfyui 按 profile / 工作流运行,无单一模型,返回 ''。"""
     pc = pc or {}
-    if provider in ("agentics", "comfyui"):
+    if provider in ("videoagents", "comfyui"):
         return ""
     model = str(pc.get("custom_model") or pc.get("model") or "")
     if provider == "volcengine":
@@ -116,7 +121,7 @@ def effective_model(provider: str, pc: dict | None) -> str:
 
 def load_tts_config() -> dict:
     try:
-        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8")).get("tts") or {}
+        cfg = migrate_generation(json.loads(CONFIG_PATH.read_text(encoding="utf-8"))).get("tts") or {}
         return cfg if isinstance(cfg, dict) else {}
     except (OSError, ValueError):
         return {}

@@ -943,7 +943,7 @@ def pano_support(cfg: dict) -> tuple[bool, str]:
     m = model.lower()
     if provider in ('volcengine', 'byteplus'):
         return True, 'Seedream 系列接受任意 size'
-    if provider in ('comfyui', 'agentics'):
+    if provider in ('comfyui', 'videoagents'):
         return True, '按 width/height 传入工作流'
     if provider == 'fal':
         if 'nano-banana' in m or 'kontext' in m:

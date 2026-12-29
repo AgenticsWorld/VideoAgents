@@ -1064,7 +1064,7 @@ def _walk_strings(obj, key=None, acc=None):
 def extract_final_text(blob: str, prompt: str = "") -> str:
     """从引擎输出里取最终回答文本(纯文本口径,不再解析 JSON 结构):
     1. 事件里最后一个 result 字段(claude/grok/kimi 的 result 汇总);
-    2. 否则最后一个非提示词回显的 text 字段(opencode/pi/Agentics 事件流);
+    2. 否则最后一个非提示词回显的 text 字段(opencode/pi/VideoAgents 事件流);
     3. 否则整段输出。统一剥掉 ``` 围栏。"""
     echo = (prompt or "").strip()[:60]
     values = list(_iter_json_values(blob))
@@ -1087,10 +1087,10 @@ def run_engine_vision(image_path: Path, prompt: str, spec: dict, cwd: Path,
                       timeout: int = 240) -> dict:
     """用当前默认 CLI 引擎做一次性画面分析,返回 {"text": 纯文本回答, "_meta": {...}}。
 
-    spec = {"engine", "model", "executable", "permission_mode", "agentics": {cmd, env} 或 {error},
+    spec = {"engine", "model", "executable", "permission_mode", "videoagents": {cmd, env} 或 {error},
             "standalone"(opencode 2.x 才有)}
     claude/kimi/grok/opencode/pi:提示词里给图片绝对路径,由 CLI 自带的文件读取工具看图;
-    codex:走 `--image` + `-o` 取最后一条消息;deepagents(界面名 Agentics,内置 pi):宿主备好的
+    codex:走 `--image` + `-o` 取最后一条消息;videoagents(界面名 VideoAgents,内置 pi):宿主备好的
     pi 命令与环境(core.footage_engine_spec,模型按可看图声明;所选模型不支持图片时由渠道报错);
     antigravity:暂不支持(首期未接,直接报错,不落到 claude 分支用错参数)。"""
     engine = str(spec.get("engine") or "claude")
@@ -1098,7 +1098,7 @@ def run_engine_vision(image_path: Path, prompt: str, spec: dict, cwd: Path,
     exe = spec.get("executable")
     if engine == "antigravity":
         raise FootageLibError(400, "AI 画面分析暂不支持 Antigravity CLI 引擎,请在顶栏把默认引擎切到其他引擎后再分析")
-    if engine != "deepagents" and not exe:
+    if engine != "videoagents" and not exe:
         raise FootageLibError(500, f"未找到 {engine} 命令行工具,请先安装或在设置里切换默认引擎")
     env = os.environ.copy()
     stdin_data = None
@@ -1125,10 +1125,10 @@ def run_engine_vision(image_path: Path, prompt: str, spec: dict, cwd: Path,
                    "--max-turns", "8"] + (["-m", model] if model else [])
         elif engine == "pi":
             cmd = [exe, "--mode", "json", "--approve"] + (["--model", model] if model else []) + [prompt]
-        elif engine == "deepagents":
-            ag = spec.get("agentics") or {}
+        elif engine == "videoagents":
+            ag = spec.get("videoagents") or {}
             if not ag.get("cmd"):
-                raise FootageLibError(400, ag.get("error") or "Agentics 引擎不可用")
+                raise FootageLibError(400, ag.get("error") or "VideoAgents 引擎不可用")
             cmd = list(ag["cmd"]) + ["--no-session", prompt]
             env.update(ag.get("env") or {})
         else:  # claude

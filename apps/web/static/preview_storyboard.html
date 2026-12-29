@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<title>分镜预览 · Agentics：VideoAgents</title>
+<title>分镜预览 · VideoAgents</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27%23fff%27%2F%3E%3Cpath%20d%3D%27M6.5%207.5h7M6.5%2010h4.5%27%20stroke%3D%27%23000%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20fill%3D%27none%27%2F%3E%3C%2Fmask%3E%3Cg%20fill%3D%27%232f66ff%27%3E%3Cpath%20d%3D%27M3%205a2%202%200%200%201%202-2h14a2%202%200%200%201%202%202v7a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2z%27%20mask%3D%27url%28%23m%29%27%2F%3E%3Crect%20x%3D%273%27%20y%3D%2716.5%27%20width%3D%278%27%20height%3D%274.5%27%20rx%3D%271.5%27%2F%3E%3Crect%20x%3D%2713%27%20y%3D%2716.5%27%20width%3D%278%27%20height%3D%274.5%27%20rx%3D%271.5%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/static/whitebox.css?v=20261209-va">
@@ -1203,11 +1203,11 @@ try{
 // 数据随 /previews/storyboard 返回的 video_model / prompt_skill(解析结果)与 episode_settings(存盘配置+可选清单)
 // ComfyUI(2026-09-13):渠道下拉可选 ComfyUI,二级下拉 = 运行方式(本地/云端/RunningHub 国内/国际),值走 video_model 槽,
 // 未配置的方式置灰;全局渠道就是 ComfyUI 时二级下拉同样可为本集切换运行方式(mode_switchable)。
-// Agentics(2026-09-18):渠道下拉可选 Agentics(未登录桌面端时置灰),二级下拉 = 登录账号的视频 profile(服务端目录),
-// 值走 video_model 槽(profile_code);全局渠道就是 Agentics 时二级下拉同样可为本集换 profile,组卡「🎛 模型」亦可。
+// VideoAgents(2026-09-18):渠道下拉可选 VideoAgents(未登录桌面端时置灰),二级下拉 = 登录账号的视频 profile(服务端目录),
+// 值走 video_model 槽(profile_code);全局渠道就是 VideoAgents 时二级下拉同样可为本集换 profile,组卡「🎛 模型」亦可。
 // RH(2026-11-07,rhapi = RunningHub 标准模型 API):渠道下拉可选 RH(当前站点未配 Key 时置灰),二级下拉 = 当前站点的
 // 视频模型目录(读服务端本地缓存,未在「生成模型」页 RH 标签页拉过目录时只有已保存的那个模型)。
-const PROVIDER_NAMES={volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',openrouter:'OpenRouter',comfyui:'ComfyUI',runninghub:'RunningHub',agentics:'Agentics'};
+const PROVIDER_NAMES={volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',openrouter:'OpenRouter',comfyui:'ComfyUI',runninghub:'RunningHub',videoagents:'VideoAgents'};
 // 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03,区域在「生成模型」页火山引擎标签里切):渠道清单里 hidden =
 // 不是当前接口区域的那个,下拉不列;已选中的仍显示,并标出区域(ARK_OFF 随每次拿到的渠道清单更新)
 const ARK_OFF_NAMES={volcengine:'火山引擎(国内版)',byteplus:'火山引擎(海外版)'};
@@ -1228,7 +1228,7 @@ function psRender(d){
   const provs=(es.providers||[]).filter(p=>p.id!==vm.global_provider&&((p.id!=='minimax'&&!p.hidden)||PS_STATE.provider===p.id));
   const provSel=provs.length?`<select id="ps-prov" class="${vm.provider_source==='episode'?'ov':''}">`
       +opt('',follow(provName(vm.global_provider)),!PS_STATE.provider)
-      +provs.map(p=>opt(p.id,provName(p.id)+(p.configured?'':'('+t(p.id==='agentics'?'未登录':'未配 Key')+')'),PS_STATE.provider===p.id,!p.configured)).join('')
+      +provs.map(p=>opt(p.id,provName(p.id)+(p.configured?'':'('+t(p.id==='videoagents'?'未登录':'未配 Key')+')'),PS_STATE.provider===p.id,!p.configured)).join('')
       +'</select>':'<b>'+esc(provName(vm.provider))+'</b>';
   // ② 模型:渠道跟随全局时 = 跟随全局(全局模型)+ 全局渠道目录;渠道已切换时 = 该渠道目录(必选其一)
   let modelSel;
@@ -1346,7 +1346,7 @@ async function openGroupSettings(grp){
     arkOff(d.providers);
     gsOpt(sp,'',I18N.f(mods.provider_source==='episode'?'跟随本集:{m}':'跟随全局:{m}',{m:provName(mods.provider)}));
     (d.providers||[]).filter(p=>p.id!==mods.provider&&((p.id!=='minimax'&&!p.hidden)||cur===p.id))
-      .forEach(p=>gsOpt(sp,p.id,provName(p.id)+(p.configured?'':'('+t(p.id==='agentics'?'未登录':'未配 Key')+')'),!p.configured&&p.id!==cur));
+      .forEach(p=>gsOpt(sp,p.id,provName(p.id)+(p.configured?'':'('+t(p.id==='videoagents'?'未登录':'未配 Key')+')'),!p.configured&&p.id!==cur));
     sp.value=cur;if(sp.value!==cur)sp.value='';
     gsFillModels(cfg0.video_model||'');
     const ss=$('#gs-skill'),cfg=cfg0.prompt_skill||{};

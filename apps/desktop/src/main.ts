@@ -13,7 +13,7 @@ import {
   readBuildInfo, readCachedRequiredDesktopUpdate, savePendingDesktopUpdate, takePendingDesktopUpdate,
 } from './desktop-update'
 import {
-  AgenticsApiError, authorizationUrl, clearStoredAuth, createPkceSession, exchangeAuthorizationCode,
+  VideoAgentsApiError, authorizationUrl, clearStoredAuth, createPkceSession, exchangeAuthorizationCode,
   fetchUserAccount, loadStoredAuth, parseAuthorizationCallback, PkceSession, saveStoredAuth,
   ServiceRegion, serviceRegion, UserAccount,
 } from './desktop-auth'
@@ -159,14 +159,14 @@ function initializeFirstLoginDefaults(): void {
   // Only create missing files. Existing installations may already contain user
   // choices from an older desktop or WebUI version and must never be overwritten.
   writeInitialJson(path.join(runtime, 'genconfig.json'), {
-    image: {provider: 'agentics'},
-    video: {provider: 'agentics'},
-    music: {provider: 'agentics'},
-    tts: {provider: 'agentics'},
-    deepagents: {provider: 'agentics'},
+    image: {provider: 'videoagents'},
+    video: {provider: 'videoagents'},
+    music: {provider: 'videoagents'},
+    tts: {provider: 'videoagents'},
+    videoagents: {provider: 'videoagents'},
   })
   // 不预置顶栏引擎(ui_prefs / global_model):由控制台首次打开时选定并同步回服务端——桌面端默认
-  // agentics(内置 pi,engine id 沿用 deepagents),网页版按界面语言(中文 kimicode,其余 claudecode)
+  // videoagents(内置 pi),网页版按界面语言(中文 kimicode,其余 claudecode)
   writeInitialJson(path.join(runtime, 'state.json'), {sessions: {}})
 }
 
@@ -305,7 +305,7 @@ async function requireDesktopLogin(build: ReturnType<typeof readBuildInfo>): Pro
         currentAccount = await fetchUserAccount(region, auth.token)
         break
       } catch (error) {
-        if (error instanceof AgenticsApiError && error.status === 401) {
+        if (error instanceof VideoAgentsApiError && error.status === 401) {
           console.warn('[auth] saved session has expired')
           clearStoredAuth(userData, region.environment)
           auth = undefined
@@ -431,7 +431,7 @@ function closeRuntimeProgress(): void {
   resetRuntimeProgressMeter()
 }
 
-function agenticsNodeExecutable(): string {
+function videoagentsNodeExecutable(): string {
   // pi 启动时设 process.title,libuv 在 macOS 上会按可执行文件所在 bundle 的 Info.plist
   // 向 LaunchServices 登记:用主程序跑就登记成前台应用,每个 pi 进程在 Dock 多一个 exec 图标。
   // Electron Helper 的 Info.plist 带 LSUIElement,同样能当 Node 跑(ELECTRON_RUN_AS_NODE),不进 Dock
@@ -623,9 +623,9 @@ async function ensureWebServer(): Promise<void> {
     PYTHONPYCACHEPREFIX: pythonCacheRoot,
     VIDEOAGENTS_APP_ROOT: backend,
     VIDEOAGENTS_DATA_DIR: dataRoot,
-    // Agentics 引擎(内置 pi,backend/vendor/pi)没有独立 Node:用本程序自带的 Node 跑
-    // (服务端启动 pi 时加 ELECTRON_RUN_AS_NODE=1,见 core.agentics_pi_command;macOS 用 Helper,见 agenticsNodeExecutable)
-    VIDEOAGENTS_NODE: agenticsNodeExecutable(),
+    // VideoAgents 引擎(内置 pi,backend/vendor/pi)没有独立 Node:用本程序自带的 Node 跑
+    // (服务端启动 pi 时加 ELECTRON_RUN_AS_NODE=1,见 core.videoagents_pi_command;macOS 用 Helper,见 videoagentsNodeExecutable)
+    VIDEOAGENTS_NODE: videoagentsNodeExecutable(),
     VIDEOAGENTS_PERMISSION_MODE: process.env.VIDEOAGENTS_PERMISSION_MODE || 'bypassPermissions',
     VIDEOAGENTS_WEB_HOST: '127.0.0.1',
     ...localPorts,
@@ -920,7 +920,7 @@ async function enforceDesktopUpdate(update: DesktopUpdate, currentVersion: strin
 }
 
 ipcMain.on('desktop:version', event => {event.returnValue = app.getVersion()})
-// 发行版标识:oss = shumati.cn,s3 = agentics.world;页面据此把「账号 ID」显示为 SMT ID / AGT ID
+// 发行版标识:oss = shumati.cn,s3 = videoagents.cc;页面据此把「账号 ID」显示为 SMT ID / AGT ID
 ipcMain.on('desktop:distribution', event => {
   event.returnValue = (authRegion ?? serviceRegion(readBuildInfo(process.resourcesPath, app.isPackaged))).distribution
 })
@@ -951,7 +951,7 @@ ipcMain.handle('desktop:account', async () => {
   try {
     currentAccount = await fetchUserAccount(authRegion, authToken)
   } catch (error) {
-    if (error instanceof AgenticsApiError && error.status === 401) {
+    if (error instanceof VideoAgentsApiError && error.status === 401) {
       clearStoredAuth(app.getPath('userData'), authRegion.environment)
       authToken = ''
       currentAccount = undefined

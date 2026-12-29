@@ -1,7 +1,7 @@
-/* 文本(语言)模型清单(agentics 引擎各渠道,配置键沿用 deepagents;2026-09-11 自 models.html 抽出):「生成模型」页 models.html
- * 与控制台顶栏 index.html(引擎选 agentics 时的渠道/模型两层下拉)共用,改这里两处同时生效。
+/* 文本(语言)模型清单(videoagents 引擎各渠道;2026-09-11 自 models.html 抽出):「生成模型」页 models.html
+ * 与控制台顶栏 index.html(引擎选 videoagents 时的渠道/模型两层下拉)共用,改这里两处同时生效。
  * [模型 id, 说明];openrouter 为推荐置顶清单(完整目录另拉 /providers/openrouter/models?modality=text)。
- * 云端渠道没有内置清单(2026-10-26 起不再默认 DeepSeek):模型由用户手填,或取端点 /providers/deepagents/models?provider=cloud。 */
+ * 云端渠道没有内置清单(2026-10-26 起不再默认 DeepSeek):模型由用户手填,或取端点 /providers/videoagents/endpoint-models?provider=cloud。 */
 window.TEXT_MODEL_LISTS={
 openrouter:[
     ['anthropic/claude-sonnet-5','Claude Sonnet 5(Anthropic)· 写作/长文本/性价比'],

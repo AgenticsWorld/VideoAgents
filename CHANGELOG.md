@@ -4,6 +4,9 @@ All notable public changes to VideoAgents are documented here.
 
 ## [Unreleased]
 
+### Changed
+- **Built-in engine and model provider.** Select `videoagents` in the engine menu or use `--engine videoagents` on the command line. The signed-in model provider now appears as **VideoAgents**. Existing settings and conversations carry over.
+
 ### Added
 - **Kling 4.5 Preview.** The RunningHub multi-image endpoint now has a model-limit preset and the `kling45-pe` prompt skill. VideoAgents checks that all 1–9 reference images are named before upload and converts project references to `@image_1` through `@image_9`.
 

@@ -233,8 +233,9 @@ def main():
     # 默认 None:未显式指定时走「Agent 级模型配置 > 继承派单方引擎」;
     # 显式传 --engine/--model 则强制覆盖该成员的 Agent 级配置(force)
     ap.add_argument("--engine", default=None,
+                    type=lambda value: "videoagents" if value in ("deepagents", "agentics") else value,
                     choices=["claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
-                             "deepagents"])
+                             "videoagents"])
     ap.add_argument("--wait", action="store_true")
     # 等待类默认 7200s(与运行超时缺省 2h 对齐);--confirm 未显式指定时按类别取默认(见下)
     ap.add_argument("--timeout", type=int, default=None)

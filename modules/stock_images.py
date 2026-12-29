@@ -4,7 +4,7 @@
 - openverse:免 Key。GET https://api.openverse.org/v1/images/,聚合 Flickr / Wikimedia Commons / Europeana /
   大都会 / 史密森尼 / 克利夫兰等。匿名每分钟 20 次、每天 200 次(响应头 x-ratelimit-*),缩略图 /thumb/ 另计
   anon_thumbnail 额度;匿名每页最多 20 条、最多翻到第 12 页(240 条),再往后 401。中文词只命中中文标题的条目,
-  所以页面有「译成英文」按钮(translate_query,走 Agentics 引擎当前的文本模型)。必须带 Accept: application/json。
+  所以页面有「译成英文」按钮(translate_query,走 VideoAgents 引擎当前的文本模型)。必须带 Accept: application/json。
   「生成模型」页音效 › Openverse 填了 Client ID / Secret 时沿用其令牌(额度更高),没填即匿名。
 - pexels / pixabay:各要一个免费 API Key,在「⚙️ 设置 → 存储与图库」填(genconfig.json 的 stock.<渠道>.api_key);
   留空时依次读环境变量 PEXELS_API_KEY / PIXABAY_API_KEY、素材库的 <数据目录>/.videoagents/footageconfig.json
@@ -514,8 +514,8 @@ def translate_query(text: str, conn: dict, timeout: int = 90) -> str:
     base = str(conn.get("base_url") or "").rstrip("/")
     model = str(conn.get("model") or "").strip()
     if not base or not model:
-        raise StockError(_t("Agentics 引擎没有选文本模型(「🎨 生成模型」页或控制台顶栏)",
-                            "No text model is selected for the Agentics engine (Generation Models page or top bar)"),
+        raise StockError(_t("VideoAgents 引擎没有选文本模型(「🎨 生成模型」页或控制台顶栏)",
+                            "No text model is selected for the VideoAgents engine (Generation Models page or top bar)"),
                          400)
     body = {"model": model, "temperature": 0, "max_tokens": 1024,
             "messages": [{"role": "system", "content": TRANSLATE_SYSTEM}, {"role": "user", "content": text}]}

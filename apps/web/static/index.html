@@ -332,7 +332,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
   <input type="hidden" id="project">
   <input type="file" id="proj-import-file" accept=".zip,application/zip" style="display:none">
   <label style="color:var(--dim);font-size:12px">引擎</label>
-  <select id="engine" title="Agent 执行引擎:claude / codex / kimicode / pi / opencode / grok / antigravity / agentics(内置,随 VideoAgents 安装;语言模型在 🎨 生成模型 页「语言模型/Agentics」配置)">
+  <select id="engine" title="Agent 执行引擎:claude / codex / kimicode / pi / opencode / grok / antigravity / videoagents(内置,随 VideoAgents 安装;语言模型在 🎨 生成模型 页「语言模型/VideoAgents」配置)">
     <option value="claude" selected>claudecode</option>
     <option value="codex">codex</option>
     <option value="kimi">kimicode</option>
@@ -340,14 +340,14 @@ a.hdr-icon:hover{border-color:var(--accent)}
     <option value="opencode">opencode</option>
     <option value="grok">grok</option>
     <option value="antigravity">antigravity</option>
-    <option value="deepagents">agentics</option>
+    <option value="videoagents">videoagents</option>
     <option value="external" data-no-i18n>other</option>
   </select>
   <button id="handoff-open" type="button" style="display:none" data-no-i18n aria-haspopup="dialog"></button>
   <label for="model" style="color:var(--dim);font-size:12px">语言模型</label>
   <select id="model"></select>
   <button id="smart-cfg" style="display:none" title="配置智能分配:手动选择高档(创作核心)/低档(轻量)所用的模型"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8.6M17.4 7H20M4 17h2.6M11.4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="15" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-  <select id="da-model" style="display:none" title="agentics 当前渠道的模型:即选即写入 🎨 生成模型 页「语言模型/Agentics」,两处同步"></select>
+  <select id="da-model" style="display:none" title="videoagents 当前渠道的模型:即选即写入 🎨 生成模型 页「语言模型/VideoAgents」,两处同步"></select>
   <input type="text" id="model-custom" style="width:130px;display:none" placeholder="输入模型ID">
   <div id="conn" title="实时连接状态"></div>
   <div id="preview-menu">
@@ -572,7 +572,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
       <div class="row" data-np-types="digital-human"><label>声音来源</label>
         <select id="np-voice-src" style="flex:1"><option value="recording">原始录音</option><option value="clone">克隆声音</option></select>
         <button type="button" class="info-btn" data-info="np-voice-src-info" title="说明">i</button></div>
-      <div class="note info-note" id="np-voice-src-info" data-np-types="digital-human">原始录音:上传一条已经录好的对话音频作母带,成片声音就是它。克隆声音:没有录音时,给每个说话人上传一段声音样本、写好台词稿,按样本的音色逐句合成对白再做数字人(需要「🎨 生成模型」页 TTS 选 Agentics 的 Voice Clone 模型、ComfyUI 的 Voice Clone 工作流或火山 Doubao-音频生成 1.0)。只上传本人或已获授权的声音</div>
+      <div class="note info-note" id="np-voice-src-info" data-np-types="digital-human">原始录音:上传一条已经录好的对话音频作母带,成片声音就是它。克隆声音:没有录音时,给每个说话人上传一段声音样本、写好台词稿,按样本的音色逐句合成对白再做数字人(需要「🎨 生成模型」页 TTS 选 VideoAgents 的 Voice Clone 模型、ComfyUI 的 Voice Clone 工作流或火山 Doubao-音频生成 1.0)。只上传本人或已获授权的声音</div>
       <div class="note" id="np-clone-hint" data-np-types="digital-human" data-np-voice="clone" style="display:none;color:var(--yellow,#e8a33d)"></div>
       <div class="row" data-np-types="audio-to-video digital-human mashup" data-np-voice="recording"><label><span data-np-types="audio-to-video mashup">讲述音频</span><span data-np-types="digital-human">音频母带</span></label>
         <div class="np-files"><button type="button" class="np-pick" data-pick="np-audio">选择文件</button><span class="np-picked" id="np-audio-picked"></span>
@@ -1038,7 +1038,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
     <div class="row"><label>轮次上限</label>
       <input type="number" id="conc-turns" min="10" max="1000" step="10" style="width:90px">
     <button type="button" class="info-btn" data-info="conc-info-turns" title="说明">i</button></div>
-    <div class="note info-note" id="conc-info-turns">单个工单内引擎的对话轮次上限,默认 250:仅对 claude 与 grok 引擎生效(headless 的 --max-turns 参数,不传则不限,这里主动设闸防失控循环);codex/pi/opencode/antigravity/agentics 引擎无此参数不受影响。撞上限时引擎会被直接切断且无法续跑,回执只显示退出码 1,已落盘的产物保留但核验与回执缺失——大批量工位(逐组选片、批量切片)一单几十组时 100 轮远远不够,如仍撞限优先调小派单批宽、其次上调本值。全局设置,保存后对后续启动的工单生效。</div>
+    <div class="note info-note" id="conc-info-turns">单个工单内引擎的对话轮次上限,默认 250:仅对 claude 与 grok 引擎生效(headless 的 --max-turns 参数,不传则不限,这里主动设闸防失控循环);codex/pi/opencode/antigravity/videoagents 引擎无此参数不受影响。撞上限时引擎会被直接切断且无法续跑,回执只显示退出码 1,已落盘的产物保留但核验与回执缺失——大批量工位(逐组选片、批量切片)一单几十组时 100 轮远远不够,如仍撞限优先调小派单批宽、其次上调本值。全局设置,保存后对后续启动的工单生效。</div>
     <div class="row"><label>思考深度</label>
       <select id="conc-effort" style="width:160px">
         <option value="">引擎默认</option>
@@ -1049,7 +1049,7 @@ a.hdr-icon:hover{border-color:var(--accent)}
         <option value="max">max</option>
       </select>
     <button type="button" class="info-btn" data-info="conc-info-effort" title="说明">i</button></div>
-    <div class="note info-note" id="conc-info-effort">思考深度(Thinking Effort)统一设置,默认「引擎默认」:派单时按当前引擎翻译成各自的推理强度参数——claude → --effort,codex → model_reasoning_effort(无 max,按 xhigh),pi → --thinking,opencode → --variant(模型没有该档位时被忽略),grok → --reasoning-effort(无 max,按 xhigh),antigravity → --effort,agentics → --thinking(本地模型不传);kimi CLI 无对应参数,不受影响。越深越稳但越慢、token 消耗越高;「引擎默认」不传任何参数,沿用各引擎自身配置(如 ~/.claude/settings.json 的 effortLevel、~/.codex/config.toml 的 model_reasoning_effort)。全局设置,对所有 Agent 生效,保存后对后续启动的工单生效。</div>
+    <div class="note info-note" id="conc-info-effort">思考深度(Thinking Effort)统一设置,默认「引擎默认」:派单时按当前引擎翻译成各自的推理强度参数——claude → --effort,codex → model_reasoning_effort(无 max,按 xhigh),pi → --thinking,opencode → --variant(模型没有该档位时被忽略),grok → --reasoning-effort(无 max,按 xhigh),antigravity → --effort,videoagents → --thinking(本地模型不传);kimi CLI 无对应参数,不受影响。越深越稳但越慢、token 消耗越高;「引擎默认」不传任何参数,沿用各引擎自身配置(如 ~/.claude/settings.json 的 effortLevel、~/.codex/config.toml 的 model_reasoning_effort)。全局设置,对所有 Agent 生效,保存后对后续启动的工单生效。</div>
     <div class="row"><label>白模自检</label>
       <span style="display:flex;align-items:center;gap:8px;flex:1"><input type="checkbox" id="conc-wbcheck" checked style="flex:none;width:auto;margin:0"><span onclick="$('#conc-wbcheck').click()" style="cursor:pointer">白模调度编译后出静帧自检取景</span></span>
     <button type="button" class="info-btn" data-info="conc-info-wbcheck" title="说明">i</button></div>
@@ -1345,7 +1345,7 @@ function uiAlert(message){
   });
 }
 
-/* 顶栏「语言模型」下拉的「智能分配」选项(各引擎默认;agentics(engine id deepagents)无此选项):
+/* 顶栏「语言模型」下拉的「智能分配」选项(各引擎默认;videoagents无此选项):
    选中→策略切 smart_<引擎>(按 Agent 任务复杂度自动分配模型),选具体模型→策略回 global 跟随全局 */
 const SMART='__smart';
 const SMART_MODE_BY_ENGINE={claude:'smart_claude',codex:'smart_codex',kimi:'smart_kimi',pi:'smart_pi',opencode:'smart_deepseek',grok:'smart_grok',antigravity:'smart_antigravity'};
@@ -1415,12 +1415,12 @@ const MODEL_OPTIONS={
   opencode:[[SMART,'智能分配'],...OPENCODE_STATIC,['','默认(CLI配置)'],['__custom','自定义…']],
   grok:[[SMART,'智能分配'],...GROK_STATIC,['','默认(CLI配置)'],['__custom','自定义…']],
   antigravity:[[SMART,'智能分配'],...AGY_STATIC,['','默认(CLI配置)'],['__custom','自定义…']],
-  deepagents:[['agentics','Agentics'],['local','本地模型'],['cloud','云端模型'],['openrouter','OpenRouter']],   // agentics 引擎(内置 pi)。第一层=生效渠道开关(存 genconfig);第二层 #da-model=该渠道模型,同样即选即存;API Key/端点在 🎨 生成模型 页「语言模型/Agentics」配置
+  videoagents:[['videoagents','VideoAgents'],['local','本地模型'],['cloud','云端模型'],['openrouter','OpenRouter']],   // videoagents 引擎(内置 pi)。第一层=生效渠道开关(存 genconfig);第二层 #da-model=该渠道模型,同样即选即存;API Key/端点在 🎨 生成模型 页「语言模型/VideoAgents」配置
 };
 // 云端模型 / OpenRouter 渠道 2026-10-22 起不列(仍是生效渠道时照常列出);🎨 生成模型 页的云端模型标签 2026-10-26 已恢复显示,顶栏未跟
 const DA_HIDDEN=['cloud','openrouter'];
-function daChannelOptions(){return MODEL_OPTIONS.deepagents.filter(([v])=>!DA_HIDDEN.includes(v)||v===DA_PROVIDER)}
-let DA_PROVIDER='agentics';   // deepagents 生效渠道缓存(服务端 genconfig 为准,syncDaProvider/切引擎时同步)
+function daChannelOptions(){return MODEL_OPTIONS.videoagents.filter(([v])=>!DA_HIDDEN.includes(v)||v===DA_PROVIDER)}
+let DA_PROVIDER='videoagents';   // videoagents 生效渠道缓存(服务端 genconfig 为准,syncDaProvider/切引擎时同步)
 let DA_MODEL='';           // 当前渠道的真实模型 ID；顶栏选项值 local/openrouter 只是渠道名
 let PI_MODEL_ERROR='';
 async function loadPiModelOptions(refresh=false){
@@ -1529,7 +1529,7 @@ async function populateModels(engine,selected=null){
   if($('#engine').value!==engine)return;   // 等模型接口期间用户已切到其他引擎
   consoleEngine=engine;
   const sel=$('#model'); sel.innerHTML='';
-  const opts=engine==='deepagents'?daChannelOptions():MODEL_OPTIONS[engine];
+  const opts=engine==='videoagents'?daChannelOptions():MODEL_OPTIONS[engine];
   opts.forEach(([v,label])=>{
     const o=document.createElement('option'); o.value=v; o.textContent=label;
     if(v===SMART)o.title=smartTitle(engine);
@@ -1539,9 +1539,9 @@ async function populateModels(engine,selected=null){
   if(selected!==null&&values.includes(selected))sel.value=selected;
   else if(selected&&values.includes('__custom')){
     sel.value='__custom';$('#model-custom').value=selected;
-  }else sel.value=engine==='deepagents'?DA_PROVIDER:MODEL_OPTIONS[engine][0][0];
-  sel.title=engine==='deepagents'
-    ?'agentics 生效渠道:Agentics/本地模型;右侧下拉选该渠道的模型,端点与 API Key 在 🎨 生成模型 页「语言模型/Agentics」配置'
+  }else sel.value=engine==='videoagents'?DA_PROVIDER:MODEL_OPTIONS[engine][0][0];
+  sel.title=engine==='videoagents'
+    ?'videoagents 生效渠道:VideoAgents/本地模型;右侧下拉选该渠道的模型,端点与 API Key 在 🎨 生成模型 页「语言模型/VideoAgents」配置'
     :engine==='pi'?(PI_MODEL_ERROR?'pi 模型列表读取失败:'+PI_MODEL_ERROR:'来自当前 pi 登录凭证的可用模型')
     :engine==='opencode'?(OPENCODE_MODEL_ERROR?'opencode 模型列表读取失败:'+OPENCODE_MODEL_ERROR:'来自当前 opencode 登录凭证的可用模型')
     :engine==='codex'?(CODEX_MODEL_ERROR?'codex 模型列表读取失败:'+CODEX_MODEL_ERROR:'来自 codex CLI 官方模型目录,随 CLI 版本自动更新')
@@ -1551,11 +1551,11 @@ async function populateModels(engine,selected=null){
     :engine==='grok'?(GROK_MODEL_ERROR?'grok 模型列表读取失败:'+GROK_MODEL_ERROR:'来自当前 grok 登录凭证的可用模型')
     :engine==='antigravity'?(AGY_MODEL_ERROR?'antigravity 模型列表读取失败:'+AGY_MODEL_ERROR:'来自当前 antigravity 登录凭证的可用模型'):'';
   $('#model-custom').style.display=sel.value==='__custom'?'':'none';
-  renderDaModels();   // agentics 显示第二层模型下拉,其余引擎隐藏
+  renderDaModels();   // videoagents 显示第二层模型下拉,其余引擎隐藏
   syncSmartCfgBtn();
 }
 function getModel(){
-  if(consoleEngine==='deepagents')return DA_MODEL;
+  if(consoleEngine==='videoagents')return DA_MODEL;
   const v=$('#model').value;
   if(v===SMART)return '';   // 智能分配:由任务档位决定,全局不指定
   return v==='__custom' ? $('#model-custom').value.trim() : v;
@@ -1569,8 +1569,8 @@ let _gmSyncTimer;
 function savePrefs(){
   const prefs={
     engine:consoleEngine, model:$('#model').value,
-    // deepagents 的自定义模型存 genconfig,不占 model_custom(保留其他引擎的自定义模型 ID)
-    model_custom:consoleEngine==='deepagents'?(loadPrefs().model_custom||''):$('#model-custom').value,
+    // videoagents 的自定义模型存 genconfig,不占 model_custom(保留其他引擎的自定义模型 ID)
+    model_custom:consoleEngine==='videoagents'?(loadPrefs().model_custom||''):$('#model-custom').value,
     project:$('#project').value,
   };
   localStorage.setItem(PREFS_KEY,JSON.stringify({...prefs,handoff:isExternal()}));
@@ -1584,16 +1584,18 @@ async function restorePrefs(){
   if(!p.engine&&!p.model&&!p.project){
     try{Object.assign(p,(await api('/api/v1/config/ui-prefs')).prefs||{})}catch(e){}
   }
+  p.engine=engName(p.engine);
+  if(p.engine==='videoagents'&&p.model==='agentics')p.model='videoagents';
   if(p.engine==='codex'&&p.model==='gpt-5.5')p.model='gpt-5.6-sol'; // 旧默认一次性迁移
   if(p.engine&&MODEL_OPTIONS[p.engine])$('#engine').value=p.engine;
-  // 首装(本地与服务端都没存过引擎):桌面端默认 agentics(内置 pi,不用安装;没登录时开屏提示登录);
+  // 首装(本地与服务端都没存过引擎):桌面端默认 videoagents(内置 pi,不用安装;没登录时开屏提示登录);
   // 网页版中文界面默认 kimicode(开屏随之检测并引导安装 Kimi Code),其余语言 claudecode
-  else if(!p.engine)$('#engine').value=window.videoagentsDesktop?'deepagents':I18N.lang==='zh'?'kimi':'claude';
+  else if(!p.engine)$('#engine').value=window.videoagentsDesktop?'videoagents':I18N.lang==='zh'?'kimi':'claude';
   await populateModels($('#engine').value,p.model||null);
   if(p.model&&[...$('#model').options].some(o=>o.value===p.model)){
     $('#model').value=p.model;
     $('#model-custom').style.display=p.model==='__custom'?'':'none';
-  }else if(p.model&&$('#engine').value!=='deepagents'&&[...$('#model').options].some(o=>o.value==='__custom')){
+  }else if(p.model&&$('#engine').value!=='videoagents'&&[...$('#model').options].some(o=>o.value==='__custom')){
     $('#model').value='__custom';
     $('#model-custom').value=p.model;
     $('#model-custom').style.display='';
@@ -1934,19 +1936,19 @@ function npApplyType(type){
 }
 const npCloneVoice=()=>NP_TYPE==='digital-human'&&$('#np-voice-src').value==='clone';
 $('#np-voice-src').onchange=()=>npApplyType(NP_TYPE);
-// 当前 TTS 渠道能不能按样本克隆(与 genmedia.clone_support 同口径;Agentics 模型是否收参考音频要提交时才知道)
+// 当前 TTS 渠道能不能按样本克隆(与 genmedia.clone_support 同口径;VideoAgents 模型是否收参考音频要提交时才知道)
 let NP_CLONE_REQ=0;
 async function npCloneHint(){
   const box=$('#np-clone-hint'),req=++NP_CLONE_REQ;
   let ok=true;
   try{
     const tts=((await api('/api/v1/config/generation')).tts)||{},pc=tts[tts.provider]||{};
-    ok=tts.provider==='agentics'?!!pc.clone
+    ok=tts.provider==='videoagents'?!!pc.clone
       :tts.provider==='comfyui'?!!(['rh_cn','rh_ai'].includes(pc.mode)?pc.rh_workflow_id:pc.workflow)
       :tts.provider==='volcengine'?(pc.voice_mode==='design'):false;   // 火山音色设计 = 音频生成 1.0 / 1.5,都能带参考音频
   }catch(e){}
   if(req!==NP_CLONE_REQ)return;
-  box.textContent=ok?'':t('当前 TTS 渠道不能按样本克隆声音:到「🎨 生成模型」页 TTS 换成 Agentics(Voice Clone 模型)、ComfyUI(Voice Clone 工作流)或火山 Doubao-音频生成 1.0;也可以先建项目,开工前再换');
+  box.textContent=ok?'':t('当前 TTS 渠道不能按样本克隆声音:到「🎨 生成模型」页 TTS 换成 VideoAgents(Voice Clone 模型)、ComfyUI(Voice Clone 工作流)或火山 Doubao-音频生成 1.0;也可以先建项目,开工前再换');
   box.style.display=ok?'none':'';
 }
 document.querySelectorAll('#np-modal .np-type').forEach(b=>b.onclick=()=>{npApplyType(b.dataset.type);npShowStep(NP_STEP)});   // 总步数随类型变
@@ -2000,7 +2002,7 @@ async function npcvMusicHint(){
   if(v==='library')msg=t('新项目的音乐库是空的:在第 2 步「素材」里带上音乐文件(会放进参考文件「音乐」分类),或建好后到 项目设置 → 音乐库 入库;选好的曲子会被截到片长、测出节拍,画面切点对到拍上');
   else if(v==='model'){
     try{const g=await api('/api/v1/config/generation');if(((g.music||{}).provider||'code')==='code')
-      msg=t('「🎨 生成模型」页音乐现在选的是「代码作曲」:选这一项须先到那里换成一个音乐模型(Agentics / OpenRouter / ElevenLabs / ComfyUI),否则开工时会停在配乐这一步')}catch(e){}
+      msg=t('「🎨 生成模型」页音乐现在选的是「代码作曲」:选这一项须先到那里换成一个音乐模型(VideoAgents / OpenRouter / ElevenLabs / ComfyUI),否则开工时会停在配乐这一步')}catch(e){}
   }
   if(req!==NPCV_MUSIC_REQ)return;
   box.textContent=msg;box.style.display=msg?'':'none';
@@ -2339,14 +2341,14 @@ $('#np-skip').onclick=async()=>{   // 后续步骤按当前值(未改即默认)�
 };
 
 
-/* ---------- agentics(engine id deepagents,内置 pi)渠道/模型两层下拉 ----------
-   第一层 #model = 生效渠道(Agentics/本地模型;云端模型/OpenRouter 不列,是生效渠道时照常列出),第二层 #da-model = 该渠道的具体模型;
-   两层都即选即写回 genconfig.deepagents,与 🎨 生成模型 页「语言模型/Agentics」共用同一份配置(端点/API Key 仍在该页配)。
-   模型清单按渠道拉取:Agentics→/providers/agentics/models?modality=text;OpenRouter→/providers/openrouter/models?modality=text
-   (text-models.js 推荐置顶);本地/云端→/providers/deepagents/models?provider=…(端点 /models;拉不到只列已保存模型)。 */
-const DA_PROVIDERS=['agentics','local','cloud','openrouter'];
+/* ---------- videoagents(内置 pi)渠道/模型两层下拉 ----------
+   第一层 #model = 生效渠道(VideoAgents/本地模型;云端模型/OpenRouter 不列,是生效渠道时照常列出),第二层 #da-model = 该渠道的具体模型;
+   两层都即选即写回 genconfig.videoagents,与 🎨 生成模型 页「语言模型/VideoAgents」共用同一份配置(端点/API Key 仍在该页配)。
+   模型清单按渠道拉取:VideoAgents→/providers/videoagents/models?modality=text;OpenRouter→/providers/openrouter/models?modality=text
+   (text-models.js 推荐置顶);本地/云端→/providers/videoagents/endpoint-models?provider=…(端点 /models;拉不到只列已保存模型)。 */
+const DA_PROVIDERS=['videoagents','local','cloud','openrouter'];
 const TEXT_LISTS=window.TEXT_MODEL_LISTS||{openrouter:[]};
-let DA_CFG={};              // 服务端 genconfig.deepagents 副本(syncDaSelect 更新)
+let DA_CFG={};              // 服务端 genconfig.videoagents 副本(syncDaSelect 更新)
 const DA_LISTS={};          // 各渠道已拉取的模型清单 [[id,label],...](本页生命周期内缓存;回到页面时清空重拉)
 const DA_LIST_ERR={};       // 各渠道清单拉取错误(显示在第二层下拉 title)
 const DA_SEQ={};            // 拉取竞态计数(只采纳最后一次)
@@ -2355,10 +2357,10 @@ function daSavedModel(p){
   return p==='local'?(c.model||''):(c.custom_model||c.model||'');
 }
 function syncDaSelect(cfg){
-  DA_CFG=cfg.deepagents||{};
-  DA_PROVIDER=DA_PROVIDERS.includes(DA_CFG.provider)?DA_CFG.provider:'agentics';
+  DA_CFG=cfg.videoagents||{};
+  DA_PROVIDER=DA_PROVIDERS.includes(DA_CFG.provider)?DA_CFG.provider:'videoagents';
   DA_MODEL=daSavedModel(DA_PROVIDER);
-  if($('#engine').value!=='deepagents')return;
+  if($('#engine').value!=='videoagents')return;
   const sel=$('#model');
   const opts=daChannelOptions();
   if([...sel.options].map(o=>o.value).join()!==opts.map(x=>x[0]).join()){   // 生效渠道进出隐藏名单时重排第一层
@@ -2374,7 +2376,7 @@ async function syncDaProvider(){try{syncDaSelect(await api('/api/v1/config/gener
 /* 第二层下拉渲染:已拉到清单用清单,否则只列已保存模型;保存值不在清单内也单列一项;未设模型→「(未选模型)」占位 */
 function renderDaModels(){
   const sel=$('#da-model'),custom=$('#model-custom');
-  if($('#engine').value!=='deepagents'){sel.style.display='none';return}
+  if($('#engine').value!=='videoagents'){sel.style.display='none';return}
   const p=DA_PROVIDER,saved=daSavedModel(p);
   let list=DA_LISTS[p]||[];
   if(saved&&!list.some(([v])=>v===saved))list=[[saved,saved],...list];   // 已保存模型不在清单里也列一项,不回显成「自定义…」
@@ -2387,15 +2389,15 @@ function renderDaModels(){
   sel.style.display='';
   sel.title=DA_LIST_ERR[p]
     ?t('模型列表读取失败:')+DA_LIST_ERR[p]+'('+t('仍可选「自定义…」手填模型 ID')+')'
-    :t('agentics 当前渠道的模型:即选即写入 🎨 生成模型 页「语言模型/Agentics」,两处同步');
+    :t('videoagents 当前渠道的模型:即选即写入 🎨 生成模型 页「语言模型/VideoAgents」,两处同步');
 }
 async function loadDaModels(p,refresh=false){
   if(DA_LISTS[p]&&!refresh)return;
   const seq=DA_SEQ[p]=(DA_SEQ[p]||0)+1;
   let list=null;
   try{
-    if(p==='agentics'){
-      const r=await api('/api/v1/providers/agentics/models?modality=text'+(refresh?'&refresh=1':''));
+    if(p==='videoagents'){
+      const r=await api('/api/v1/providers/videoagents/models?modality=text'+(refresh?'&refresh=1':''));
       const prof=new Map((r.profiles||[]).map(x=>[x.profile_code,x]));
       list=(r.models||[]).map(m=>[m.id,(prof.get(m.id)||{}).name||m.name||m.id]);
     }else if(p==='openrouter'){
@@ -2403,7 +2405,7 @@ async function loadDaModels(p,refresh=false){
       const rec=TEXT_LISTS.openrouter,recIds=new Set(rec.map(o=>o[0]));
       list=[...rec.map(([v,l])=>[v,'⭐ '+t(l)]),...(r.models||[]).filter(m=>!recIds.has(m.id)).map(m=>[m.id,m.name||m.id])];
     }else{
-      const r=await api('/api/v1/providers/deepagents/models?provider='+p);
+      const r=await api('/api/v1/providers/videoagents/endpoint-models?provider='+p);
       list=(r.models||[]).map(id=>[id,id]);
     }
     DA_LIST_ERR[p]='';
@@ -2416,13 +2418,13 @@ async function loadDaModels(p,refresh=false){
   if(DA_PROVIDER===p)renderDaModels();
 }
 /* 第二层选中(或自定义输入)→ 写回当前渠道的模型字段(字段口径与 🎨 生成模型 页 pickModel 一致:
-   local 只有 model;agentics 只用 model;cloud/openrouter 清单内 custom_model 清空、手填则 model=custom_model) */
+   local 只有 model;videoagents 只用 model;cloud/openrouter 清单内 custom_model 清空、手填则 model=custom_model) */
 async function setDaModel(model){
   const p=DA_PROVIDER,sel=$('#da-model');
   const inList=(DA_LISTS[p]||[]).some(([v])=>v===model);
-  const patch=p==='local'?{model}:p==='agentics'?{model,custom_model:''}:{model,custom_model:inList?'':model};
+  const patch=p==='local'?{model}:p==='videoagents'?{model,custom_model:''}:{model,custom_model:inList?'':model};
   try{
-    syncDaSelect((await api('/api/v1/config/generation',{deepagents:{[p]:patch},project:$('#project').value.trim()||'demo'})).config);
+    syncDaSelect((await api('/api/v1/config/generation',{videoagents:{[p]:patch},project:$('#project').value.trim()||'demo'})).config);
     sel.style.borderColor='var(--green)';
     setTimeout(()=>sel.style.borderColor='',1200);
   }catch(e){await uiAlert('切换失败:'+e.message);renderDaModels()}
@@ -2587,34 +2589,34 @@ function engWaitDone(engine,r){
   }else engRender(engine,r);   // 终端里装好了但还没登录 → 切到登录步骤
 }
 function engClose(){engStop();$('#eng-modal').style.display='none'}
-/* agentics(engine id deepagents)是随安装包打包的 pi,不用安装:生效渠道为 Agentics 而没登录时弹窗提示登录
+/* videoagents是随安装包打包的 pi,不用安装:生效渠道为 VideoAgents 而没登录时弹窗提示登录
    (桌面端「登录」直接走账号登录,登录后应用自动重启);内置 pi 缺失(源码版没 make install-pi)也在这里提示 */
-async function checkAgenticsEngine(){
+async function checkVideoAgentsEngine(){
   let r;
-  try{r=await api(engApi('deepagents','availability'))}
+  try{r=await api(engApi('videoagents','availability'))}
   catch(e){return}
   if(r.available&&r.logged_in!==false)return;
-  if($('#engine').value!=='deepagents')return;   // 检测期间用户又切了引擎
+  if($('#engine').value!=='videoagents')return;   // 检测期间用户又切了引擎
   engStop();
-  ENG.engine='deepagents';ENG.av=r;engSetMode('setup');
+  ENG.engine='videoagents';ENG.av=r;engSetMode('setup');
   $('#eng-err').textContent='';$('#eng-status').textContent='';
   $('#eng-log').style.display='none';$('#eng-cmd').style.display='none';
   const bridge=desktopAuthBridge();
   if(!r.available){
-    $('#eng-title').textContent='⚠️ '+t('未找到内置的 Agentics 引擎');
+    $('#eng-title').textContent='⚠️ '+t('未找到内置的 VideoAgents 引擎');
     $('#eng-note').textContent=r.error||'';
     engShowButtons({});
   }else{
     $('#eng-title').textContent='🔑 '+t('登录后即可开始使用');
     $('#eng-note').textContent=bridge
-      ?t('Agentics 引擎使用你的 VideoAgents 账号调用语言模型,登录账号后即可开始使用。')
-      :t('Agentics 引擎使用 VideoAgents 账号调用语言模型,需要在 VideoAgents 桌面版登录后使用;也可在 🎨 生成模型 页「语言模型/Agentics」改用本地模型。');
+      ?t('VideoAgents 引擎使用你的 VideoAgents 账号调用语言模型,登录账号后即可开始使用。')
+      :t('VideoAgents 引擎使用 VideoAgents 账号调用语言模型,需要在 VideoAgents 桌面版登录后使用;也可在 🎨 生成模型 页「语言模型/VideoAgents」改用本地模型。');
     engShowButtons({login:!!bridge});
   }
   $('#eng-modal').style.display='flex';
 }
 async function checkEngineCli(engine){
-  if(engine==='deepagents')return checkAgenticsEngine();
+  if(engine==='videoagents')return checkVideoAgentsEngine();
   const info=ENGINE_CLI[engine];if(!info)return;
   let r;
   try{r=await api(engApi(engine,'availability'))}
@@ -2759,7 +2761,7 @@ $('#eng-term').onclick=async()=>{
 };
 $('#eng-login').onclick=async()=>{
   const engine=ENG.engine,info=ENGINE_CLI[engine];
-  if(engine==='deepagents'){   // agentics:桌面端账号登录,登录成功后应用自动重启
+  if(engine==='videoagents'){   // videoagents:桌面端账号登录,登录成功后应用自动重启
     const bridge=desktopAuthBridge();if(!bridge)return;
     $('#eng-err').textContent='';
     try{if(!await bridge.login())$('#eng-status').textContent=t('已取消登录')}
@@ -2788,7 +2790,7 @@ $('#eng-recheck').onclick=async()=>{
     if(!r.busy_blocks)$('#eng-err').textContent=I18N.f('仍是旧版本 {v}',{v:r.installed});
     return;
   }
-  if(engine==='deepagents'){engClose();checkAgenticsEngine();return}
+  if(engine==='videoagents'){engClose();checkVideoAgentsEngine();return}
   if(!info){engClose();return}
   let r=null;try{r=await api(engApi(engine,'availability'))}catch(e){}
   if(!r||(r.available&&r.logged_in!==false)){engClose();return}
@@ -3082,7 +3084,7 @@ function npsgFromVideoModel(){
 function npsgModelHint(){
   const el=$('#npsg-model-hint');if(!el)return;
   const m=NP_VIDEO_MODEL,active=sgActivePreset('npsg');
-  // 未识别:Agentics 未登录拉不到 profile 时 label 即渠道名,无从核对,不提示
+  // 未识别:VideoAgents 未登录拉不到 profile 时 label 即渠道名,无从核对,不提示
   if(m&&!m.family&&m.label&&m.label!==m.provider&&!NP_SG_TOUCHED){
     el.textContent=I18N.f('⚠ 生成模型设置里当前生效的视频模型 {model} 不属于以上预设口径,已按默认 {preset} 填入,请按该模型实际能力核对下面四个上限',
       {model:m.label,preset:active?SG_PRESET_NAMES[active]:t('手动值')});
@@ -3705,7 +3707,7 @@ $('#voice-dl').onclick=async()=>{
 /* ---------- NSFW 模式弹窗(设置菜单「高级」;开关 + 三类备用模型 + 兜底开关,即选即存 state.json#nsfw;
    服务端 core.nsfw_settings / genmedia.nsfw_settings 同读) ---------- */
 let NSFW=null;
-const NSFW_PROV_NAMES={volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',openrouter:'OpenRouter',comfyui:'ComfyUI',agentics:'Agentics'};
+const NSFW_PROV_NAMES={volcengine:'火山引擎',byteplus:'火山引擎',fal:'Fal',minimax:'MiniMax',rhapi:'RH',openrouter:'OpenRouter',comfyui:'ComfyUI',videoagents:'VideoAgents'};
 // 火山引擎 / BytePlus 合并为一个「火山引擎」渠道(2026-12-03):hidden = 不是当前接口区域的那个,不列;已选中的仍显示并标出区域
 const NSFW_ARK_OFF={volcengine:'火山引擎(国内版)',byteplus:'火山引擎(海外版)'};
 const nsfwProvName=c=>t((c.hidden&&NSFW_ARK_OFF[c.id])||NSFW_PROV_NAMES[c.id]||c.id);
@@ -3720,13 +3722,13 @@ function nsfwOpt(sel,rows,value,unsetLabel){   // rows: [{id,label,disabled,titl
 }
 function nsfwTextModelRows(engine){
   if(!engine)return [];
-  if(engine==='deepagents')return [{id:'__custom',label:t('自定义…')}];
+  if(engine==='videoagents')return [{id:'__custom',label:t('自定义…')}];
   return (MODEL_OPTIONS[engine]||[]).filter(([v])=>v!==SMART&&v!=='').map(([v,l])=>({id:v,label:v==='__custom'?t('自定义…'):l}));
 }
 function nsfwImageModelRows(prov){
   if(!prov)return [];
   const ch=(NSFW.image_channels||[]).find(c=>c.id===prov)||{};
-  if(prov==='agentics'||prov==='rhapi')return [];   // 文生图/图生图 profile/模型由「生成模型」页决定
+  if(prov==='videoagents'||prov==='rhapi')return [];   // 文生图/图生图 profile/模型由「生成模型」页决定
   if(prov==='comfyui')return (ch.modes||[]).map(m=>({id:m.id,label:t(m.label||m.id),disabled:!m.configured,title:m.configured?'':t('该运行方式未配置')}));
   const rows=((window.IMAGE_MODEL_LISTS||{})[prov]||[]).map(([id,l])=>({id,label:id+' · '+l.split('·')[0].trim()}));
   if(ch.model&&!rows.some(r=>r.id===ch.model))rows.unshift({id:ch.model,label:ch.model+' · '+t('生成模型页当前所选')});
@@ -3737,7 +3739,7 @@ function nsfwVideoModelRows(prov){
   if(!prov)return [];
   const vp=(NSFW.video_providers||[]).find(v=>v.id===prov)||{};
   const rows=(vp.models||[]).map(m=>({id:m.id,label:m.label||m.id,disabled:m.configured===false,title:m.configured===false?t('该运行方式未配置'):''}));
-  if(prov!=='comfyui'&&prov!=='agentics')rows.push({id:'__custom',label:t('自定义…')});
+  if(prov!=='comfyui'&&prov!=='videoagents')rows.push({id:'__custom',label:t('自定义…')});
   return rows;
 }
 function nsfwRenderModels(kind){
@@ -3758,14 +3760,14 @@ function nsfwRender(d){
   const jm=d.judge_model||{};
   $('#nsfw-judge').checked=!!d.judge;
   $('#nsfw-judge').disabled=!jm.ready&&!d.judge;
-  $('#nsfw-judge-st').textContent=jm.ready?I18N.f('审核模型:{p} · {m}',{p:jm.provider==='agentics'?'Agentics':'OpenRouter',m:jm.model})
+  $('#nsfw-judge-st').textContent=jm.ready?I18N.f('审核模型:{p} · {m}',{p:jm.provider==='videoagents'?'VideoAgents':'OpenRouter',m:jm.model})
     :(d.judge?t('⚠ 审核模型现在不可用,运行里只按拒绝套话判'):t('未配置审核模型:先到「🎨 生成模型」页「🛡 审核模型」配置'))+(jm.error?' ('+jm.error+')':'');
   $('#nsfw-st').textContent=d.enabled?t('✓ 已开启:标记 NSFW 的工单/分镜组改走备用模型'):t('已关闭:全部按主模型执行');
   $('#nsfw-body').style.opacity=d.enabled?'1':'.55';
-  nsfwOpt($('#nsfw-t-engine'),(d.engines||[]).map(e=>({id:e,label:e==='claude'?'claudecode':e==='kimi'?'kimicode':e==='deepagents'?'agentics':e})),d.text.engine,t('不设置'));
+  nsfwOpt($('#nsfw-t-engine'),(d.engines||[]).map(e=>({id:e,label:e==='claude'?'claudecode':e==='kimi'?'kimicode':engName(e)})),d.text.engine,t('不设置'));
   // MiniMax 与非当前区域的方舟渠道界面隐藏(同「生成模型」页):已选中的仍显示
   nsfwOpt($('#nsfw-i-prov'),(d.image_channels||[]).filter(c=>(c.id!=='minimax'&&!c.hidden)||d.image.provider===c.id).map(c=>({id:c.id,label:nsfwProvName(c)+(c.configured?'':' '+t('(未配 Key)')),disabled:!c.configured})),d.image.provider,t('不设置'));
-  nsfwOpt($('#nsfw-v-prov'),(d.video_providers||[]).filter(c=>(c.id!=='minimax'&&!c.hidden)||d.video.provider===c.id).map(c=>({id:c.id,label:nsfwProvName(c)+(c.configured?'':' '+t(c.id==='agentics'?'(未登录)':'(未配 Key)')),disabled:!c.configured})),d.video.provider,t('不设置'));
+  nsfwOpt($('#nsfw-v-prov'),(d.video_providers||[]).filter(c=>(c.id!=='minimax'&&!c.hidden)||d.video.provider===c.id).map(c=>({id:c.id,label:nsfwProvName(c)+(c.configured?'':' '+t(c.id==='videoagents'?'(未登录)':'(未配 Key)')),disabled:!c.configured})),d.video.provider,t('不设置'));
   ['t','i','v'].forEach(nsfwRenderModels);
 }
 async function nsfwLoad(){
@@ -4178,12 +4180,12 @@ async function renderResources(fresh){
     const known=typeof b.balance==='number';
     return `<div class="res-bal"><span class="nm">${name}</span><span class="amt${known?'':' unknown'}">${known?sym+b.balance.toFixed(2):t('未知')}</span></div>`;
   };
-  // Agentics 余额:桌面端账号已登录即显示,不受「资源消耗 设置」开关控制(余额来自桌面桥,不经 /resources)
+  // VideoAgents 余额:桌面端账号已登录即显示,不受「资源消耗 设置」开关控制(余额来自桌面桥,不经 /resources)
   const bridge=desktopAuthBridge();
   if(bridge){
     let acct=null;
     try{acct=await bridge.account()}catch(e){}
-    if(acct)h+=bal('Agentics '+t('余额'),{balance:Number.isFinite(Number(acct.balance))?Number(acct.balance):null},bridge.distribution==='oss'?'¥':'$');   // SMT(oss)版人民币,AGT(s3)版美元
+    if(acct)h+=bal('VideoAgents '+t('余额'),{balance:Number.isFinite(Number(acct.balance))?Number(acct.balance):null},bridge.distribution==='oss'?'¥':'$');   // SMT(oss)版人民币,AGT(s3)版美元
   }
   if(r.openrouter&&r.openrouter.configured)h+=bal('OpenRouter '+t('余额'),r.openrouter,'$');
   if(r.volc&&r.volc.configured)h+=bal(t('火山引擎')+' '+t('余额'),r.volc,'¥');
@@ -4250,7 +4252,7 @@ function initializeDesktopLogin(){
   const bridge=desktopAuthBridge(),item=$('#menu-account');
   if(!item||!bridge)return;
   item.style.display='block';
-  // 发行版标识来自打包时的 build-info.json:shumati.cn 版显示 SMT ID,agentics.world 版显示 AGT ID
+  // 发行版标识来自打包时的 build-info.json:shumati.cn 版显示 SMT ID,videoagents.cc 版显示 AGT ID
   const idLabel={oss:'SMT ID',s3:'AGT ID'}[bridge.distribution];
   if(idLabel)$('#acct-id-label').textContent=idLabel;
   // 「关于」链接:AGT(s3)版与网页版 = videoagents.cc(页面默认值),SMT(oss)版 = shumati.cn/videoagents/
@@ -4440,7 +4442,7 @@ async function applyAmMode(force=true){
   }catch(err){await uiAlert('切换失败:'+err.message)}
 }
 
-function engName(e){return e==='deepagents'?'agentics':e}
+function engName(e){return e==='deepagents'||e==='agentics'?'videoagents':e}
 function updateModelBtn(){
   const b=$('#task-tier');
   b.style.display=smartModeNow()?'':'none';
@@ -4450,7 +4452,7 @@ function updateModelBtn(){
 /* ---------- 智能分配高/低档模型配置(顶栏「语言模型」选「智能分配」时右侧按钮) ----------
    改的是 genconfig.smart_models.<smart_策略>.high/low(引擎随策略固定,只换模型);选回内置默认
    存空串,内置默认随版本升级跟着变。保存后新任务按新两档生效。 */
-const smartModeNow=()=>$('#engine').value!=='deepagents'&&$('#model').value===SMART
+const smartModeNow=()=>$('#engine').value!=='videoagents'&&$('#model').value===SMART
   ?(SMART_MODE_BY_ENGINE[$('#engine').value]||''):'';
 function smartTiers(engine){   // {cur:{high,low}, builtin:{high,low}};接口没回(旧服务端)时为空
   const mode=SMART_MODE_BY_ENGINE[engine]||'';
@@ -4796,18 +4798,18 @@ function liveBox(runId){
     await populateModels(engine,engine===consoleEngine?$('#model').value:null);
     if($('#engine').value!==engine)return;
     savePrefs();
-    checkEngineCli($('#engine').value);   // 先于下面的配置同步:同步失败(如浏览器版未登录 Agentics 时保存配置 401)也照常引导安装 / 登录
-    if($('#engine').value==='deepagents')syncDaProvider();
-    await applyAmMode();   // 切引擎即同步全部 Agent 策略(deepagents 无智能分配→回 global)
+    checkEngineCli($('#engine').value);   // 先于下面的配置同步:同步失败(如浏览器版未登录 VideoAgents 时保存配置 401)也照常引导安装 / 登录
+    if($('#engine').value==='videoagents')syncDaProvider();
+    await applyAmMode();   // 切引擎即同步全部 Agent 策略(videoagents 无智能分配→回 global)
     // 资源消耗面板随当前引擎自动显示对应用量(pi 计入 codex):
     // 等 savePrefs 的服务端偏好同步(400ms 防抖)落定后再刷新
     setTimeout(()=>renderResources(),700);
   };
   $('#model').onchange=async()=>{
-    if($('#engine').value==='deepagents'){   // 下拉即生效渠道开关:写回 genconfig(与图像/视频渠道同逻辑)
+    if($('#engine').value==='videoagents'){   // 下拉即生效渠道开关:写回 genconfig(与图像/视频渠道同逻辑)
       const sel=$('#model'),prev=DA_PROVIDER;
       try{
-        syncDaSelect((await api('/api/v1/config/generation',{deepagents:{provider:sel.value},project:$('#project').value.trim()||'demo'})).config);
+        syncDaSelect((await api('/api/v1/config/generation',{videoagents:{provider:sel.value},project:$('#project').value.trim()||'demo'})).config);
         sel.style.borderColor='var(--green)';
         setTimeout(()=>sel.style.borderColor='',1200);
       }catch(e){await uiAlert('切换失败:'+e.message);sel.value=prev}
@@ -4827,14 +4829,14 @@ function liveBox(runId){
     custom.style.display='none';
     if(v&&v!==DA_MODEL)await setDaModel(v);
   };
-  $('#model-custom').onchange=async()=>{   // deepagents 自定义模型 ID:回车/失焦即写回 genconfig
-    if($('#engine').value!=='deepagents'||$('#da-model').value!=='__custom')return;
+  $('#model-custom').onchange=async()=>{   // videoagents 自定义模型 ID:回车/失焦即写回 genconfig
+    if($('#engine').value!=='videoagents'||$('#da-model').value!=='__custom')return;
     const v=$('#model-custom').value.trim();
     if(v&&v!==DA_MODEL)await setDaModel(v);
   };
   // 从 🎨 生成模型 页保存后切回控制台:重读 genconfig 并重拉当前渠道清单(端点/Key 可能已改)
   document.addEventListener('visibilitychange',()=>{
-    if(document.visibilityState!=='visible'||$('#engine').value!=='deepagents')return;
+    if(document.visibilityState!=='visible'||$('#engine').value!=='videoagents')return;
     Object.keys(DA_LISTS).forEach(k=>delete DA_LISTS[k]);
     syncDaProvider();
   });
@@ -4849,7 +4851,7 @@ function liveBox(runId){
   loadProjType();
   Studio.loadArchives();
   initWatchdog();   // 等项目下拉框就绪后再查,否则 curProj() 回退 demo 导致误显示「已停」
-  syncDaProvider();   // deepagents 生效渠道同步到顶栏语言模型下拉
+  syncDaProvider();   // videoagents 生效渠道同步到顶栏语言模型下拉
   // 左下角版本号:来自 API health 的 __version__,随 release 升版自动变化
   api('/api/v1/health').then(h=>{if(h.version)$('#app-ver').textContent='v'+h.version}).catch(()=>{});
   // 运行面板计时刷新由顶部的条件 setInterval 统一负责(仅有任务在跑时重绘)

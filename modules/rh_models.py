@@ -792,7 +792,7 @@ def build_body(entry: dict, *, prompt: str, negative: str = "", image_urls=None,
     if not used["prompt"]:
         notes.append("该模型无 prompt 参数,提示词未生效")
     if negative and not used["negative"]:
-        # 无独立负面位:并进正面提示词,免得 --negative 被静默丢弃(与 Agentics/RH 工作流同一写法)
+        # 无独立负面位:并进正面提示词,免得 --negative 被静默丢弃(与 VideoAgents/RH 工作流同一写法)
         if "prompt" in body:
             body["prompt"] = f"{body['prompt']}\nExclude from the image: {negative}"
             notes.append("该模型无 negativePrompt 参数,负面提示词已并入正面提示词")

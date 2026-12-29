@@ -213,7 +213,7 @@ def test_refusal_judge_classify_posts_decisions_api(monkeypatch):
     assert seen["body"]["questions"]["kind"] == rj.QUESTION and seen["body"]["state"]["final_reply"] == "要不要继续?"
     assert v["kind"] == "clarification" and v["refusal"] is False and v["model"] == "typesafe/jev-1.13"
     rj.classify("x", api_key="jwt", model="typesafe/jev-1.14",
-                url="https://api.agentics.world/wrapper/openrouter" + rj.PATH)              # Agentics 渠道传 wrapper 地址
+                url="https://api.agentics.world/wrapper/openrouter" + rj.PATH)              # VideoAgents 渠道传 wrapper 地址
     assert seen["url"] == "https://api.agentics.world/wrapper/openrouter/api/alpha/decisions" and seen["auth"] == "Bearer jwt"
 
     def boom(req, timeout):
@@ -228,11 +228,11 @@ def test_moderation_config_gates_judge_switch(monkeypatch):
     from services.runtime import core
     monkeypatch.setattr(core, "ui_lang_code", lambda cfg=None: "zh")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    old = {"moderation": {"provider": "openrouter", "agentics": {"model": "typesafe/jev-router"},
+    old = {"moderation": {"provider": "openrouter", "videoagents": {"model": "typesafe/jev-router"},
                           "openrouter": {"api_key": "", "model": "typesafe/jev-router"}}}
     core._migrate_genconfig(old)
     gc = core._merge(core.DEFAULT_GENCONFIG, old)
-    assert gc["moderation"] == {"provider": "openrouter", "agentics": {"model": "typesafe/jev-1.14"},
+    assert gc["moderation"] == {"provider": "openrouter", "videoagents": {"model": "typesafe/jev-1.14"},
                                 "openrouter": {"api_key": "", "model": "typesafe/jev-1.14"}}
     monkeypatch.setattr(core, "load_genconfig", lambda: gc)
     monkeypatch.setattr(core, "video_provider_options", lambda cfg=None: [])
@@ -256,7 +256,7 @@ def test_moderation_config_gates_judge_switch(monkeypatch):
     keep = {"moderation": {"openrouter": {"api_key": "", "model": "typesafe/jev-1.13"}}}
     core._migrate_genconfig(keep)
     assert keep["moderation"]["openrouter"]["model"] == "typesafe/jev-1.13"        # 默认改 1.14 不动已存的 1.13
-    assert core.DEFAULT_GENCONFIG["moderation"]["agentics"]["model"] == "typesafe/jev-1.14"   # 2026-10-26 默认 1.14
+    assert core.DEFAULT_GENCONFIG["moderation"]["videoagents"]["model"] == "typesafe/jev-1.14"   # 2026-10-26 默认 1.14
     assert core.DEFAULT_GENCONFIG["moderation"]["openrouter"]["model"] == "typesafe/jev-1.14"
     gc["moderation"]["openrouter"]["model"] = ""
     assert core.resolve_moderation()["model"] == "typesafe/jev-1.14"               # 没存模型按默认
@@ -269,18 +269,18 @@ def test_moderation_config_gates_judge_switch(monkeypatch):
     assert r["ok"] is False and "不支持" in r["error"]
 
 
-def test_moderation_agentics_default_and_migration(monkeypatch):
-    """2026-10-22 Agentics 支持 Decisions API:默认渠道 Agentics(桌面端账号,地址 = wrapper + /api/alpha/decisions);
-    只有 OpenRouter 时存下的配置,没填 Key 的改走 Agentics,填了 Key 的留在 OpenRouter;新版存的配置按所选不再改。"""
+def test_moderation_videoagents_default_and_migration(monkeypatch):
+    """2026-10-22 VideoAgents 支持 Decisions API:默认渠道 VideoAgents(桌面端账号,地址 = wrapper + /api/alpha/decisions);
+    只有 OpenRouter 时存下的配置,没填 Key 的改走 VideoAgents,填了 Key 的留在 OpenRouter;新版存的配置按所选不再改。"""
     from services.runtime import core
     monkeypatch.setattr(core, "ui_lang_code", lambda cfg=None: "zh")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     for var in ("VIDEOAGENTS_USER_JWT", "VIDEOAGENTS_SERVICE_API_ORIGIN", "VIDEOAGENTS_OPENROUTER_WRAPPER_URL"):
         monkeypatch.delenv(var, raising=False)
-    assert core.DEFAULT_GENCONFIG["moderation"]["provider"] == "agentics"
+    assert core.DEFAULT_GENCONFIG["moderation"]["provider"] == "videoagents"
     nokey = {"moderation": {"provider": "openrouter", "openrouter": {"api_key": "", "model": "typesafe/jev-1.14"}}}
     core._migrate_genconfig(nokey)
-    assert nokey["moderation"]["provider"] == "agentics" and nokey["moderation"]["agentics"] == {"model": "typesafe/jev-1.14"}
+    assert nokey["moderation"]["provider"] == "videoagents" and nokey["moderation"]["videoagents"] == {"model": "typesafe/jev-1.14"}
     assert nokey["moderation"]["openrouter"]["model"] == "typesafe/jev-1.14"      # 沿用选过的模型
     keyed = {"moderation": {"provider": "openrouter", "openrouter": {"api_key": "sk-or", "model": "typesafe/jev-1.13"}}}
     core._migrate_genconfig(keyed)
@@ -290,34 +290,34 @@ def test_moderation_agentics_default_and_migration(monkeypatch):
     core._migrate_genconfig(env)
     assert env["moderation"]["provider"] == "openrouter"                           # 靠环境变量 Key 在用的不动
     monkeypatch.delenv("OPENROUTER_API_KEY")
-    chosen = {"moderation": {"provider": "openrouter", "agentics": {"model": "typesafe/jev-1.13"},
+    chosen = {"moderation": {"provider": "openrouter", "videoagents": {"model": "typesafe/jev-1.13"},
                              "openrouter": {"api_key": "", "model": "typesafe/jev-1.13"}}}
     core._migrate_genconfig(chosen)
     assert chosen["moderation"]["provider"] == "openrouter"                        # 新版保存过:按用户所选
 
-    gc = core._merge(core.DEFAULT_GENCONFIG, {"moderation": {"agentics": {"model": "typesafe/jev-1.14"}}})
+    gc = core._merge(core.DEFAULT_GENCONFIG, {"moderation": {"videoagents": {"model": "typesafe/jev-1.14"}}})
     monkeypatch.setattr(core, "load_genconfig", lambda: gc)
     st = core.moderation_status()
-    assert st["ready"] is False and st["provider"] == "agentics" and "没有登录" in st["error"]
-    r = asyncio.run(core.api_test_moderation({"provider": "agentics", "model": "typesafe/jev-1.14"}))
+    assert st["ready"] is False and st["provider"] == "videoagents" and "没有登录" in st["error"]
+    r = asyncio.run(core.api_test_moderation({"provider": "videoagents", "model": "typesafe/jev-1.14"}))
     assert r["ok"] is False and "没有登录" in r["error"]
     monkeypatch.setenv("VIDEOAGENTS_USER_JWT", "jwt-1")
     monkeypatch.setenv("VIDEOAGENTS_OPENROUTER_WRAPPER_URL", "https://api.agentics.world/wrapper/openrouter")
     assert core.resolve_moderation() == {
-        "provider": "agentics", "url": "https://api.agentics.world/wrapper/openrouter/api/alpha/decisions",
+        "provider": "videoagents", "url": "https://api.agentics.world/wrapper/openrouter/api/alpha/decisions",
         "api_key": "jwt-1", "model": "typesafe/jev-1.14"}
-    assert core.moderation_status() == {"ready": True, "provider": "agentics", "model": "typesafe/jev-1.14"}
+    assert core.moderation_status() == {"ready": True, "provider": "videoagents", "model": "typesafe/jev-1.14"}
     seen = {}
 
     def fake(text, **kw):
         seen.update(kw)
         return {"kind": "policy", "refusal": True, "confidence": 1, "cost": None, "model": kw["model"], "ms": 1}
     monkeypatch.setattr(core._refusal_judge, "classify", fake)
-    r = asyncio.run(core.api_test_moderation({"provider": "agentics", "model": "typesafe/jev-1.13"}))
+    r = asyncio.run(core.api_test_moderation({"provider": "videoagents", "model": "typesafe/jev-1.13"}))
     assert r["ok"] is True and r["refusal"] is True
     assert seen == {"api_key": "jwt-1", "model": "typesafe/jev-1.13",
                     "url": "https://api.agentics.world/wrapper/openrouter/api/alpha/decisions"}
-    assert core._run_refusal_judge("x")["provider"] == "agentics" and seen["model"] == "typesafe/jev-1.14"
+    assert core._run_refusal_judge("x")["provider"] == "videoagents" and seen["model"] == "typesafe/jev-1.14"
     with pytest.raises(core.ServiceError):
         asyncio.run(core.api_test_moderation({"provider": "fal"}))
 

@@ -30,7 +30,7 @@ function withServiceEnvironment(value, run) {
   withEnv({VIDEOAGENTS_SERVICE_ENV: value}, run)
 }
 
-test('development service environment uses every Agentics development endpoint', () => {
+test('development service environment uses every VideoAgents development endpoint', () => {
   withServiceEnvironment('dev', () => {
     assert.deepEqual(serviceRegion(BUILD), {
       environment: 'dev',
@@ -44,7 +44,7 @@ test('development service environment uses every Agentics development endpoint',
   })
 })
 
-test('production service environment signs in on videoagents.cc and keeps the Agentics production API', () => {
+test('production service environment signs in on videoagents.cc and keeps the VideoAgents production API', () => {
   withServiceEnvironment('production', () => {
     assert.deepEqual(serviceRegion(BUILD), {
       environment: 'production',

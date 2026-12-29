@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+from modules.engine_compat import engine_id
 
 
 class ApiModel(BaseModel):
@@ -61,8 +63,8 @@ class AgentModelUpdate(ApiModel):
 
 
 class GlobalModelUpdate(ApiModel):
-    engine: Literal["", "claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
-                    "deepagents"] = ""
+    engine: Annotated[Literal["", "claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
+                    "videoagents"], BeforeValidator(engine_id)] = ""
     model: str = ""
 
 
@@ -76,8 +78,8 @@ class RunCreate(ApiModel):
     task_tier: Literal["high", "low", ""] | None = None
     message: str = Field(min_length=1)
     project: str = "demo"
-    engine: Literal["claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
-                    "deepagents"] | None = None
+    engine: Annotated[Literal["claude", "codex", "kimi", "pi", "opencode", "grok", "antigravity",
+                    "videoagents"], BeforeValidator(engine_id)] | None = None
     model: str | None = None
     force: bool = False
     source: str = "user"

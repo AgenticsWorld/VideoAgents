@@ -246,11 +246,11 @@ def test_dependency_library_is_not_a_standalone_skill(project):
 @pytest.mark.parametrize("provider,mode,expected", [
     ("comfyui", "rh_cn", "runninghub-cloud-workflow"),
     ("comfyui", "local", ""),
-    ("agentics", "example", "agentics-media-generation"),
+    ("videoagents", "example", "videoagents-media-generation"),
 ])
 def test_provider_skill_and_instruction_use_group_selection(project, monkeypatch, provider, mode, expected):
     aid = core.VIDEO_AGENT_ID
-    settings({aid + "/runninghub-cloud-workflow": True, aid + "/agentics-media-generation": True})
+    settings({aid + "/runninghub-cloud-workflow": True, aid + "/videoagents-media-generation": True})
     resolve = core.resolve_group_settings
 
     def group_settings(*args, **kwargs):
@@ -260,7 +260,7 @@ def test_provider_skill_and_instruction_use_group_selection(project, monkeypatch
     run, text = turn(aid, "生成 ep01/grp001")
     assert run["_skill_bound_ids"] == ([aid + "/" + expected] if expected else [])
     assert ("## RunningHub 云端工作流视频生成 Skill" in text) == (mode == "rh_cn")
-    assert ("## AgenticsLLM 视频生成 Skill" in text) == (provider == "agentics")
+    assert ("## VideoAgents 视频生成 Skill" in text) == (provider == "videoagents")
 
 
 @pytest.mark.parametrize("shape", ["tasks", "dict", "nodes"])

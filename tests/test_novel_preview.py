@@ -80,7 +80,7 @@ def test_menu_entry_and_page_switchers():
 
 
 def test_page_strings_in_every_dictionary():
-    keys = ["小说文本", "📖 小说文本", "小说文本 · Agentics：VideoAgents", "章节目录", "第 {p} / {n} 页", "约 {n} 字",
+    keys = ["小说文本", "📖 小说文本", "小说文本 · VideoAgents", "章节目录", "第 {p} / {n} 页", "约 {n} 字",
             "更新于 {t}", "novel/ · {n} 个 md 文件", "项目目录 novel/ 下还没有 md 文件", "另有 {n} 个非 md 文件(如 .txt)未列出"]
     page = (STATIC / "preview_novel.html").read_text(encoding="utf-8")
     for k in keys[3:]:
